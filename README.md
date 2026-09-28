@@ -207,6 +207,8 @@ Migração recomendada (README §8) é ativar Supabase Auth e trocar as policies
 | `GET /rest/v1/livros` | ✅ 66 livros ordenados (Gn 50 cap., Êx 40…) |
 | `GET /rest/v1/versiculos?livro_id=eq.43&capitulo=eq.3` | ✅ `Jo 3:1` com `titulo_subtitulo = "Jesus e Nicodemos"` |
 | Upsert em `favoritos` (`Prefer: resolution=merge-duplicates`) | ✅ idempotente por `(user_id, versiculo_id)` |
+| **Chave publicável** (`sb_publishable_…`) via REST | ✅ `GET /livros` 200 · `POST /rpc/rpc_textus` 200 · `POST /rpc/rpc_similaridade` 200 (`Jo 3:16` 51%) · `POST /favoritos` 201 |
+| **Segurança:** `POST /livros` e `PATCH /versiculos` com a chave publicável | ✅ bloqueados pelo RLS (`42501` / 0 linhas afetadas — o texto permaneceu intacto) |
 
 **Ajuste técnico necessário:** os RPCs que recebem posição passaram de `smallint` para **`integer`** —
 o PostgREST envia números JSON como `int4`, e `rpc_textus(int2,int2,int2)` não casava com a chamada
@@ -226,6 +228,10 @@ antes de recriar, evitando *overloads* ambíguos.
 >
 > A chave `sb_secret_...` **nunca** deve ir para o navegador: ela ignora o RLS (acesso total).
 > Sem uma chave publicável o app roda em modo *bundle estático* (catálogo + amostra ARC) — nada quebra.
+>
+> ✅ **Status: conectado.** A chave publicável está em `VITE_SUPABASE_ANON_KEY` no Render
+> (e no `.env` local, ambos fora do Git), então o PWA publicado já abre falando com o backend.
+> O painel dos Ajustes continua disponível para trocar de projeto **sem novo deploy**.
 
 ---
 
