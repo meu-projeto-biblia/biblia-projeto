@@ -1,0 +1,596 @@
+[
+  {
+    "id": 1,
+    "slug": "genesis",
+    "nome": "Gênesis",
+    "abrev": "Gn",
+    "testamento": "VT",
+    "capitulos": 50,
+    "ordem": 1
+  },
+  {
+    "id": 2,
+    "slug": "exodo",
+    "nome": "Êxodo",
+    "abrev": "Êx",
+    "testamento": "VT",
+    "capitulos": 40,
+    "ordem": 2
+  },
+  {
+    "id": 3,
+    "slug": "levitico",
+    "nome": "Levítico",
+    "abrev": "Lv",
+    "testamento": "VT",
+    "capitulos": 27,
+    "ordem": 3
+  },
+  {
+    "id": 4,
+    "slug": "numeros",
+    "nome": "Números",
+    "abrev": "Nm",
+    "testamento": "VT",
+    "capitulos": 36,
+    "ordem": 4
+  },
+  {
+    "id": 5,
+    "slug": "deuteronomio",
+    "nome": "Deuteronômio",
+    "abrev": "Dt",
+    "testamento": "VT",
+    "capitulos": 34,
+    "ordem": 5
+  },
+  {
+    "id": 6,
+    "slug": "josue",
+    "nome": "Josué",
+    "abrev": "Js",
+    "testamento": "VT",
+    "capitulos": 24,
+    "ordem": 6
+  },
+  {
+    "id": 7,
+    "slug": "juizes",
+    "nome": "Juízes",
+    "abrev": "Jz",
+    "testamento": "VT",
+    "capitulos": 21,
+    "ordem": 7
+  },
+  {
+    "id": 8,
+    "slug": "rute",
+    "nome": "Rute",
+    "abrev": "Rt",
+    "testamento": "VT",
+    "capitulos": 4,
+    "ordem": 8
+  },
+  {
+    "id": 9,
+    "slug": "1samuel",
+    "nome": "1Samuel",
+    "abrev": "1Sm",
+    "testamento": "VT",
+    "capitulos": 31,
+    "ordem": 9
+  },
+  {
+    "id": 10,
+    "slug": "2samuel",
+    "nome": "2Samuel",
+    "abrev": "2Sm",
+    "testamento": "VT",
+    "capitulos": 24,
+    "ordem": 10
+  },
+  {
+    "id": 11,
+    "slug": "1reis",
+    "nome": "1Reis",
+    "abrev": "1Rs",
+    "testamento": "VT",
+    "capitulos": 22,
+    "ordem": 11
+  },
+  {
+    "id": 12,
+    "slug": "2reis",
+    "nome": "2Reis",
+    "abrev": "2Rs",
+    "testamento": "VT",
+    "capitulos": 25,
+    "ordem": 12
+  },
+  {
+    "id": 13,
+    "slug": "1cronicas",
+    "nome": "1Crônicas",
+    "abrev": "1Cr",
+    "testamento": "VT",
+    "capitulos": 29,
+    "ordem": 13
+  },
+  {
+    "id": 14,
+    "slug": "2cronicas",
+    "nome": "2Crônicas",
+    "abrev": "2Cr",
+    "testamento": "VT",
+    "capitulos": 36,
+    "ordem": 14
+  },
+  {
+    "id": 15,
+    "slug": "esdras",
+    "nome": "Esdras",
+    "abrev": "Ed",
+    "testamento": "VT",
+    "capitulos": 10,
+    "ordem": 15
+  },
+  {
+    "id": 16,
+    "slug": "neemias",
+    "nome": "Neemias",
+    "abrev": "Ne",
+    "testamento": "VT",
+    "capitulos": 13,
+    "ordem": 16
+  },
+  {
+    "id": 17,
+    "slug": "ester",
+    "nome": "Ester",
+    "abrev": "Et",
+    "testamento": "VT",
+    "capitulos": 10,
+    "ordem": 17
+  },
+  {
+    "id": 18,
+    "slug": "jo",
+    "nome": "Jó",
+    "abrev": "Jó",
+    "testamento": "VT",
+    "capitulos": 42,
+    "ordem": 18
+  },
+  {
+    "id": 19,
+    "slug": "salmos",
+    "nome": "Salmos",
+    "abrev": "Sl",
+    "testamento": "VT",
+    "capitulos": 150,
+    "ordem": 19
+  },
+  {
+    "id": 20,
+    "slug": "proverbios",
+    "nome": "Provérbios",
+    "abrev": "Pv",
+    "testamento": "VT",
+    "capitulos": 31,
+    "ordem": 20
+  },
+  {
+    "id": 21,
+    "slug": "eclesiastes",
+    "nome": "Eclesiastes",
+    "abrev": "Ec",
+    "testamento": "VT",
+    "capitulos": 12,
+    "ordem": 21
+  },
+  {
+    "id": 22,
+    "slug": "cantares",
+    "nome": "Cantares de Salomão",
+    "abrev": "Ct",
+    "testamento": "VT",
+    "capitulos": 8,
+    "ordem": 22
+  },
+  {
+    "id": 23,
+    "slug": "isaias",
+    "nome": "Isaías",
+    "abrev": "Is",
+    "testamento": "VT",
+    "capitulos": 66,
+    "ordem": 23
+  },
+  {
+    "id": 24,
+    "slug": "jeremias",
+    "nome": "Jeremias",
+    "abrev": "Jr",
+    "testamento": "VT",
+    "capitulos": 52,
+    "ordem": 24
+  },
+  {
+    "id": 25,
+    "slug": "lamentacoes",
+    "nome": "Lamentações",
+    "abrev": "Lm",
+    "testamento": "VT",
+    "capitulos": 5,
+    "ordem": 25
+  },
+  {
+    "id": 26,
+    "slug": "ezequiel",
+    "nome": "Ezequiel",
+    "abrev": "Ez",
+    "testamento": "VT",
+    "capitulos": 48,
+    "ordem": 26
+  },
+  {
+    "id": 27,
+    "slug": "daniel",
+    "nome": "Daniel",
+    "abrev": "Dn",
+    "testamento": "VT",
+    "capitulos": 12,
+    "ordem": 27
+  },
+  {
+    "id": 28,
+    "slug": "oseias",
+    "nome": "Oseias",
+    "abrev": "Os",
+    "testamento": "VT",
+    "capitulos": 14,
+    "ordem": 28
+  },
+  {
+    "id": 29,
+    "slug": "joel",
+    "nome": "Joel",
+    "abrev": "Jl",
+    "testamento": "VT",
+    "capitulos": 3,
+    "ordem": 29
+  },
+  {
+    "id": 30,
+    "slug": "amos",
+    "nome": "Amós",
+    "abrev": "Am",
+    "testamento": "VT",
+    "capitulos": 9,
+    "ordem": 30
+  },
+  {
+    "id": 31,
+    "slug": "obadias",
+    "nome": "Obadias",
+    "abrev": "Ob",
+    "testamento": "VT",
+    "capitulos": 1,
+    "ordem": 31
+  },
+  {
+    "id": 32,
+    "slug": "jonas",
+    "nome": "Jonas",
+    "abrev": "Jn",
+    "testamento": "VT",
+    "capitulos": 4,
+    "ordem": 32
+  },
+  {
+    "id": 33,
+    "slug": "miqueias",
+    "nome": "Miqueias",
+    "abrev": "Mq",
+    "testamento": "VT",
+    "capitulos": 7,
+    "ordem": 33
+  },
+  {
+    "id": 34,
+    "slug": "naum",
+    "nome": "Naum",
+    "abrev": "Na",
+    "testamento": "VT",
+    "capitulos": 3,
+    "ordem": 34
+  },
+  {
+    "id": 35,
+    "slug": "habacuque",
+    "nome": "Habacuque",
+    "abrev": "Hc",
+    "testamento": "VT",
+    "capitulos": 3,
+    "ordem": 35
+  },
+  {
+    "id": 36,
+    "slug": "sofonias",
+    "nome": "Sofonias",
+    "abrev": "Sf",
+    "testamento": "VT",
+    "capitulos": 3,
+    "ordem": 36
+  },
+  {
+    "id": 37,
+    "slug": "ageu",
+    "nome": "Ageu",
+    "abrev": "Ag",
+    "testamento": "VT",
+    "capitulos": 2,
+    "ordem": 37
+  },
+  {
+    "id": 38,
+    "slug": "zacarias",
+    "nome": "Zacarias",
+    "abrev": "Zc",
+    "testamento": "VT",
+    "capitulos": 14,
+    "ordem": 38
+  },
+  {
+    "id": 39,
+    "slug": "malaquias",
+    "nome": "Malaquias",
+    "abrev": "Ml",
+    "testamento": "VT",
+    "capitulos": 4,
+    "ordem": 39
+  },
+  {
+    "id": 40,
+    "slug": "mateus",
+    "nome": "Mateus",
+    "abrev": "Mt",
+    "testamento": "NT",
+    "capitulos": 28,
+    "ordem": 40
+  },
+  {
+    "id": 41,
+    "slug": "marcos",
+    "nome": "Marcos",
+    "abrev": "Mc",
+    "testamento": "NT",
+    "capitulos": 16,
+    "ordem": 41
+  },
+  {
+    "id": 42,
+    "slug": "lucas",
+    "nome": "Lucas",
+    "abrev": "Lc",
+    "testamento": "NT",
+    "capitulos": 24,
+    "ordem": 42
+  },
+  {
+    "id": 43,
+    "slug": "joao",
+    "nome": "João",
+    "abrev": "Jo",
+    "testamento": "NT",
+    "capitulos": 21,
+    "ordem": 43
+  },
+  {
+    "id": 44,
+    "slug": "atos",
+    "nome": "Atos dos Apóstolos",
+    "abrev": "At",
+    "testamento": "NT",
+    "capitulos": 28,
+    "ordem": 44
+  },
+  {
+    "id": 45,
+    "slug": "romanos",
+    "nome": "Romanos",
+    "abrev": "Rm",
+    "testamento": "NT",
+    "capitulos": 16,
+    "ordem": 45
+  },
+  {
+    "id": 46,
+    "slug": "1corintios",
+    "nome": "1Coríntios",
+    "abrev": "1Co",
+    "testamento": "NT",
+    "capitulos": 16,
+    "ordem": 46
+  },
+  {
+    "id": 47,
+    "slug": "2corintios",
+    "nome": "2Coríntios",
+    "abrev": "2Co",
+    "testamento": "NT",
+    "capitulos": 13,
+    "ordem": 47
+  },
+  {
+    "id": 48,
+    "slug": "galatas",
+    "nome": "Gálatas",
+    "abrev": "Gl",
+    "testamento": "NT",
+    "capitulos": 6,
+    "ordem": 48
+  },
+  {
+    "id": 49,
+    "slug": "efesios",
+    "nome": "Efésios",
+    "abrev": "Ef",
+    "testamento": "NT",
+    "capitulos": 6,
+    "ordem": 49
+  },
+  {
+    "id": 50,
+    "slug": "filipenses",
+    "nome": "Filipenses",
+    "abrev": "Fp",
+    "testamento": "NT",
+    "capitulos": 4,
+    "ordem": 50
+  },
+  {
+    "id": 51,
+    "slug": "colossenses",
+    "nome": "Colossenses",
+    "abrev": "Cl",
+    "testamento": "NT",
+    "capitulos": 4,
+    "ordem": 51
+  },
+  {
+    "id": 52,
+    "slug": "1tessalonicenses",
+    "nome": "1Tessalonicenses",
+    "abrev": "1Ts",
+    "testamento": "NT",
+    "capitulos": 5,
+    "ordem": 52
+  },
+  {
+    "id": 53,
+    "slug": "2tessalonicenses",
+    "nome": "2Tessalonicenses",
+    "abrev": "2Ts",
+    "testamento": "NT",
+    "capitulos": 3,
+    "ordem": 53
+  },
+  {
+    "id": 54,
+    "slug": "1timoteo",
+    "nome": "1Timóteo",
+    "abrev": "1Tm",
+    "testamento": "NT",
+    "capitulos": 6,
+    "ordem": 54
+  },
+  {
+    "id": 55,
+    "slug": "2timoteo",
+    "nome": "2Timóteo",
+    "abrev": "2Tm",
+    "testamento": "NT",
+    "capitulos": 4,
+    "ordem": 55
+  },
+  {
+    "id": 56,
+    "slug": "tito",
+    "nome": "Tito",
+    "abrev": "Tt",
+    "testamento": "NT",
+    "capitulos": 3,
+    "ordem": 56
+  },
+  {
+    "id": 57,
+    "slug": "filemom",
+    "nome": "Filemom",
+    "abrev": "Fm",
+    "testamento": "NT",
+    "capitulos": 1,
+    "ordem": 57
+  },
+  {
+    "id": 58,
+    "slug": "hebreus",
+    "nome": "Hebreus",
+    "abrev": "Hb",
+    "testamento": "NT",
+    "capitulos": 13,
+    "ordem": 58
+  },
+  {
+    "id": 59,
+    "slug": "tiago",
+    "nome": "Tiago",
+    "abrev": "Tg",
+    "testamento": "NT",
+    "capitulos": 5,
+    "ordem": 59
+  },
+  {
+    "id": 60,
+    "slug": "1pedro",
+    "nome": "1Pedro",
+    "abrev": "1Pe",
+    "testamento": "NT",
+    "capitulos": 5,
+    "ordem": 60
+  },
+  {
+    "id": 61,
+    "slug": "2pedro",
+    "nome": "2Pedro",
+    "abrev": "2Pe",
+    "testamento": "NT",
+    "capitulos": 3,
+    "ordem": 61
+  },
+  {
+    "id": 62,
+    "slug": "1joao",
+    "nome": "1João",
+    "abrev": "1Jo",
+    "testamento": "NT",
+    "capitulos": 5,
+    "ordem": 62
+  },
+  {
+    "id": 63,
+    "slug": "2joao",
+    "nome": "2João",
+    "abrev": "2Jo",
+    "testamento": "NT",
+    "capitulos": 1,
+    "ordem": 63
+  },
+  {
+    "id": 64,
+    "slug": "3joao",
+    "nome": "3João",
+    "abrev": "3Jo",
+    "testamento": "NT",
+    "capitulos": 1,
+    "ordem": 64
+  },
+  {
+    "id": 65,
+    "slug": "judas",
+    "nome": "Judas",
+    "abrev": "Jd",
+    "testamento": "NT",
+    "capitulos": 1,
+    "ordem": 65
+  },
+  {
+    "id": 66,
+    "slug": "apocalipse",
+    "nome": "Apocalipse",
+    "abrev": "Ap",
+    "testamento": "NT",
+    "capitulos": 22,
+    "ordem": 66
+  }
+]

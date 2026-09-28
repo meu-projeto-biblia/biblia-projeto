@@ -1,0 +1,524 @@
+/**
+ * ============================================================================
+ *  bibliaService.js — acesso ao conteúdo (offline-first em 3 camadas)
+ *
+ *    1. IndexedDB  (instantâneo, offline)
+ *    2. Supabase   (REST, quando online) → grava no IndexedDB
+ *    3. /data/**   (JSON estático da build) → grava no IndexedDB
+ *
+ *  Todas as funções devolvem dados no mesmo formato, venha de onde vierem.
+ * ============================================================================
+ */
+import { supabase, supabaseConfigurado, query } from './supabaseClient.js';
+import {
+  STORES,
+  get,
+  put,
+  del,
+  getAll,
+  putEmLotes,
+  listarLivros as listarLivrosLocal,
+  salvarLivros,
+  prepararVersiculo,
+  getCapitulo,
+  getMeta,
+  setMeta,
+  salvarFavoritoLocal,
+  removerFavoritoLocal,
+  listarFavoritos,
+  favoritosPendentes,
+  salvarProgresso,
+  listarProgresso,
+} from './localDb.js';
+import { getUserId } from '../utils/device.js';
+
+/** URL base dos dados estáticos empacotados na build. */
+const baseDados = () => `${import.meta.env.BASE_URL || '/'}data`.replace('//', '/');
+
+/** 66 livros vêm do bundle quando o IndexedDB está vazio e não há rede. */
+export async function metadadosEmbutidos() {
+  if (!metadadosEmbutidos._cache) {
+    const res = await fetch(`${baseDados()}/livros.json`, { cache: 'force-cache' });
+    if (!res.ok) throw new Error('livros.json ausente na build');
+    metadadosEmbutidos._cache = await res.json();
+  }
+  return metadadosEmbutidos._cache;
+}
+
+/**
+ * Lista os 66 livros: IndexedDB → Supabase → bundle.
+ * @returns {Promise<Array<object>>}
+ */
+export async function listarLivros({ forceRemote = false } = {}) {
+  if (!forceRemote) {
+    const locais = await listarLivrosLocal();
+    if (locais.length >= 66) return locais;
+  }
+
+  if (supabaseConfigurado && navigator.onLine) {
+    const { data, error } = await query(
+      (sb) =>
+        sb.from('livros').select('id,slug,nome,abrev,testamento,capitulos,ordem').order('ordem'),
+      { contexto: 'livros' },
+    );
+    if (data?.length) {
+      await salvarLivros(data);
+      await setMeta('livros_versao', Date.now());
+      return data;
+    }
+    if (error) console.warn('[biblia] Supabase indisponível, usando bundle:', error.message);
+  }
+
+  const embutidos = await metadadosEmbutidos();
+  await salvarLivros(embutidos);
+  return embutidos;
+}
+
+/** Busca um capítulo no Supabase e persiste em lotes no IndexedDB. */
+async function baixarCapituloRemoto(livroId, capitulo) {
+  const { data, error } = await query((sb) =>
+    sb
+      .from('versiculos')
+      .select('id,livro_id,capitulo,numero,texto,titulo_subtitulo,paragrafo')
+      .eq('livro_id', livroId)
+      .eq('capitulo', capitulo)
+      .order('numero'),
+  );
+  if (error || !data?.length) return null;
+  await putEmLotes(STORES.versiculos, data.map(prepararVersiculo), { tamanhoLote: 200 });
+  return (await getCapitulo(livroId, capitulo)) || null;
+}
+
+/** Busca um capítulo no JSON estático empacotado (/data/livros/<slug>.json). */
+async function baixarCapituloEstatico(livroId, capitulo) {
+  const livros = await metadadosEmbutidos();
+  const livro = livros.find((l) => Number(l.id) === Number(livroId));
+  if (!livro) return null;
+  try {
+    const res = await fetch(`${baseDados()}/livros/${livro.slug}.json`, { cache: 'force-cache' });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const lista = json.capitulos?.[String(capitulo)] || json.capitulos?.[capitulo] || [];
+    const versiculos = lista.map((v, i) =>
+      prepararVersiculo({
+        id: v.id ?? Number(livroId) * 1000000 + Number(capitulo) * 1000 + (v.numero ?? i + 1),
+        livro_id: Number(livroId),
+        capitulo: Number(capitulo),
+        numero: v.numero ?? i + 1,
+        texto: v.texto,
+        titulo_subtitulo: v.titulo_subtitulo ?? null,
+        paragrafo: v.paragrafo ?? false,
+      }),
+    );
+    if (!versiculos.length) return null;
+    await putEmLotes(STORES.versiculos, versiculos, { tamanhoLote: 200 });
+    await put(STORES.capitulos, {
+      chave: `${livroId}:${capitulo}`,
+      livro_id: Number(livroId),
+      capitulo: Number(capitulo),
+      versiculos,
+    });
+    return { livro_id: Number(livroId), capitulo: Number(capitulo), versiculos, origem: 'estatico' };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Carrega um capítulo (IndexedDB → Supabase → estático).
+ * @returns {Promise<{livro_id:number, capitulo:number, versiculos:Array, origem:string}|null>}
+ */
+export async function carregarCapitulo(livroId, capitulo) {
+  const local = await getCapitulo(livroId, capitulo);
+  if (local?.versiculos?.length) return { ...local, origem: 'local' };
+
+  if (navigator.onLine) {
+    const remoto = await baixarCapituloRemoto(livroId, capitulo);
+    if (remoto) return { ...remoto, origem: 'supabase' };
+  }
+  const estatico = await baixarCapituloEstatico(livroId, capitulo);
+  if (estatico) return estatico;
+  return null;
+}
+
+/** Pré-carrega capítulos vizinhos para o swipe ser instantâneo. */
+export function prefetchVizinhos(livro, capitulo, janela = 1) {
+  const alvos = [];
+  for (let d = 1; d <= janela; d += 1) {
+    if (capitulo - d >= 1) alvos.push(capitulo - d);
+    if (capitulo + d <= Number(livro.capitulos)) alvos.push(capitulo + d);
+  }
+  alvos.forEach((cap) => {
+    carregarCapitulo(livro.id, cap).catch(() => null); // background, sem bloquear
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Downloader — baixa UM LIVRO por vez, gravando em lotes (Etapa 3.3)
+// ---------------------------------------------------------------------------
+/**
+ * Baixa (ou importa do bundle) um livro inteiro e grava no IndexedDB.
+ *
+ * @param {object} livro item de `livros`
+ * @param {{ onProgresso?: Function, sinal?: AbortSignal }} opts
+ *   onProgresso({ inseridos, inseridosLivro, progresso }) → barra visual
+ * @returns {Promise<{inseridos:number, origem:string, capitulos:number}>}
+ */
+export async function baixarLivroCompleto(livro, { onProgresso, sinal } = {}) {
+  const totalCapitulos = Number(livro.capitulos || 0);
+  let inseridosLivro = 0;
+
+  // 1) Supabase: páginas de 1000 versículos (≈1 request por capítulo grande).
+  if (supabaseConfigurado && navigator.onLine) {
+    const tamanho = 1000;
+    let pagina = 0;
+    let algum = false;
+    let terminou = false;
+    let ultimoCapitulo = 1;
+
+    while (!terminou && pagina <= 40) {
+      if (sinal?.aborted) throw new DOMException('Cancelado', 'AbortError');
+      const { data, error } = await query((sb) =>
+        sb
+          .from('versiculos')
+          .select('id,livro_id,capitulo,numero,texto,titulo_subtitulo,paragrafo')
+          .eq('livro_id', livro.id)
+          .order('capitulo', { ascending: true })
+          .order('numero', { ascending: true })
+          .range(pagina * tamanho, pagina * tamanho + tamanho - 1),
+      );
+      if (error || !data?.length) break;
+
+      algum = true;
+      const preparados = data.map(prepararVersiculo);
+      // Agrupa o lote por capítulo para manter o cache de render coerente.
+      const porCapitulo = new Map();
+      preparados.forEach((v) => {
+        if (!porCapitulo.has(v.capitulo)) porCapitulo.set(v.capitulo, []);
+        porCapitulo.get(v.capitulo).push(v);
+      });
+
+      await putEmLotes(STORES.versiculos, preparados, {
+        tamanhoLote: 400,
+        sinal,
+        onLote: ({ inseridos: n }) => {
+          inseridosLivro += n;
+        },
+      });
+
+      for (const [cap, versiculos] of porCapitulo) {
+        ultimoCapitulo = Math.max(ultimoCapitulo, cap);
+        await del(STORES.capitulos, `${livro.id}:${cap}`); // invalida cache do capítulo
+      }
+
+      const progresso = totalCapitulos ? Math.min(0.99, ultimoCapitulo / totalCapitulos) : 0.5;
+      onProgresso?.({ livro, inseridos: preparados.length, inseridosLivro, progresso });
+
+      terminou = data.length < tamanho;
+      pagina += 1;
+    }
+
+    if (algum) return { inseridos: inseridosLivro, origem: 'supabase', capitulos: totalCapitulos };
+  }
+
+  // 2) Fallback: JSON estático do livro (1 request) gravado em lotes.
+  const res = await fetch(`${baseDados()}/livros/${livro.slug}.json`, { cache: 'force-cache' }).catch(
+    () => null,
+  );
+  if (!res || !res.ok) return { inseridos: 0, origem: 'indisponivel', capitulos: totalCapitulos };
+
+  const json = await res.json();
+  const capitulos = Object.entries(json.capitulos || {}).sort((a, b) => Number(a[0]) - Number(b[0]));
+
+  for (const [cap, lista] of capitulos) {
+    if (sinal?.aborted) throw new DOMException('Cancelado', 'AbortError');
+    const preparados = lista.map((v, i) =>
+      prepararVersiculo({
+        id: v.id ?? Number(livro.id) * 1000000 + Number(cap) * 1000 + (v.numero ?? i + 1),
+        livro_id: Number(livro.id),
+        capitulo: Number(cap),
+        numero: v.numero ?? i + 1,
+        texto: v.texto,
+        titulo_subtitulo: v.titulo_subtitulo ?? null,
+        paragrafo: v.paragrafo ?? false,
+      }),
+    );
+    await putEmLotes(STORES.versiculos, preparados, { tamanhoLote: 400, sinal });
+    await put(STORES.capitulos, {
+      chave: `${livro.id}:${cap}`,
+      livro_id: Number(livro.id),
+      capitulo: Number(cap),
+      versiculos: preparados,
+    });
+    inseridosLivro += preparados.length;
+    onProgresso?.({
+      livro,
+      inseridos: preparados.length,
+      inseridosLivro,
+      progresso: Number(cap) / Math.max(1, totalCapitulos),
+    });
+  }
+  return { inseridos: inseridosLivro, origem: 'estatico', capitulos: totalCapitulos };
+}
+
+// ---------------------------------------------------------------------------
+// Favoritos — grava local (funciona offline) e sincroniza com o Supabase
+// ---------------------------------------------------------------------------
+/** Liga/desliga favorito. Retorna { favorito: boolean }. */
+export async function alternarFavorito(versiculo, referencia, extra = {}) {
+  const userId = getUserId();
+  const chave = `${userId}:${versiculo.id}`;
+  const existente = await get(STORES.favoritos, chave);
+
+  if (existente) {
+    await removerFavoritoLocal(userId, versiculo.id);
+    if (supabaseConfigurado && navigator.onLine) {
+      await query((sb) =>
+        sb.from('favoritos').delete().eq('user_id', userId).eq('versiculo_id', versiculo.id),
+      );
+    }
+    return { favorito: false };
+  }
+
+  const registro = {
+    chave,
+    user_id: userId,
+    versiculo_id: versiculo.id,
+    livro_id: versiculo.livro_id,
+    capitulo: versiculo.capitulo,
+    numero: versiculo.numero,
+    referencia,
+    texto: versiculo.texto,
+    nota: extra.nota ?? null,
+    cor: extra.cor ?? 'amarelo',
+    tags: extra.tags ?? [],
+  };
+  await salvarFavoritoLocal(registro);
+
+  if (supabaseConfigurado && navigator.onLine) {
+    const { error } = await query((sb) =>
+      sb.from('favoritos').upsert(
+        {
+          user_id: userId,
+          versiculo_id: versiculo.id,
+          nota: registro.nota,
+          cor: registro.cor,
+          tags: registro.tags,
+        },
+        { onConflict: 'user_id,versiculo_id' },
+      ),
+    );
+    if (!error) await put(STORES.favoritos, { ...registro, pendente: false });
+  }
+  return { favorito: true, registro };
+}
+
+/** Reenvia favoritos pendentes e puxa os do servidor para o IndexedDB. */
+export async function sincronizarFavoritos() {
+  if (!supabaseConfigurado || !navigator.onLine) return { enviados: 0, recebidos: 0 };
+  const userId = getUserId();
+  const pendentes = await favoritosPendentes();
+  let enviados = 0;
+
+  if (pendentes.length) {
+    const payload = pendentes.map((f) => ({
+      user_id: f.user_id,
+      versiculo_id: f.versiculo_id,
+      nota: f.nota ?? null,
+      cor: f.cor ?? 'amarelo',
+      tags: f.tags ?? [],
+    }));
+    const { error } = await query((sb) =>
+      sb.from('favoritos').upsert(payload, { onConflict: 'user_id,versiculo_id' }),
+    );
+    if (!error) {
+      enviados = payload.length;
+      await putEmLotes(
+        STORES.favoritos,
+        pendentes.map((f) => ({ ...f, pendente: false })),
+        { tamanhoLote: 100 },
+      );
+    }
+  }
+
+  const { data } = await query((sb) =>
+    sb
+      .from('favoritos')
+      .select(
+        'versiculo_id,nota,cor,tags,criado_em,versiculos(livro_id,capitulo,numero,texto,livros(nome,abrev))',
+      )
+      .eq('user_id', userId),
+  );
+  if (data?.length) {
+    const locais = data.map((f) => ({
+      chave: `${userId}:${f.versiculo_id}`,
+      user_id: userId,
+      versiculo_id: f.versiculo_id,
+      livro_id: f.versiculos?.livro_id,
+      capitulo: f.versiculos?.capitulo,
+      numero: f.versiculos?.numero,
+      texto: f.versiculos?.texto,
+      referencia: `${f.versiculos?.livros?.abrev || ''} ${f.versiculos?.capitulo || ''}:${
+        f.versiculos?.numero || ''
+      }`.trim(),
+      nota: f.nota,
+      cor: f.cor,
+      tags: f.tags,
+      criado_em: f.criado_em ? Date.parse(f.criado_em) : Date.now(),
+      pendente: false,
+    }));
+    await putEmLotes(STORES.favoritos, locais, { tamanhoLote: 100 });
+  }
+  return { enviados, recebidos: data?.length || 0 };
+}
+
+export { listarFavoritos };
+
+// ---------------------------------------------------------------------------
+// Progresso de leitura
+// ---------------------------------------------------------------------------
+export async function registrarProgresso({
+  livro_id,
+  nome,
+  abrev,
+  capitulo,
+  totalCapitulos,
+  versiculo = 1,
+}) {
+  const porcentagem =
+    Math.round(((Number(capitulo) - 1) / Math.max(1, Number(totalCapitulos))) * 10000) / 100;
+  const registro = {
+    livro_id: Number(livro_id),
+    nome,
+    abrev,
+    capitulo: Number(capitulo),
+    versiculo: Number(versiculo),
+    totalCapitulos: Number(totalCapitulos),
+    porcentagem,
+  };
+  await salvarProgresso(registro);
+
+  if (supabaseConfigurado && navigator.onLine) {
+    const userId = getUserId();
+    await query((sb) =>
+      sb.from('progresso_leitura').upsert(
+        {
+          user_id: userId,
+          livro_id: registro.livro_id,
+          capitulo: registro.capitulo,
+          versiculo: registro.versiculo,
+          porcentagem: registro.porcentagem,
+        },
+        { onConflict: 'user_id,livro_id' },
+      ),
+    );
+  }
+  return registro;
+}
+
+export { listarProgresso };
+
+// ---------------------------------------------------------------------------
+// Similaridade e Textus Receptus (ações da gaveta — Etapa 6)
+// ---------------------------------------------------------------------------
+/** Similaridade local (Jaccard por tokens) — usada quando não há rede/RPC. */
+function similaridadeLocal(texto, candidatos, limite) {
+  const tokenizar = (t) => new Set(String(t || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
+  const alvo = tokenizar(texto);
+  if (!alvo.size) return [];
+  return candidatos
+    .map((v) => {
+      const t = tokenizar(v.texto);
+      let inter = 0;
+      alvo.forEach((w) => {
+        if (t.has(w)) inter += 1;
+      });
+      return { ...v, similaridade: inter / (alvo.size + t.size - inter || 1) };
+    })
+    .filter((v) => v.similaridade > 0.12)
+    .sort((a, b) => b.similaridade - a.similaridade)
+    .slice(0, limite);
+}
+
+/** Versículos similares: RPC no Supabase (pg_trgm) → fallback local. */
+export async function buscarSimilares(versiculo, { limite = 10 } = {}) {
+  if (supabaseConfigurado && navigator.onLine) {
+    const { data } = await query((sb) =>
+      sb.rpc('rpc_similaridade', {
+        p_texto: versiculo.texto,
+        p_limite: limite,
+        p_excluir: versiculo.id ?? null,
+        p_fonte: 'arc',
+      }),
+    );
+    if (data?.length) return { resultados: data, origem: 'supabase' };
+  }
+  const candidatos = (await getMeta('similaridade_cache', null)) || (await getAll(STORES.versiculos));
+  const amostra = candidatos.slice(0, 4000);
+  if (amostra.length && !(await getMeta('similaridade_cache', null))) {
+    await setMeta('similaridade_cache', amostra);
+  }
+  return { resultados: similaridadeLocal(versiculo.texto, amostra, limite), origem: 'local' };
+}
+
+/** Textus Receptus de um versículo (RPC → IndexedDB → null). */
+export async function buscarTextus({ livro_id, capitulo, numero }) {
+  if (supabaseConfigurado && navigator.onLine) {
+    const { data } = await query((sb) =>
+      sb.rpc('rpc_textus', { p_livro: livro_id, p_capitulo: capitulo, p_numero: numero }),
+    );
+    if (data?.length) {
+      await put(STORES.textus, { ...data[0], livro_id, capitulo, numero });
+      return { textus: data[0], origem: 'supabase' };
+    }
+  }
+  const locais = await getAll(STORES.textus);
+  const achado = locais.find(
+    (t) =>
+      Number(t.livro_id) === Number(livro_id) &&
+      Number(t.capitulo) === Number(capitulo) &&
+      Number(t.numero) === Number(numero),
+  );
+  return { textus: achado || null, origem: achado ? 'local' : 'vazio' };
+}
+
+/** Referências cruzadas de um versículo (tabela `referencias`). */
+export async function buscarReferencias(versiculoId) {
+  if (supabaseConfigurado && navigator.onLine) {
+    const { data } = await query((sb) =>
+      sb
+        .from('referencias')
+        .select('id,tipo,rotulo,descricao,peso')
+        .eq('versiculo_id', versiculoId)
+        .order('peso', { ascending: false }),
+    );
+    if (data?.length) {
+      await putEmLotes(
+        STORES.referencias,
+        data.map((r) => ({ ...r, versiculo_id: Number(versiculoId) })),
+        { tamanhoLote: 100 },
+      );
+      return { referencias: data, origem: 'supabase' };
+    }
+  }
+  const locais = await getAll(STORES.referencias);
+  return {
+    referencias: locais.filter((r) => Number(r.versiculo_id) === Number(versiculoId)),
+    origem: 'local',
+  };
+}
+
+/** Busca textual local (índice por tokens) usada na Home. */
+export async function buscarNoTexto(termo, { limite = 40 } = {}) {
+  const norm = String(termo || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+  if (norm.length < 3) return [];
+  const todos = await getAll(STORES.versiculos);
+  return todos
+    .filter((v) => (v.texto_norm || '').includes(norm))
+    .slice(0, limite)
+    .map((v) => ({ ...v, trecho: v.texto }));
+}

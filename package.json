@@ -1,0 +1,41 @@
+{
+  "name": "projeto-biblia",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bíblia ARC PWA offline-first — Vanilla JS + Vite + IndexedDB + Supabase + Render",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "icons": "node scripts/generate-icons.mjs",
+    "data:build": "node scripts/build-arc-data.mjs",
+    "db:apply": "node scripts/apply-schema.mjs",
+    "db:seed": "node scripts/seed-arc.mjs",
+    "check": "node scripts/check-sintaxe.mjs",
+    "deploy:render": "node scripts/render-deploy.mjs"
+  },
+  "keywords": [
+    "biblia",
+    "arc",
+    "pwa",
+    "offline-first",
+    "indexeddb",
+    "supabase",
+    "vite",
+    "render"
+  ],
+  "author": "Projeto Bíblia",
+  "license": "MIT",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.117.2"
+  },
+  "devDependencies": {
+    "vite": "^8.3.1",
+    "vite-plugin-pwa": "^1.3.0",
+    "workbox-window": "^7.4.1"
+  }
+}

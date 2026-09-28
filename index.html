@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=5.0"
+    />
+    <title>Bíblia ARC — Leitura Offline</title>
+    <meta
+      name="description"
+      content="Bíblia Almeida Revista e Corrigida offline-first: leitura, favoritos, estudo com IA e Textus Receptus."
+    />
+    <meta name="theme-color" content="#121318" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Bíblia ARC" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <link rel="stylesheet" href="/src/styles/main.css" />
+    <link rel="stylesheet" href="/src/styles/reader.css" />
+  </head>
+  <body>
+    <div id="app-splash" class="splash">
+      <div class="splash__mark">✝</div>
+      <h1 class="splash__title">Bíblia ARC</h1>
+      <p class="splash__hint">Indexando dados locais…</p>
+    </div>
+
+    <div id="app" class="app" hidden>
+      <header id="app-bar" class="app-bar md-elevation-2">
+        <button id="btn-back" class="icon-btn" type="button" aria-label="Voltar" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" />
+          </svg>
+        </button>
+        <div class="app-bar__titles">
+          <h1 id="app-bar-title" class="app-bar__title">Bíblia ARC</h1>
+          <p id="app-bar-subtitle" class="app-bar__subtitle">Almeida Revista e Corrigida</p>
+        </div>
+        <div class="app-bar__actions">
+          <span id="offline-chip" class="chip" data-state="offline" title="Status de conexão">
+            <span class="chip__dot"></span><span id="offline-chip-label">Offline</span>
+          </span>
+          <button id="btn-kindle" class="icon-btn" type="button" aria-pressed="false"
+            aria-label="Ativar Modo Kindle" title="Modo Kindle (papel sépia)">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 2h9l5 5v15H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5L14 3.5zM8 12h8v1.6H8V12zm0 4h8v1.6H8V16z" />
+            </svg>
+          </button>
+          <button id="btn-settings" class="icon-btn" type="button" aria-label="Ajustes" title="Ajustes">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M19.14 12.94a7.07 7.07 0 0 0 .06-.94 7.07 7.07 0 0 0-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.62l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.75 8.86a.5.5 0 0 0 .12.62l2.03 1.58c-.04.31-.06.62-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.62l1.92 3.32c.12.22.38.3.6.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.04.24.25.42.5.42h3.84c.25 0 .46-.18.5-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.22.08.48 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.62l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main id="view" class="view" role="main" tabindex="-1"></main>
+
+      <aside id="font-rail" class="font-rail" aria-label="Ajuste de fonte">
+        <button id="btn-font-up" class="fab fab--mini" type="button" aria-label="Aumentar fonte" title="Aumentar fonte (A+)">
+          <span aria-hidden="true">+</span>
+        </button>
+        <span id="font-readout" class="font-rail__readout" aria-live="polite">18</span>
+        <button id="btn-font-down" class="fab fab--mini" type="button" aria-label="Diminuir fonte" title="Diminuir fonte (A-)">
+          <span aria-hidden="true">–</span>
+        </button>
+      </aside>
+
+      <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
+      <section id="bottom-sheet" class="bottom-sheet" role="dialog" aria-modal="true"
+        aria-labelledby="sheet-title" hidden>
+        <div class="bottom-sheet__grabber" id="sheet-grabber" aria-hidden="true"></div>
+        <header class="bottom-sheet__header">
+          <div>
+            <h2 id="sheet-title" class="bottom-sheet__title">Versículo</h2>
+            <p id="sheet-subtitle" class="bottom-sheet__subtitle"></p>
+          </div>
+          <button id="sheet-close" class="icon-btn" type="button" aria-label="Fechar">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.3 19.7 2.89 18.3 9.18 12 2.89 5.7 4.3 4.29l6.29 6.3 6.3-6.3z" />
+            </svg>
+          </button>
+        </header>
+        <div id="sheet-body" class="bottom-sheet__body"></div>
+      </section>
+
+      <div id="toast-host" class="toast-host" aria-live="polite" aria-atomic="true"></div>
+    </div>
+
+    <noscript>
+      <p style="padding: 24px; font-family: system-ui">
+        Este aplicativo precisa de JavaScript habilitado para funcionar.
+      </p>
+    </noscript>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

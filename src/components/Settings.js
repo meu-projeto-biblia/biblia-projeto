@@ -1,0 +1,281 @@
+/**
+ * ============================================================================
+ *  Settings.js — Ajustes: download offline, chaves de IA, armazenamento
+ *  (Etapa 3.3 + 4.1 + 6.2)
+ * ============================================================================
+ */
+import { el, limpar, numeroBr, formatarData, toast } from '../utils/dom.js';
+import { renderHealthChecker } from './HealthChecker.js';
+import { adicionarChave, PROVEDORES, listarChaves } from '../services/aiService.js';
+import { estadoSalvo, medirArmazenamento, verificarDownload, descreverEstado, pedirPersistencia } from '../utils/downloader.js';
+import { sincronizarFavoritos } from '../services/bibliaService.js';
+import { getUserId, getDeviceId } from '../utils/device.js';
+import { falarComSw } from '../utils/registerSw.js';
+
+/**
+ * @param {HTMLElement} container
+ * @param {{
+ *   estadoDownload: object|null,
+ *   onIniciarDownload: Function, onCancelarDownload: Function,
+ *   onLimparConteudo: Function, onAtualizar: Function
+ * }} opts
+ */
+export function renderAjustes(container, opts) {
+  const {
+    estadoDownload = null,
+    onIniciarDownload,
+    onCancelarDownload,
+    onLimparConteudo,
+    onAtualizar,
+  } = opts;
+
+  const montar = (extra = {}) => {
+    limpar(container);
+    container.append(
+      painelDownload(extra.estadoDownload ?? estadoDownload, onIniciarDownload, onCancelarDownload, (e) => montar({ estadoDownload: e })),
+    );
+    container.append(painelChavesIA(onAtualizar));
+    container.append(painelArmazenamento(onLimparConteudo, onAtualizar));
+    container.append(painelSobre());
+  };
+
+  montar();
+
+  // Dados assíncronos (estatísticas reais do dispositivo)
+  Promise.all([medirArmazenamento(), verificarDownload()]).then(([arm, dl]) => {
+    const alvo = container.querySelector('[data-stats-armazenamento]');
+    if (!alvo) return;
+    limpar(alvo).append(
+      el('div', { class: 'stat' },
+        el('span', { class: 'stat__valor' }, arm.usadoMB != null ? `${arm.usadoMB} MB` : '—'),
+        el('span', { class: 'stat__rotulo' }, 'em uso'),
+      ),
+      el('div', { class: 'stat' },
+        el('span', { class: 'stat__valor' }, arm.cotaMB != null ? `${arm.cotaMB} MB` : '—'),
+        el('span', { class: 'stat__rotulo' }, 'cota do navegador'),
+      ),
+      el('div', { class: 'stat' },
+        el('span', { class: 'stat__valor' }, numeroBr(dl.versiculos)),
+        el('span', { class: 'stat__rotulo' }, 'versículos locais'),
+      ),
+      el('div', { class: 'stat' },
+        el('span', { class: 'stat__valor' }, `${dl.livros}/66`),
+        el('span', { class: 'stat__rotulo' }, 'livros com índice'),
+      ),
+      el('div', { class: 'stat' },
+        el('span', { class: 'stat__valor' }, arm.persistente ? 'sim' : 'não'),
+        el('span', { class: 'stat__rotulo' }, 'armazenamento persistente'),
+      ),
+    );
+  });
+
+  return { montar };
+}
+
+/** Painel "Descarregar Aplicativo" — barra de progresso e log por livro. */
+function painelDownload(estado, onIniciar, onCancelar, refletir) {
+  const descricao = descreverEstado(estado);
+  const ativo = Boolean(estado?.ativo);
+
+  const painel = el('section', { class: 'painel' },
+    el('p', { class: 'painel__titulo' }, 'Descarregar Aplicativo'),
+    el('p', { class: 'painel__texto' },
+      'Grava os 66 livros no IndexedDB em lotes, livro por livro, para leitura 100% offline. ' +
+      'A tela continua responsiva durante o download.'),
+    el('div', { class: 'progress progress--grande', role: 'progressbar' },
+      el('div', { class: 'progress__bar', style: { width: `${descricao.porcentagem}%` } })),
+    el('p', { class: 'progress__label', style: { marginTop: '6px' } },
+      `${descricao.porcentagem}% · ${descricao.titulo}`),
+    el('p', { class: 'painel__texto', style: { marginTop: '6px' } }, descricao.detalhe),
+  );
+
+  const acoes = el('div', { class: 'painel__linha', style: { marginTop: '12px' } },
+    el('button', {
+      class: 'btn btn--filled',
+      type: 'button',
+      disabled: ativo,
+      onclick: async (evento) => {
+        evento.target.disabled = true;
+        evento.target.textContent = 'Baixando…';
+        const controle = onIniciar?.((novoEstado) => refletir?.(novoEstado));
+        if (controle?.promessa) await controle.promessa;
+        evento.target.disabled = false;
+        evento.target.textContent = 'Descarregar Aplicativo';
+      },
+    }, estado?.status === 'concluido' ? 'Verificar novamente' : 'Descarregar Aplicativo'),
+    el('button', {
+      class: 'btn btn--danger',
+      type: 'button',
+      disabled: !ativo,
+      onclick: () => onCancelar?.(),
+    }, 'Cancelar'),
+  );
+
+  painel.append(acoes);
+
+  // Log por livro (status em tempo real)
+  const detalhes = estado?.detalhes || [];
+  if (detalhes.length) {
+    const log = el('div', { class: 'log-download' });
+    detalhes.slice(-40).forEach((d) => {
+      const classe = d.status === 'pronto' ? 'ok' : d.status === 'erro' || d.status === 'sem-dados' ? 'erro' : '';
+      const origem = d.origem ? ` [${d.origem}]` : '';
+      const versiculos = d.versiculos ? ` · ${numeroBr(d.versiculos)} vers.` : '';
+      const ms = d.ms ? ` · ${(d.ms / 1000).toFixed(1)}s` : '';
+      log.append(el('div', { class: classe }, `${d.livro.nome}: ${d.status}${origem}${versiculos}${ms}${d.erro ? ` — ${d.erro}` : ''}`));
+    });
+    painel.append(log);
+  }
+  return painel;
+}
+
+/** Painel das chaves de IA (cadastro + Health Checker visual). */
+function painelChavesIA(onAtualizar) {
+  const selectProvedor = el('select', { 'aria-label': 'Provedor' });
+  Object.values(PROVEDORES).forEach((p) => {
+    selectProvedor.append(el('option', { value: p.id }, `${p.nome} — ${p.modelo}`));
+  });
+
+  const campoChave = el('input', {
+    type: 'password',
+    placeholder: 'Cole aqui a API key do provedor',
+    autocomplete: 'off',
+    'aria-label': 'Chave de API',
+  });
+  const campoModelo = el('input', { type: 'text', placeholder: 'Modelo (opcional)', 'aria-label': 'Modelo' });
+  const selectPapel = el('select', { 'aria-label': 'Papel da chave' },
+    el('option', { value: 'prioritaria' }, 'Prioritária (usa primeiro)'),
+    el('option', { value: 'backup', selected: true }, 'Backup (assume no failover)'),
+  );
+
+  const painel = el('section', { class: 'painel', dataset: { chaves: 'painel' } },
+    el('p', { class: 'painel__titulo' }, 'Chaves de IA (rotação e failover)'),
+    el('p', { class: 'painel__texto' },
+      'As chaves ficam apenas no LocalStorage deste aparelho. Se a prioritária falhar ' +
+      '(401/429/500 ou queda de rede), a próxima assume automaticamente em milissegundos.'),
+    el('div', { class: 'campo' }, el('label', {}, 'Provedor'), selectProvedor),
+    el('div', { class: 'campo' }, el('label', {}, 'API key'), campoChave),
+    el('div', { class: 'campo' }, el('label', {}, 'Modelo (opcional)'), campoModelo),
+    el('div', { class: 'campo' }, el('label', {}, 'Papel'), selectPapel),
+    el('button', {
+      class: 'btn btn--tonal btn--full',
+      type: 'button',
+      onclick: () => {
+        const valor = campoChave.value.trim();
+        if (valor.length < 8) {
+          toast('Cole uma API key válida', 'erro');
+          return;
+        }
+        adicionarChave({
+          provedor: selectProvedor.value,
+          apiKey: valor,
+          modelo: campoModelo.value.trim() || undefined,
+          papel: selectPapel.value,
+        });
+        campoChave.value = '';
+        campoModelo.value = '';
+        toast('Chave salva no aparelho', 'ok');
+        const destino = painel.querySelector('[data-health]');
+        renderHealthChecker(limpar(destino), { onChange: onAtualizar });
+        onAtualizar?.();
+      },
+    }, 'Adicionar chave'),
+    el('div', { dataset: { health: 'true' } }),
+  );
+
+  const destino = painel.querySelector('[data-health]');
+  renderHealthChecker(destino, { onChange: onAtualizar });
+  return painel;
+}
+
+/** Painel de armazenamento e manutenção local. */
+function painelArmazenamento(onLimparConteudo, onAtualizar) {
+  return el('section', { class: 'painel' },
+    el('p', { class: 'painel__titulo' }, 'Armazenamento local'),
+    el('div', { class: 'painel__stats', dataset: { statsArmazenamento: 'true' } },
+      el('div', { class: 'stat' },
+        el('span', { class: 'stat__valor' }, '…'),
+        el('span', { class: 'stat__rotulo' }, 'calculando'),
+      ),
+    ),
+    el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' } },
+      el('button', {
+        class: 'btn btn--tonal btn--small',
+        type: 'button',
+        onclick: async () => {
+          const r = await sincronizarFavoritos();
+          toast(`Favoritos sincronizados · enviados: ${r.enviados} · recebidos: ${r.recebidos}`, 'ok');
+        },
+      }, 'Sincronizar favoritos'),
+      el('button', {
+        class: 'btn btn--danger btn--small',
+        type: 'button',
+        onclick: async () => {
+          if (!confirm('Apagar TODO o conteúdo local (IndexedDB e caches do Service Worker)?')) return;
+          await onLimparConteudo?.();
+          toast('Conteúdo local apagado', 'info');
+          onAtualizar?.();
+        },
+      }, 'Apagar conteúdo local'),
+      el('button', {
+        class: 'btn btn--outline btn--small',
+        type: 'button',
+        title: 'Pede armazenamento persistente ao navegador (evita limpeza automática)',
+        onclick: async () => {
+          const ok = await pedirPersistencia();
+          toast(
+            ok ? 'Armazenamento marcado como persistente' : 'O navegador negou a persistência',
+            ok ? 'ok' : 'erro',
+          );
+        },
+      }, 'Pedir persistência'),
+    ),
+  );
+}
+
+/** Painel "Sobre" com diagnóstico do PWA. */
+function painelSobre() {
+  const painel = el('section', { class: 'painel' },
+    el('p', { class: 'painel__titulo' }, 'Sobre'),
+    el('p', { class: 'painel__texto' },
+      'Bíblia ARC — PWA offline-first (Vanilla JS + Vite + IndexedDB + Supabase + Render).'),
+    el('div', { class: 'painel__stats' },
+      el('div', { class: 'stat' },
+        el('span', { class: 'stat__valor', dataset: { swVersao: 'true' } }, '—'),
+        el('span', { class: 'stat__rotulo' }, 'service worker'),
+      ),
+      el('div', { class: 'stat' },
+        el('span', { class: 'stat__valor' }, getUserId().slice(0, 8)),
+        el('span', { class: 'stat__rotulo' }, 'UUID anônimo'),
+      ),
+      el('div', { class: 'stat' },
+        el('span', { class: 'stat__valor' }, getDeviceId().slice(0, 8)),
+        el('span', { class: 'stat__rotulo' }, 'dispositivo'),
+      ),
+    ),
+    el('p', { class: 'campo__ajuda' },
+      'Chaves de IA cadastradas: ', el('b', {}, String(listarChaves().length)),
+      ' · Último download: ', el('b', {}, formatarData((estadoSalvoSync() || {}).terminadoEm)),
+    ),
+  );
+
+  falarComSw({ type: 'SW_VERSION' }, { timeout: 2500 }).then((r) => {
+    const alvo = painel.querySelector('[data-sw-versao]');
+    if (alvo) alvo.textContent = r?.version ? `v${r.version}` : 'inativo';
+  });
+
+  return painel;
+}
+
+/** Leitura síncrona do último estado (evita await no render). */
+function estadoSalvoSync() {
+  try {
+    return JSON.parse(localStorage.getItem('biblia.download_state') || 'null') ||
+      JSON.parse(JSON.stringify({})) ||
+      null;
+  } catch {
+    return null;
+  }
+}
+
+export { estadoSalvo };

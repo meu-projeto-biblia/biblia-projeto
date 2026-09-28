@@ -1,0 +1,1551 @@
+{
+  "descricao": "Amostra ARC — 2 livros (Gênesis 1-3, João 1/3/21), 25 referências cruzadas e 6 registros de Textus Receptus. Consumida por scripts/seed-arc.mjs.",
+  "livros": [
+    {
+      "livro_id": 1,
+      "slug": "genesis",
+      "capitulos": {
+        "1": [
+          {
+            "numero": 1,
+            "texto": "No princípio, criou Deus os céus e a terra.",
+            "titulo_subtitulo": "A criação do mundo",
+            "paragrafo": true
+          },
+          {
+            "numero": 2,
+            "texto": "E a terra era sem forma e vazia; e havia trevas sobre a face do abismo; e o Espírito de Deus se movia sobre a face das águas.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 3,
+            "texto": "E disse Deus: Haja luz. E houve luz.",
+            "titulo_subtitulo": null,
+            "paragrafo": true
+          },
+          {
+            "numero": 4,
+            "texto": "E viu Deus que era boa a luz; e fez Deus separação entre a luz e as trevas.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 5,
+            "texto": "E Deus chamou à luz Dia; e às trevas chamou Noite. E foi a tarde e a manhã: o dia primeiro.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 6,
+            "texto": "E disse Deus: Haja uma expansão no meio das águas, e haja separação entre águas e águas.",
+            "titulo_subtitulo": "A expansão",
+            "paragrafo": true
+          },
+          {
+            "numero": 7,
+            "texto": "E fez Deus a expansão e fez separação entre as águas que estavam debaixo da expansão e as águas que estavam sobre a expansão. E assim foi.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 8,
+            "texto": "E chamou Deus à expansão Céus; e foi a tarde e a manhã: o dia segundo.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 9,
+            "texto": "E disse Deus: Ajuntem-se as águas debaixo dos céus num lugar; e apareça a porção seca. E assim foi.",
+            "titulo_subtitulo": "A porção seca e a vegetação",
+            "paragrafo": true
+          },
+          {
+            "numero": 10,
+            "texto": "E chamou Deus à porção seca Terra; e ao ajuntamento das águas chamou Mares. E viu Deus que era bom.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 11,
+            "texto": "E disse Deus: Produza a terra erva verde, erva que dê semente, árvore frutífera que dê fruto segundo a sua espécie, cuja semente esteja nela sobre a terra. E assim foi.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 12,
+            "texto": "E a terra produziu erva, erva dando semente conforme a sua espécie e árvore frutífera, cuja semente está nela conforme a sua espécie. E viu Deus que era bom.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 13,
+            "texto": "E foi a tarde e a manhã: o dia terceiro.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 14,
+            "texto": "E disse Deus: Haja luminares na expansão dos céus, para haver separação entre o dia e a noite; e sejam eles para sinais e para tempos determinados e para dias e anos.",
+            "titulo_subtitulo": "Os luminares no firmamento",
+            "paragrafo": true
+          },
+          {
+            "numero": 15,
+            "texto": "E sejam para luminares na expansão dos céus, para alumiar a terra. E assim foi.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 16,
+            "texto": "E fez Deus os dois grandes luminares: o luminar maior para governar o dia, e o luminar menor para governar a noite; e fez as estrelas.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 17,
+            "texto": "E Deus os pôs na expansão dos céus para alumiar a terra,",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 18,
+            "texto": "e para governar o dia e a noite, e para fazer separação entre a luz e as trevas. E viu Deus que era bom.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 19,
+            "texto": "E foi a tarde e a manhã: o dia quarto.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 20,
+            "texto": "E disse Deus: Produzam as águas abundantemente répteis de alma vivente; e voem as aves sobre a face da expansão dos céus.",
+            "titulo_subtitulo": "Os animais aquáticos e as aves",
+            "paragrafo": true
+          },
+          {
+            "numero": 21,
+            "texto": "E Deus criou as grandes baleias, e todo réptil de alma vivente que as águas abundantemente produziram conforme as suas espécies, e todo pássaro de asa conforme a sua espécie. E viu Deus que era bom.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 22,
+            "texto": "E Deus os abençoou, dizendo: Frutificai e multiplicai-vos, e enchei as águas nos mares; e as aves se multipliquem na terra.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 23,
+            "texto": "E foi a tarde e a manhã: o dia quinto.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 24,
+            "texto": "E disse Deus: Produza a terra alma vivente conforme a sua espécie; gado, e répteis, e bestas-feras da terra conforme a sua espécie. E assim foi.",
+            "titulo_subtitulo": "Os animais terrestres e a criação do homem",
+            "paragrafo": true
+          },
+          {
+            "numero": 25,
+            "texto": "E fez Deus as bestas-feras da terra conforme a sua espécie, e o gado conforme a sua espécie, e todo o réptil da terra conforme a sua espécie. E viu Deus que era bom.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 26,
+            "texto": "E disse Deus: Façamos o homem à nossa imagem, conforme a nossa semelhança; e domine sobre os peixes do mar, e sobre as aves dos céus, e sobre o gado, e sobre toda a terra, e sobre todo réptil que se move sobre a terra.",
+            "titulo_subtitulo": null,
+            "paragrafo": true
+          },
+          {
+            "numero": 27,
+            "texto": "E criou Deus o homem à sua imagem; à imagem de Deus o criou; macho e fêmea os criou.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 28,
+            "texto": "E Deus os abençoou e Deus lhes disse: Frutificai, e multiplicai-vos, e enchei a terra, e sujeitai-a; e dominai sobre os peixes do mar, e sobre as aves dos céus, e sobre todo o animal que se move sobre a terra.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 29,
+            "texto": "E disse Deus: Eis que vos tenho dado toda erva que dá semente e que está sobre a face de toda a terra e toda árvore em que há fruto que dê semente; ser-vos-ão para mantimento.",
+            "titulo_subtitulo": "O alimento do homem e dos animais",
+            "paragrafo": true
+          },
+          {
+            "numero": 30,
+            "texto": "E a todo animal da terra, e a toda ave dos céus, e a todo réptil da terra, em que há alma vivente, toda a erva verde lhes será para mantimento. E assim foi.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 31,
+            "texto": "E viu Deus tudo quanto tinha feito, e eis que era muito bom; e foi a tarde e a manhã: o dia sexto.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          }
+        ],
+        "2": [
+          {
+            "numero": 1,
+            "texto": "Assim, os céus, e a terra, e todo o seu exército foram acabados.",
+            "titulo_subtitulo": "O sétimo dia",
+            "paragrafo": true
+          },
+          {
+            "numero": 2,
+            "texto": "E, havendo Deus acabado no dia sétimo a sua obra, que tinha feito, descansou no sétimo dia de toda a sua obra, que tinha feito.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 3,
+            "texto": "E abençoou Deus o dia sétimo e o santificou; porque nele descansou de toda a sua obra, que Deus criara e fizera.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 4,
+            "texto": "Estas são as origens dos céus e da terra, quando foram criados; no dia em que o Senhor Deus fez a terra e os céus,",
+            "titulo_subtitulo": "O jardim do Éden",
+            "paragrafo": true
+          },
+          {
+            "numero": 5,
+            "texto": "e toda planta do campo, antes que estivesse na terra, e toda erva do campo, antes que brotasse; porque o Senhor Deus ainda não tinha feito chover sobre a terra, e também não havia homem para lavrar a terra,",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 6,
+            "texto": "mas um vapor subia da terra e regava toda a face da terra.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 7,
+            "texto": "E formou o Senhor Deus o homem do pó da terra e soprou em seus narizes o fôlego da vida; e o homem foi feito alma vivente.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 8,
+            "texto": "E plantou o Senhor Deus um jardim no Éden, da banda do oriente; e pôs ali o homem que tinha formado.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 9,
+            "texto": "E o Senhor Deus fez brotar da terra toda árvore agradável à vista e boa para comida, e a árvore da vida no meio do jardim, e a árvore da ciência do bem e do mal.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 10,
+            "texto": "E saía um rio do Éden para regar o jardim; e dali se dividia e se tornava em quatro braços.",
+            "titulo_subtitulo": null,
+            "paragrafo": true
+          },
+          {
+            "numero": 11,
+            "texto": "O nome do primeiro é Pisom; este é o que rodeia toda a terra de Havilá, onde há ouro.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 12,
+            "texto": "E o ouro dessa terra é bom; ali há o bdélio e a pedra sardônica.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 13,
+            "texto": "E o nome do segundo rio é Giom; este é o que rodeia toda a terra de Cuxe.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 14,
+            "texto": "E o nome do terceiro rio é Hidéquel; este é o que vai para a banda do oriente da Assíria; e o quarto rio é o Eufrates.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 15,
+            "texto": "E tomou o Senhor Deus o homem e o pôs no jardim do Éden para o lavrar e o guardar.",
+            "titulo_subtitulo": "O mandamento divino no Éden",
+            "paragrafo": true
+          },
+          {
+            "numero": 16,
+            "texto": "E ordenou o Senhor Deus ao homem, dizendo: De toda árvore do jardim comerás livremente,",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 17,
+            "texto": "mas da árvore da ciência do bem e do mal, dela não comerás; porque, no dia em que dela comeres, certamente morrerás.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 18,
+            "texto": "E disse o Senhor Deus: Não é bom que o homem esteja só; far-lhe-ei uma adjutora que esteja como diante dele.",
+            "titulo_subtitulo": "A criação da mulher",
+            "paragrafo": true
+          },
+          {
+            "numero": 19,
+            "texto": "Havendo, pois, o Senhor Deus formado da terra todo animal do campo e toda ave dos céus, os trouxe a Adão, para este ver como lhes chamaria; e tudo o que Adão chamou a toda alma vivente, isso foi o seu nome.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 20,
+            "texto": "E Adão pôs os nomes a todo o gado, e às aves dos céus, e a todo animal do campo; mas para o homem não se achava adjutora que estivesse como diante dele.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 21,
+            "texto": "Então, o Senhor Deus fez cair um sono pesado sobre Adão, e este adormeceu; e tomou uma das suas costelas e cerrou a carne em seu lugar.",
+            "titulo_subtitulo": null,
+            "paragrafo": true
+          },
+          {
+            "numero": 22,
+            "texto": "E da costela que o Senhor Deus tomou do homem formou uma mulher; e trouxe-a a Adão.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 23,
+            "texto": "E disse Adão: Esta é agora osso dos meus ossos e carne da minha carne; esta será chamada varoa, porquanto do varão foi tomada.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 24,
+            "texto": "Portanto, deixará o varão o seu pai e a sua mãe e apegar-se-á à sua mulher, e serão ambos uma carne.",
+            "titulo_subtitulo": null,
+            "paragrafo": true
+          },
+          {
+            "numero": 25,
+            "texto": "E ambos estavam nus, o homem e a sua mulher; e não se envergonhavam.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          }
+        ],
+        "3": [
+          {
+            "numero": 1,
+            "texto": "Ora, a serpente era mais astuta que todas as alimárias do campo que o Senhor Deus tinha feito. E esta disse à mulher: É assim que Deus disse: Não comereis de toda árvore do jardim?",
+            "titulo_subtitulo": "A tentação e a queda",
+            "paragrafo": true
+          },
+          {
+            "numero": 2,
+            "texto": "E disse a mulher à serpente: Do fruto das árvores do jardim comeremos,",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 3,
+            "texto": "mas, do fruto da árvore que está no meio do jardim, Deus disse: Não comereis dele, nem nele tocareis, para que não morrais.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 4,
+            "texto": "Então, a serpente disse à mulher: Certamente não morrereis.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 5,
+            "texto": "Porque Deus sabe que, no dia em que dele comerdes, se abrirão os vossos olhos, e sereis como deuses, sabendo o bem e o mal.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 6,
+            "texto": "E, vendo a mulher que aquela árvore era boa para se comer, e agradável aos olhos, e árvore desejável para dar entendimento, tomou do seu fruto, e comeu, e deu também a seu marido, e ele comeu com ela.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 7,
+            "texto": "Então, foram abertos os olhos de ambos, e conheceram que estavam nus; e coseram folhas de figueira, e fizeram para si aventais.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 8,
+            "texto": "E ouviram a voz do Senhor Deus, que passeava no jardim pela viração do dia; e escondeu-se Adão e sua mulher da presença do Senhor Deus, entre as árvores do jardim.",
+            "titulo_subtitulo": "Deus procura o homem",
+            "paragrafo": true
+          },
+          {
+            "numero": 9,
+            "texto": "E chamou o Senhor Deus a Adão e disse-lhe: Onde estás?",
+            "titulo_subtitulo": null,
+            "paragrafo": true
+          },
+          {
+            "numero": 10,
+            "texto": "E ele disse: Ouvi a tua voz soar no jardim, e temi, porque estava nu, e escondei-me.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 11,
+            "texto": "E Deus disse: Quem te mostrou que estavas nu? Comeste tu da árvore de que te ordenei que não comesses?",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 12,
+            "texto": "Então, disse Adão: A mulher que me deste por companheira, ela me deu da árvore, e comi.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 13,
+            "texto": "E disse o Senhor Deus à mulher: Por que fizeste isso? E disse a mulher: A serpente me enganou, e eu comi.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 14,
+            "texto": "Então, o Senhor Deus disse à serpente: Porquanto fizeste isso, maldita serás mais que toda besta e mais que todos os animais do campo; sobre o teu ventre andarás e pó comerás todos os dias da tua vida.",
+            "titulo_subtitulo": "A sentença e a promessa",
+            "paragrafo": true
+          },
+          {
+            "numero": 15,
+            "texto": "E porei inimizade entre ti e a mulher e entre a tua semente e a sua semente; esta te ferirá a cabeça, e tu lhe ferirás o calcanhar.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 16,
+            "texto": "E à mulher disse: Multiplicarei grandemente a tua dor e a tua conceição; com dor terás filhos; e o teu desejo será para o teu marido, e ele te dominará.",
+            "titulo_subtitulo": null,
+            "paragrafo": true
+          },
+          {
+            "numero": 17,
+            "texto": "E a Adão disse: Porquanto deste ouvidos à voz de tua mulher e comeste da árvore de que te ordenei, dizendo: Não comerás dela; maldita é a terra por causa de ti; com dor comerás dela todos os dias da tua vida.",
+            "titulo_subtitulo": null,
+            "paragrafo": true
+          },
+          {
+            "numero": 18,
+            "texto": "Espinhos e cardos também te produzirá; e comerás a erva do campo.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 19,
+            "texto": "No suor do teu rosto, comerás o teu pão, até que te tornes à terra; porque dela foste tomado, porquanto és pó e em pó te tornarás.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 20,
+            "texto": "E chamou Adão o nome de sua mulher Eva, porquanto ela era a mãe de todos os viventes.",
+            "titulo_subtitulo": "A expulsão do Éden",
+            "paragrafo": true
+          },
+          {
+            "numero": 21,
+            "texto": "E fez o Senhor Deus a Adão e à sua mulher túnicas de peles e os vestiu.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 22,
+            "texto": "Então, disse o Senhor Deus: Eis que o homem é como um de nós, sabendo o bem e o mal; ora, pois, para que não estenda a sua mão, e tome também da árvore da vida, e coma, e viva eternamente,",
+            "titulo_subtitulo": null,
+            "paragrafo": true
+          },
+          {
+            "numero": 23,
+            "texto": "o Senhor Deus, pois, o lançou fora do jardim do Éden, para lavrar a terra, de que fora tomado.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 24,
+            "texto": "E, havendo lançado fora o homem, pôs querubins ao oriente do jardim do Éden e uma espada inflamada que andava ao redor, para guardar o caminho da árvore da vida.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          }
+        ]
+      }
+    },
+    {
+      "livro_id": 43,
+      "slug": "joao",
+      "capitulos": {
+        "1": [
+          {
+            "numero": 1,
+            "texto": "No princípio, era o Verbo, e o Verbo estava com Deus, e o Verbo era Deus.",
+            "titulo_subtitulo": "O Verbo divino",
+            "paragrafo": true
+          },
+          {
+            "numero": 2,
+            "texto": "Ele estava no princípio com Deus.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 3,
+            "texto": "Todas as coisas foram feitas por ele, e sem ele nada do que foi feito se fez.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 4,
+            "texto": "Nele estava a vida, e a vida era a luz dos homens.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 5,
+            "texto": "E a luz resplandece nas trevas, e as trevas não a compreenderam.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 6,
+            "texto": "Houve um homem enviado de Deus, cujo nome era João.",
+            "titulo_subtitulo": "O testemunho de João Batista",
+            "paragrafo": true
+          },
+          {
+            "numero": 7,
+            "texto": "Este veio para testemunho, para que testificasse da luz, para que todos cressem por ele.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 8,
+            "texto": "Não era ele a luz, mas para que testificasse da luz.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 9,
+            "texto": "Ali estava a luz verdadeira, que alumia a todo homem que vem ao mundo,",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 10,
+            "texto": "estava no mundo, e o mundo foi feito por ele e o mundo não o conheceu.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 11,
+            "texto": "Veio para o que era seu, e os seus não o receberam.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 12,
+            "texto": "Mas a todos quantos o receberam deu-lhes o poder de serem feitos filhos de Deus: aos que creem no seu nome,",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 13,
+            "texto": "os quais não nasceram do sangue, nem da vontade da carne, nem da vontade do varão, mas de Deus.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 14,
+            "texto": "E o Verbo se fez carne e habitou entre nós, e vimos a sua glória, como a glória do Unigênito do Pai, cheio de graça e de verdade.",
+            "titulo_subtitulo": "O Verbo se fez carne",
+            "paragrafo": true
+          },
+          {
+            "numero": 15,
+            "texto": "João testificou dele e clamou, dizendo: Este era aquele de quem eu dizia: O que vem depois de mim é antes de mim, porque era primeiro do que eu.",
+            "titulo_subtitulo": null,
+            "paragrafo": true
+          },
+          {
+            "numero": 16,
+            "texto": "E todos nós recebemos também da sua plenitude, e graça por graça.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 17,
+            "texto": "Porque a lei foi dada por Moisés; a graça e a verdade vieram por Jesus Cristo.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 18,
+            "texto": "Deus nunca foi visto por alguém. O Filho unigênito, que está no seio do Pai, este o fez conhecer.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 19,
+            "texto": "E este é o testemunho de João, quando os judeus mandaram de Jerusalém sacerdotes e levitas para que lhe perguntassem: Quem és tu?",
+            "titulo_subtitulo": "O testemunho de João Batista aos enviados dos judeus",
+            "paragrafo": true
+          },
+          {
+            "numero": 20,
+            "texto": "E confessou e não negou; confessou: Eu não sou o Cristo.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 21,
+            "texto": "E perguntaram-lhe: Então, quem és? És tu Elias? E disse: Não sou. És tu profeta? E respondeu: Não.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 22,
+            "texto": "Disseram-lhe, pois: Quem és, para que demos resposta àqueles que nos enviaram? Que dizes de ti mesmo?",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 23,
+            "texto": "Disse: Eu sou a voz do que clama no deserto: Endireitai o caminho do Senhor, como disse o profeta Isaías.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 24,
+            "texto": "E os que tinham sido enviados eram dos fariseus,",
+            "titulo_subtitulo": null,
+            "paragrafo": true
+          },
+          {
+            "numero": 25,
+            "texto": "e perguntaram-lhe, e disseram-lhe: Por que batizas, pois, se tu não és o Cristo, nem Elias, nem o profeta?",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 26,
+            "texto": "João respondeu-lhes e disse: Eu batizo com água, mas, no meio de vós, está um a quem vós não conheceis.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 27,
+            "texto": "Este é aquele que vem após mim, que é antes de mim, do qual eu não sou digno de desatar a correia da alparca.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 28,
+            "texto": "Estas coisas aconteceram em Betábara, além do Jordão, onde João estava batizando.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 29,
+            "texto": "No dia seguinte, João viu a Jesus e disse: Eis o Cordeiro de Deus, que tira o pecado do mundo.",
+            "titulo_subtitulo": "O Cordeiro de Deus",
+            "paragrafo": true
+          },
+          {
+            "numero": 30,
+            "texto": "Este é aquele do qual eu disse: Após mim vem um homem que é antes de mim, porque era primeiro do que eu.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 31,
+            "texto": "E eu não o conhecia, mas, para que ele fosse manifestado a Israel, vim eu, por isso, batizando com água.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 32,
+            "texto": "E João testificou, dizendo: Eu vi o Espírito descer do céu como uma pomba e repousar sobre ele.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 33,
+            "texto": "E eu não o conhecia, mas o que me enviou a batizar com água, esse me disse: Sobre aquele que vires descer o Espírito e sobre ele repousar, esse é o que batiza com o Espírito Santo.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 34,
+            "texto": "E eu vi e testifiquei que este é o Filho de Deus.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 35,
+            "texto": "No dia seguinte, João estava outra vez ali, e dois dos seus discípulos;",
+            "titulo_subtitulo": "Os primeiros discípulos de Jesus",
+            "paragrafo": true
+          },
+          {
+            "numero": 36,
+            "texto": "e, vendo passar a Jesus, disse: Eis aqui o Cordeiro de Deus.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 37,
+            "texto": "E os dois discípulos ouviram-no dizer isso e seguiram a Jesus.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 38,
+            "texto": "E Jesus, voltando-se e vendo que eles o seguiam, disse-lhes: Que buscais? E eles disseram: Rabi (que, traduzido, quer dizer Mestre), onde moras?",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 39,
+            "texto": "Ele lhes disse: Vinde e vede. Foram, e viram onde morava, e ficaram com ele aquele dia; e era já quase a hora décima.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 40,
+            "texto": "Era André, irmão de Simão Pedro, um dos dois que ouviram aquilo de João e o haviam seguido.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 41,
+            "texto": "Este achou primeiro a seu irmão Simão e disse-lhe: Achamos o Messias (que, traduzido, é o Cristo).",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 42,
+            "texto": "E levou-o a Jesus. E, olhando Jesus para ele, disse: Tu és Simão, filho de Jonas; tu serás chamado Cefas (que quer dizer Pedro).",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 43,
+            "texto": "No dia seguinte, quis Jesus ir à Galileia, e achou a Filipe, e disse-lhe: Segue-me.",
+            "titulo_subtitulo": "A vocação de Filipe e de Natanael",
+            "paragrafo": true
+          },
+          {
+            "numero": 44,
+            "texto": "E Filipe era de Betsaida, cidade de André e de Pedro.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 45,
+            "texto": "Filipe achou Natanael e disse-lhe: Havemos achado aquele de quem Moisés escreveu na Lei e de quem escreveram os Profetas: Jesus de Nazaré, filho de José.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 46,
+            "texto": "E disse-lhe Natanael: Pode vir alguma coisa boa de Nazaré? Disse-lhe Filipe: Vem e vê.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 47,
+            "texto": "Jesus viu Natanael vir ter com ele e disse dele: Eis aqui um verdadeiro israelita, em quem não há dolo.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 48,
+            "texto": "Disse-lhe Natanael: De onde me conheces tu? Jesus respondeu e disse-lhe: Antes que Filipe te chamasse, te vi eu estando tu debaixo da figueira.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 49,
+            "texto": "Natanael respondeu e disse-lhe: Rabi, tu és o Filho de Deus, tu és o Rei de Israel.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 50,
+            "texto": "Jesus respondeu e disse-lhe: Porque te disse: Vi-te debaixo da figueira, crês? Coisas maiores do que estas verás.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 51,
+            "texto": "E disse-lhe: Na verdade, na verdade vos digo que daqui em diante vereis o céu aberto e os anjos de Deus subirem e descerem sobre o Filho do homem.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          }
+        ],
+        "3": [
+          {
+            "numero": 1,
+            "texto": "E havia entre os fariseus um homem chamado Nicodemos, príncipe dos judeus.",
+            "titulo_subtitulo": "Jesus e Nicodemos",
+            "paragrafo": true
+          },
+          {
+            "numero": 2,
+            "texto": "Este foi ter de noite com Jesus e disse-lhe: Rabi, bem sabemos que és mestre vindo de Deus, porque ninguém pode fazer estes sinais que tu fazes, se Deus não for com ele.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 3,
+            "texto": "Jesus respondeu e disse-lhe: Na verdade, na verdade te digo que aquele que não nascer de novo não pode ver o Reino de Deus.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 4,
+            "texto": "Disse-lhe Nicodemos: Como pode um homem nascer, sendo velho? Pode, porventura, tornar a entrar no ventre de sua mãe e nascer?",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 5,
+            "texto": "Jesus respondeu: Na verdade, na verdade te digo que aquele que não nascer da água e do Espírito não pode entrar no Reino de Deus.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 6,
+            "texto": "O que é nascido da carne é carne, e o que é nascido do Espírito é espírito.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 7,
+            "texto": "Não te maravilhes de te ter dito: Necessário vos é nascer de novo.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 8,
+            "texto": "O vento assopra onde quer, e ouves a sua voz, mas não sabes de onde vem, nem para onde vai; assim é todo aquele que é nascido do Espírito.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 9,
+            "texto": "Nicodemos respondeu e disse-lhe: Como pode ser isso?",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 10,
+            "texto": "Jesus respondeu e disse-lhe: Tu és mestre de Israel e não sabes isso?",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 11,
+            "texto": "Na verdade, na verdade te digo que nós dizemos o que sabemos e testificamos o que vimos, e não aceitais o nosso testemunho.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 12,
+            "texto": "Se vos falei de coisas terrestres, e não crestes, como crereis, se vos falar das celestiais?",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 13,
+            "texto": "Ora, ninguém subiu ao céu, senão o que desceu do céu, o Filho do Homem, que está no céu.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 14,
+            "texto": "E, como Moisés levantou a serpente no deserto, assim importa que o Filho do Homem seja levantado,",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 15,
+            "texto": "para que todo aquele que nele crê não pereça, mas tenha a vida eterna.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 16,
+            "texto": "Porque Deus amou o mundo de tal maneira que deu o seu Filho unigênito, para que todo aquele que nele crê não pereça, mas tenha a vida eterna.",
+            "titulo_subtitulo": null,
+            "paragrafo": true
+          },
+          {
+            "numero": 17,
+            "texto": "Porque Deus enviou o seu Filho ao mundo não para que condenasse o mundo, mas para que o mundo fosse salvo por ele.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 18,
+            "texto": "Quem crê nele não é condenado; mas quem não crê já está condenado, porquanto não crê no nome do unigênito Filho de Deus.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 19,
+            "texto": "E a condenação é esta: que a luz veio ao mundo, e os homens amaram mais as trevas do que a luz, porque as suas obras eram más.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 20,
+            "texto": "Porque todo aquele que faz o mal aborrece a luz e não vem para a luz, para que as suas obras não sejam reprovadas.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 21,
+            "texto": "Mas quem pratica a verdade vem para a luz, a fim de que as suas obras sejam manifestas, porque são feitas em Deus.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 22,
+            "texto": "Depois disso, veio Jesus com os seus discípulos para a terra da Judeia, e estava ali com eles e batizava.",
+            "titulo_subtitulo": "O último testemunho de João Batista",
+            "paragrafo": true
+          },
+          {
+            "numero": 23,
+            "texto": "Ora, João também estava batizando em Enom, perto de Salim, porque havia ali muitas águas; e vinham e eram batizados.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 24,
+            "texto": "Porque João ainda não estava encerrado na prisão.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 25,
+            "texto": "Ora, houve uma contenda entre os discípulos de João e um judeu acerca da purificação.",
+            "titulo_subtitulo": null,
+            "paragrafo": true
+          },
+          {
+            "numero": 26,
+            "texto": "E foram ter com João e disseram-lhe: Rabi, aquele que estava contigo além do Jordão, do qual tens dado testemunho, eis que está batizando, e todos vão ter com ele.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 27,
+            "texto": "João respondeu e disse: O homem não pode receber coisa alguma, se não lhe for dada do céu.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 28,
+            "texto": "Vós mesmos me sois testemunhas de que eu disse: Não sou o Cristo, mas sou enviado adiante dele.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 29,
+            "texto": "Aquele que tem a esposa é o esposo; mas o amigo do esposo, que lhe assiste e o ouve, alegra-se muito com a voz do esposo. Assim, pois, já a minha alegria está cumprida.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 30,
+            "texto": "É necessário que ele cresça e que eu diminua.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 31,
+            "texto": "Aquele que vem de cima é sobre todos; aquele que vem da terra é da terra e fala da terra. Aquele que vem do céu é sobre todos.",
+            "titulo_subtitulo": null,
+            "paragrafo": true
+          },
+          {
+            "numero": 32,
+            "texto": "E aquilo que ele viu e ouviu, isso testifica; e ninguém aceita o seu testemunho.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 33,
+            "texto": "Aquele que aceitou o seu testemunho, esse confirmou que Deus é verdadeiro.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 34,
+            "texto": "Porque aquele que Deus enviou fala as palavras de Deus, pois não lhe dá Deus o Espírito por medida.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 35,
+            "texto": "O Pai ama o Filho e todas as coisas entregou nas suas mãos.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 36,
+            "texto": "Aquele que crê no Filho tem a vida eterna, mas aquele que não crê no Filho não verá a vida, mas a ira de Deus sobre ele permanece.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          }
+        ],
+        "21": [
+          {
+            "numero": 1,
+            "texto": "Depois disso, manifestou-se Jesus outra vez aos discípulos, junto ao mar de Tiberíades; e manifestou-se assim:",
+            "titulo_subtitulo": "Jesus aparece aos discípulos junto ao mar de Tiberíades",
+            "paragrafo": true
+          },
+          {
+            "numero": 2,
+            "texto": "Estavam juntos Simão Pedro, e Tomé, chamado Dídimo, e Natanael, que era de Caná da Galileia, e os filhos de Zebedeu, e outros dois dos seus discípulos.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 3,
+            "texto": "Disse-lhes Simão Pedro: Vou pescar. Disseram-lhe eles: Também nós vamos contigo. Foram, e subiram logo para o barco, e naquela noite nada apanharam.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 4,
+            "texto": "E, sendo já manhã, Jesus se apresentou na praia, mas os discípulos não conheceram que era Jesus.",
+            "titulo_subtitulo": null,
+            "paragrafo": true
+          },
+          {
+            "numero": 5,
+            "texto": "Disse-lhes, pois, Jesus: Filhos, tendes alguma coisa de comer? Responderam-lhe: Não.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 6,
+            "texto": "E ele lhes disse: Lançai a rede para a banda direita do barco e achareis. Lançaram-na, pois, e já não a podiam tirar, pela multidão dos peixes.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 7,
+            "texto": "Então, aquele discípulo a quem Jesus amava disse a Pedro: É o Senhor. E, quando Simão Pedro ouviu que era o Senhor, cingiu-se com a túnica (porque estava nu) e lançou-se ao mar.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 8,
+            "texto": "E os outros discípulos foram com o barco (porque não estavam distantes da terra senão quase duzentos côvados), levando a rede cheia de peixes.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 9,
+            "texto": "Logo que desceram para terra, viram ali brasas, e um peixe posto em cima, e pão.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 10,
+            "texto": "Disse-lhes Jesus: Trazei dos peixes que agora apanhastes.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 11,
+            "texto": "Simão Pedro subiu e puxou a rede para terra, cheia de cento e cinquenta e três grandes peixes; e, sendo tantos, não se rompeu a rede.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 12,
+            "texto": "Disse-lhes Jesus: Vinde, comei. E nenhum dos discípulos ousava perguntar-lhe: Quem és tu? Sabendo que era o Senhor.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 13,
+            "texto": "Chegou, pois, Jesus, e tomou o pão, e deu-lho, e, semelhantemente, o peixe.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 14,
+            "texto": "E já era a terceira vez que Jesus se manifestava aos seus discípulos, depois de ter ressuscitado dos mortos.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 15,
+            "texto": "E, depois de terem jantado, disse Jesus a Simão Pedro: Simão, filho de Jonas, amas-me mais do que estes? E ele respondeu: Sim, Senhor, tu sabes que te amo. Disse-lhe: Apascenta os meus cordeiros.",
+            "titulo_subtitulo": "Jesus e Pedro",
+            "paragrafo": true
+          },
+          {
+            "numero": 16,
+            "texto": "Tornou a dizer-lhe segunda vez: Simão, filho de Jonas, amas-me? Disse-lhe: Sim, Senhor, tu sabes que te amo. Disse-lhe: Apascenta as minhas ovelhas.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 17,
+            "texto": "Disse-lhe terceira vez: Simão, filho de Jonas, amas-me? Simão entristeceu-se por lhe ter dito terceira vez: Amas-me? E disse-lhe: Senhor, tu sabes todas as coisas e sabes que te amo. Disse-lhe Jesus: Apascenta as minhas ovelhas.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 18,
+            "texto": "Na verdade, na verdade te digo que, quando eras mais moço, te cingias a ti mesmo e andavas por onde querias; mas, quando já fores velho, estenderás as mãos, e outro te cingirá e te levará para onde não queiras.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 19,
+            "texto": "E disse isso significando com que morte havia ele de glorificar a Deus. E, dito isso, disse-lhe: Segue-me.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 20,
+            "texto": "E Pedro, voltando-se, viu que o seguia aquele discípulo a quem Jesus amava, e que na ceia se recostara também sobre o seu peito e que dissera: Senhor, quem é o que te trai?",
+            "titulo_subtitulo": "O discípulo amado",
+            "paragrafo": true
+          },
+          {
+            "numero": 21,
+            "texto": "Vendo Pedro a este, disse a Jesus: Senhor, e deste que será?",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 22,
+            "texto": "Disse-lhe Jesus: Se eu quero que ele fique até que eu venha, que te importa a ti? Segue-me tu.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 23,
+            "texto": "Divulgou-se, pois, entre os irmãos este dito, que aquele discípulo não havia de morrer. Jesus, porém, não lhe disse que não morreria, mas: Se eu quero que ele fique até que eu venha, que te importa a ti?",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 24,
+            "texto": "Este é o discípulo que testifica destas coisas e escreveu estas coisas; e sabemos que o seu testemunho é verdadeiro.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          },
+          {
+            "numero": 25,
+            "texto": "E há, também, muitas outras coisas que Jesus fez; e, se cada uma das quais se escrevesse, nem no próprio mundo caberiam os livros que se escrevessem. Amém.",
+            "titulo_subtitulo": null,
+            "paragrafo": false
+          }
+        ]
+      }
+    }
+  ],
+  "referencias": [
+    {
+      "livro_id": 1,
+      "capitulo": 1,
+      "numero": 1,
+      "tipo": "cruzada",
+      "rotulo": "Jo 1:1",
+      "descricao": "No princípio era o Verbo — o mesmo princípio da criação.",
+      "peso": 200
+    },
+    {
+      "livro_id": 1,
+      "capitulo": 1,
+      "numero": 1,
+      "tipo": "cruzada",
+      "rotulo": "Hb 11:3",
+      "descricao": "Pela fé, entendemos que os mundos foram criados pela palavra de Deus.",
+      "peso": 150
+    },
+    {
+      "livro_id": 1,
+      "capitulo": 1,
+      "numero": 26,
+      "tipo": "nota",
+      "rotulo": "Gn 9:6",
+      "descricao": "O homem foi feito à imagem de Deus — fundamento da dignidade humana.",
+      "peso": 120
+    },
+    {
+      "livro_id": 1,
+      "capitulo": 1,
+      "numero": 27,
+      "tipo": "cruzada",
+      "rotulo": "Mt 19:4",
+      "descricao": "Jesus confirma Gênesis: macho e fêmea os criou.",
+      "peso": 180
+    },
+    {
+      "livro_id": 1,
+      "capitulo": 2,
+      "numero": 7,
+      "tipo": "cruzada",
+      "rotulo": "1Co 15:45",
+      "descricao": "O primeiro homem, Adão, foi feito alma vivente.",
+      "peso": 160
+    },
+    {
+      "livro_id": 1,
+      "capitulo": 2,
+      "numero": 24,
+      "tipo": "cruzada",
+      "rotulo": "Mt 19:5",
+      "descricao": "Citação de Gn 2.24 sobre o casamento: serão ambos uma carne.",
+      "peso": 170
+    },
+    {
+      "livro_id": 1,
+      "capitulo": 3,
+      "numero": 6,
+      "tipo": "cruzada",
+      "rotulo": "1Tm 2:14",
+      "descricao": "A mulher, sendo enganada, caiu em transgressão.",
+      "peso": 140
+    },
+    {
+      "livro_id": 1,
+      "capitulo": 3,
+      "numero": 15,
+      "tipo": "profecia",
+      "rotulo": "Rm 16:20",
+      "descricao": "Protoevangelho: a semente da mulher ferirá a cabeça da serpente.",
+      "peso": 250
+    },
+    {
+      "livro_id": 1,
+      "capitulo": 3,
+      "numero": 19,
+      "tipo": "cruzada",
+      "rotulo": "Ec 12:7",
+      "descricao": "O pó volta à terra de onde veio, e o espírito, a Deus.",
+      "peso": 130
+    },
+    {
+      "livro_id": 1,
+      "capitulo": 3,
+      "numero": 21,
+      "tipo": "nota",
+      "rotulo": "Hb 9:22",
+      "descricao": "Sem derramamento de sangue não há remissão — as túnicas de peles.",
+      "peso": 100
+    },
+    {
+      "livro_id": 43,
+      "capitulo": 1,
+      "numero": 1,
+      "tipo": "cruzada",
+      "rotulo": "Gn 1:1",
+      "descricao": "Eco proposital do primeiro versículo da Bíblia: o Verbo é anterior à criação.",
+      "peso": 220
+    },
+    {
+      "livro_id": 43,
+      "capitulo": 1,
+      "numero": 3,
+      "tipo": "cruzada",
+      "rotulo": "Cl 1:16",
+      "descricao": "Todas as coisas foram criadas por ele e para ele.",
+      "peso": 150
+    },
+    {
+      "livro_id": 43,
+      "capitulo": 1,
+      "numero": 14,
+      "tipo": "profecia",
+      "rotulo": "Is 7:14",
+      "descricao": "O Emanuel anunciado: Deus conosco, cheio de graça e de verdade.",
+      "peso": 200
+    },
+    {
+      "livro_id": 43,
+      "capitulo": 1,
+      "numero": 14,
+      "tipo": "cruzada",
+      "rotulo": "Hb 2:14",
+      "descricao": "Participou da carne e do sangue para destruir o império da morte.",
+      "peso": 140
+    },
+    {
+      "livro_id": 43,
+      "capitulo": 1,
+      "numero": 23,
+      "tipo": "profecia",
+      "rotulo": "Is 40:3",
+      "descricao": "Voz do que clama no deserto — João aplica Isaías a si mesmo.",
+      "peso": 190
+    },
+    {
+      "livro_id": 43,
+      "capitulo": 1,
+      "numero": 29,
+      "tipo": "profecia",
+      "rotulo": "Is 53:7",
+      "descricao": "Como cordeiro levado ao matadouro, ele tira o pecado do mundo.",
+      "peso": 230
+    },
+    {
+      "livro_id": 43,
+      "capitulo": 1,
+      "numero": 29,
+      "tipo": "paralelo",
+      "rotulo": "Êx 12:3",
+      "descricao": "O cordeiro da Páscoa no Egito: figura do Cordeiro de Deus.",
+      "peso": 120
+    },
+    {
+      "livro_id": 43,
+      "capitulo": 3,
+      "numero": 14,
+      "tipo": "cruzada",
+      "rotulo": "Nm 21:9",
+      "descricao": "A serpente de bronze levantada no deserto: tipo da crucificação.",
+      "peso": 170
+    },
+    {
+      "livro_id": 43,
+      "capitulo": 3,
+      "numero": 16,
+      "tipo": "cruzada",
+      "rotulo": "Rm 5:8",
+      "descricao": "Deus prova o seu amor: Cristo morreu por nós sendo nós ainda pecadores.",
+      "peso": 210
+    },
+    {
+      "livro_id": 43,
+      "capitulo": 3,
+      "numero": 16,
+      "tipo": "nota",
+      "rotulo": "1Jo 4:9",
+      "descricao": "Nisto se manifestou o amor de Deus: enviou o seu Filho unigênito.",
+      "peso": 180
+    },
+    {
+      "livro_id": 43,
+      "capitulo": 3,
+      "numero": 17,
+      "tipo": "cruzada",
+      "rotulo": "Lc 19:10",
+      "descricao": "O Filho do Homem veio buscar e salvar o que se havia perdido.",
+      "peso": 160
+    },
+    {
+      "livro_id": 43,
+      "capitulo": 3,
+      "numero": 36,
+      "tipo": "cruzada",
+      "rotulo": "Rm 1:18",
+      "descricao": "A ira de Deus se revela sobre os que retêm a verdade.",
+      "peso": 110
+    },
+    {
+      "livro_id": 43,
+      "capitulo": 21,
+      "numero": 15,
+      "tipo": "cruzada",
+      "rotulo": "At 20:28",
+      "descricao": "Apascentai a igreja de Deus, que ele adquiriu com o seu próprio sangue.",
+      "peso": 150
+    },
+    {
+      "livro_id": 43,
+      "capitulo": 21,
+      "numero": 18,
+      "tipo": "profecia",
+      "rotulo": "2Pe 1:14",
+      "descricao": "A morte de Pedro anunciada: a breve partida do tabernáculo.",
+      "peso": 130
+    },
+    {
+      "livro_id": 43,
+      "capitulo": 21,
+      "numero": 25,
+      "tipo": "nota",
+      "rotulo": "Jo 20:30",
+      "descricao": "Outros sinais não foram escritos, mas estes para que creiais.",
+      "peso": 100
+    }
+  ],
+  "textus": [
+    {
+      "livro_id": 43,
+      "capitulo": 1,
+      "numero": 1,
+      "grego": "Ἐν ἀρχῇ ἦν ὁ λόγος, καὶ ὁ λόγος ἦν πρὸς τὸν θεόν, καὶ θεὸς ἦν ὁ λόγος.",
+      "transliteracao": "En archē ēn ho logos, kai ho logos ēn pros ton theon, kai theos ēn ho logos.",
+      "traducao_literal": "No princípio era o Verbo, e o Verbo era com o Deus, e Deus era o Verbo.",
+      "strong_codes": [
+        "G1722",
+        "G746",
+        "G2258",
+        "G3588",
+        "G3056",
+        "G2532",
+        "G4314",
+        "G2316"
+      ],
+      "variante": "O TR mantém θεὸς sem artigo antes do verbo (predicado nominal), leitura preservada pela ARC.",
+      "fonte": "Textus Receptus (Scrivener 1894)"
+    },
+    {
+      "livro_id": 43,
+      "capitulo": 1,
+      "numero": 14,
+      "grego": "Καὶ ὁ λόγος σὰρξ ἐγένετο καὶ ἐσκήνωσεν ἐν ἡμῖν, καὶ ἐθεασάμεθα τὴν δόξαν αὐτοῦ, δόξαν ὡς μονογενοῦς παρὰ πατρός, πλήρης χάριτος καὶ ἀληθείας.",
+      "transliteracao": "Kai ho logos sarx egeneto kai eskēnōsen en hēmin, kai etheasametha tēn doxan autou, doxan hōs monogenous para patros, plērēs charitos kai alētheias.",
+      "traducao_literal": "E o Verbo carne se fez e tabernaculou entre nós, e vimos a glória dele, glória como de unigênito do Pai, cheio de graça e de verdade.",
+      "strong_codes": [
+        "G2532",
+        "G3056",
+        "G4561",
+        "G1096",
+        "G4637",
+        "G2254",
+        "G2300",
+        "G1391",
+        "G3439",
+        "G3844",
+        "G3962",
+        "G4134",
+        "G5485",
+        "G225"
+      ],
+      "variante": "TR traz μονογενοῦς (genitivo); parte da tradição manuscrita traz μονογενής, sem alterar o sentido da ARC.",
+      "fonte": "Textus Receptus (Scrivener 1894)"
+    },
+    {
+      "livro_id": 43,
+      "capitulo": 3,
+      "numero": 16,
+      "grego": "Οὕτως γὰρ ἠγάπησεν ὁ θεὸς τὸν κόσμον, ὥστε τὸν υἱὸν αὐτοῦ τὸν μονογενῆ ἔδωκεν, ἵνα πᾶς ὁ πιστεύων εἰς αὐτὸν μὴ ἀπόληται ἀλλ’ ἔχῃ ζωὴν αἰώνιον.",
+      "transliteracao": "Houtōs gar ēgapēsen ho theos ton kosmon, hōste ton huion autou ton monogenē edōken, hina pas ho pisteuōn eis auton mē apolētai all’ echē zōēn aiōnion.",
+      "traducao_literal": "Assim pois amou o Deus o mundo, de tal modo que o Filho dele o unigênito deu, para que todo o que crê nele não pereça, mas tenha vida eterna.",
+      "strong_codes": [
+        "G3779",
+        "G1063",
+        "G25",
+        "G2316",
+        "G2889",
+        "G5620",
+        "G5207",
+        "G3439",
+        "G1325",
+        "G2443",
+        "G3956",
+        "G4100",
+        "G3361",
+        "G622",
+        "G235",
+        "G2192",
+        "G2222",
+        "G166"
+      ],
+      "variante": null,
+      "fonte": "Textus Receptus (Scrivener 1894)"
+    },
+    {
+      "livro_id": 43,
+      "capitulo": 3,
+      "numero": 17,
+      "grego": "Οὐ γὰρ ἀπέστειλεν ὁ θεὸς τὸν υἱὸν αὐτοῦ εἰς τὸν κόσμον ἵνα κρίνῃ τὸν κόσμον, ἀλλ’ ἵνα σωθῇ ὁ κόσμος δι’ αὐτοῦ.",
+      "transliteracao": "Ou gar apesteilen ho theos ton huion autou eis ton kosmon hina krinē ton kosmon, all’ hina sōthē ho kosmos di’ autou.",
+      "traducao_literal": "Não pois enviou o Deus o Filho dele ao mundo para que julgue o mundo, mas para que seja salvo o mundo por meio dele.",
+      "strong_codes": [
+        "G3756",
+        "G1063",
+        "G649",
+        "G2316",
+        "G5207",
+        "G2889",
+        "G2443",
+        "G2919",
+        "G235",
+        "G4982",
+        "G1223"
+      ],
+      "variante": null,
+      "fonte": "Textus Receptus (Scrivener 1894)"
+    },
+    {
+      "livro_id": 1,
+      "capitulo": 1,
+      "numero": 1,
+      "grego": "Ἐν ἀρχῇ ἐποίησεν ὁ θεὸς τὸν οὐρανὸν καὶ τὴν γῆν.",
+      "transliteracao": "En archē epoiēsen ho theos ton ouranon kai tēn gēn.",
+      "traducao_literal": "No princípio fez o Deus o céu e a terra.",
+      "strong_codes": [
+        "G1722",
+        "G746",
+        "G4160",
+        "G2316",
+        "G3772",
+        "G2532",
+        "G1093"
+      ],
+      "variante": "Não há Textus Receptus para o AT; usa-se a Septuaginta, que traduz o hebraico בָּרָא (bara, “criar”) por ἐποίησεν.",
+      "fonte": "Septuaginta (Rahlfs / LXX) — AT grego"
+    },
+    {
+      "livro_id": 1,
+      "capitulo": 3,
+      "numero": 15,
+      "grego": "καὶ ἔχθραν θήσω ἀνὰ μέσον σου καὶ ἀνὰ μέσον τῆς γυναικὸς καὶ ἀνὰ μέσον τοῦ σπέρματός σου καὶ ἀνὰ μέσον τοῦ σπέρματος αὐτῆς· αὐτός σου τηρήσει κεφαλήν, καὶ σὺ τηρήσεις αὐτοῦ πτέρναν.",
+      "transliteracao": "Kai echthran thēsō ana meson sou kai ana meson tēs gynaikos kai ana meson tou spermatos sou kai ana meson tou spermatos autēs; autos sou tērēsei kephalēn, kai sy tērēseis autou pternan.",
+      "traducao_literal": "E inimizade porei entre ti e entre a mulher e entre a semente tua e entre a semente dela; ele te guardará a cabeça, e tu guardarás o calcanhar dele.",
+      "strong_codes": [
+        "G2532",
+        "G2189",
+        "G5087",
+        "G303",
+        "G3319",
+        "G1137",
+        "G4690",
+        "G846",
+        "G5083",
+        "G2776",
+        "G4418"
+      ],
+      "variante": "A LXX usa αὐτός (masculino, “ele”), leitura messiânica seguida pela ARC; o hebraico הוּא admite também o sentido neutro.",
+      "fonte": "Septuaginta (Rahlfs / LXX) — AT grego"
+    }
+  ]
+}

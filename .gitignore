@@ -1,0 +1,44 @@
+# ===== SEGREDOS (NUNCA COMMITAR) =====
+.env
+.env.local
+.env.*.local
+**/Tokens-biblia.md
+tokens.md
+*.pem
+.vercel
+.render-secrets
+
+# ===== DEPENDÊNCIAS / BUILD =====
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.local
+
+# ===== CACHE / LOGS =====
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.log
+logs/
+.cache/
+
+# ===== DADOS LOCAIS / BACKUPS =====
+data/*.local.json
+data/backup-*.json
+*.sqlite
+*.db
+
+# ===== EDITORES / SO =====
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*~
+
+# ===== TERMUX / ANDROID =====
+.storage
+*.tmp

@@ -1,0 +1,75 @@
+{
+  "id": "/",
+  "name": "Bíblia ARC — Leitura Offline",
+  "short_name": "Bíblia ARC",
+  "description": "Bíblia Almeida Revista e Corrigida com leitura offline, favoritos, perícopes, estudo com IA (failover) e Textus Receptus.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "any",
+  "background_color": "#121318",
+  "theme_color": "#121318",
+  "categories": ["books", "education", "lifestyle"],
+  "prefer_related_applications": false,
+  "handle_links": "preferred",
+  "launch_handler": {
+    "client_mode": ["navigate-existing", "auto"]
+  },
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Continuar leitura",
+      "short_name": "Continuar",
+      "description": "Volta para o último capítulo lido",
+      "url": "/#/continuar",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Meus favoritos",
+      "short_name": "Favoritos",
+      "description": "Abre a lista de versículos favoritos",
+      "url": "/#/favoritos",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Descarregar Bíblia",
+      "short_name": "Download",
+      "description": "Baixa todos os livros para uso offline",
+      "url": "/#/download",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ],
+  "file_handlers": [],
+  "protocol_handlers": [],
+  "edge_side_panel": {
+    "preferred_width": 420
+  }
+}

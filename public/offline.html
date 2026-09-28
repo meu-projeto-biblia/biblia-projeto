@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Bíblia ARC — Sem conexão</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --surface: #121318;
+        --surface-2: #1c1d22;
+        --primary: #d0bcff;
+        --on-surface: #e6e1e5;
+        --on-surface-var: #c9c4d0;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 32px 24px;
+        background: radial-gradient(120% 120% at 50% 0%, #23242b 0%, var(--surface) 60%);
+        color: var(--on-surface);
+        font-family: "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
+        text-align: center;
+      }
+      .card {
+        max-width: 420px;
+        background: var(--surface-2);
+        border: 1px solid #ffffff14;
+        border-radius: 28px;
+        padding: 32px 24px;
+        box-shadow: 0 12px 32px #00000066;
+      }
+      .mark { font-size: 56px; color: var(--primary); line-height: 1; }
+      h1 { font-size: 1.4rem; margin: 16px 0 8px; }
+      p { margin: 0 0 12px; color: var(--on-surface-var); line-height: 1.5; }
+      ul { text-align: left; color: var(--on-surface-var); line-height: 1.6; margin: 16px 0 0; padding-left: 20px; }
+      button {
+        margin-top: 24px;
+        width: 100%;
+        border: 0;
+        border-radius: 999px;
+        padding: 14px 24px;
+        font: inherit;
+        font-weight: 600;
+        background: var(--primary);
+        color: #1b1b1f;
+        cursor: pointer;
+      }
+      small { display: block; margin-top: 16px; color: #8e8a96; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="mark">✝</div>
+      <h1>Você está offline</h1>
+      <p>
+        A Bíblia ARC funciona sem internet depois do primeiro download completo dos
+        livros. Este capítulo ainda não está no armazenamento local do aparelho.
+      </p>
+      <ul>
+        <li>Reconecte-se para abrir capítulos novos;</li>
+        <li>Ajustes → “Descarregar Aplicativo” grava tudo no IndexedDB;</li>
+        <li>Depois disso, a leitura é 100% offline.</li>
+      </ul>
+      <button type="button" onclick="window.location.reload()">Tentar novamente</button>
+      <small>Projeto Bíblia · ARC · PWA offline-first</small>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,443 @@
+# 📖 Projeto Bíblia — PWA offline-first (Bíblia ARC)
+
+> **Leitura da Bíblia Almeida Revista e Corrigida (ARC) que funciona sem internet**,
+> com perícopes, favoritos sincronizados, estudo por IA com *failover* entre provedores
+> e consulta ao Textus Receptus — tudo em **Vanilla JS + Vite**, integrado ao
+> **Supabase** e publicado no **Render**.
+
+---
+
+## 1. Objetivo
+
+| Item | Descrição |
+|---|---|
+| **Produto** | PWA (Progressive Web App) de leitura bíblica, instalável na tela inicial do Android/iOS |
+| **Versão** | ARC — Almeida Revista e Corrigida, com títulos/subtítulos de **perícopes** (`titulo_subtitulo`) |
+| **Princípio** | **Offline-first**: o conteúdo vive no aparelho (IndexedDB); a rede é acelerador, nunca pré-requisito |
+| **Sem login** | Identidade por **UUID anônimo** gerado no primeiro acesso e guardado no LocalStorage |
+| **Uso alvo** | Celular comum, redes lentas/instáveis, leitura longa no escuro (Material 3 Dark) e no Modo Kindle |
+
+### Escopo de funcionalidades
+
+1. **Leitura offline** — capítulos disponíveis mesmo em modo avião, servidos do IndexedDB.
+2. **Download em lotes** — botão “Descarregar Aplicativo” grava os 66 livros **livro por livro**, com barra de progresso e ETA, sem travar a *Main Thread*.
+3. **Swipe com threshold de ângulo** — troca de capítulo apenas quando o gesto é **claramente horizontal** (rolagem vertical nunca troca de capítulo).
+4. **Modo Kindle** — fundo `#F5F1E6`, fonte serifada (Georgia/Baskerville), `line-height: 1.5`.
+5. **Barra lateral de fonte** — botões flutuantes `+` / `-` com aplicação em tempo real (14–30 px), persistidos.
+6. **Progresso de leitura** — barra de progresso nos cards da Home + “Continuar leitura”.
+7. **Favoritos** — gravados localmente (funcionam offline) e sincronizados com o Supabase quando há rede (UUID anônimo como `user_id`).
+8. **Gaveta inferior do versículo** — Favoritar · Estudar · Similaridade · Referências · Copiar (Clipboard API com fallback).
+9. **Estudo com IA + failover** — múltiplas chaves por aparelho, rotação automática em 401/429/5xx/rede e **Health Checker** visual (🟢 ativa / 🟡 reserva / 🔴 erro com log).
+10. **Textus Receptus** — grego, transliteração, tradução literal, códigos Strong e observação de variante.
+
+---
+
+## 2. Arquitetura
+
+```
+┌──────────────────────── CELULAR (PWA instalado) ────────────────────────┐
+│  index.html + src/main.js  ── estado global / roteador por hash         │
+│        │                                                                │
+│        ├── components/  Home · Reader · BottomSheet · Settings ·        │
+│        │                HealthChecker                                   │
+│        ├── services/    bibliaService · localDb(IndexedDB) ·            │
+│        │                supabaseClient · aiService(failover)            │
+│        ├── utils/       downloader(lotes) · swipe(ângulo) · dom ·       │
+│        │                clipboard · device(UUID) · registerSw           │
+│        └── styles/      main.css (Material 3 Dark) · reader.css (Kindle)│
+│                                                                         │
+│  Cache API ⇄ public/service-worker.js (Cache-First de assets estáticos) │
+└──────────────┬──────────────────────────────────────────────────────────┘
+               │ HTTPS (somente quando existe rede)
+               ├────────────► Supabase (PostgREST + RPCs: pg_trgm, TR, refs)
+               └────────────► Provedores de LLM (DeepSeek, OpenAI, Groq, …)
+                               └── falha 401/429/5xx ⇒ próxima chave, em ms
+```
+
+### Camadas de dados (offline-first em 3 níveis)
+
+| Ordem | Fonte | Latência | Quando é usada |
+|---|---|---|---|
+| 1º | **IndexedDB** (`biblia-arc`) | instantânea | capítulo já baixado/visitado |
+| 2º | **Supabase** (REST/RPC) | ~100–600 ms | capítulo novo **e** com internet |
+| 3º | **`/data/livros/<slug>.json`** | ~30 ms | fallback empacotado na build (cacheado no SW) |
+
+> Todo dado obtido de (2) ou (3) é **persistido** no IndexedDB — a próxima abertura já é offline.
+
+### Stack e versões (verificadas neste repositório)
+
+| Camada | Tecnologia | Versão |
+|---|---|---|
+| Build/dev | Vite (Rolldown) | 8.3.1 |
+| PWA | vite-plugin-pwa (`injectManifest`) | 1.3.0 |
+| Banco | `@supabase/supabase-js` | 2.117.2 |
+| Runtime | Vanilla JS (ESM), sem framework | — |
+| Banco de dados | PostgreSQL (Supabase) + `pgcrypto` + `pg_trgm` | 15+ |
+| Hospedagem | Render — *Static Site* (`npm run build` → `dist`) | — |
+| Armazenamento | IndexedDB (wrapper próprio) + LocalStorage + Cache API | — |
+
+---
+
+## 3. Estrutura de arquivos
+
+```
+Projeto Biblia/
+├── index.html                   # shell da PWA (App Bar, splash, gaveta, toasts)
+├── vite.config.js               # build → dist, injectManifest + guarda de integridade do SW
+├── render.yaml                  # Blueprint do Render (build/publish/headers/rewrite)
+├── schema.sql                   # DDL + RLS + RPCs (idempotente)
+├── .env.example                 # modelo de variáveis (.env e .env.local são ignorados)
+├── data/
+│   ├── livros.json              # metadados dos 66 livros (1.189 capítulos)
+│   └── amostra-arc.json         # amostra ARC + referências + Textus Receptus
+├── public/
+│   ├── manifest.json            # manifest Material 3 (standalone, maskable)
+│   ├── service-worker.js        # SW próprio: Cache-First de assets estáticos
+│   ├── offline.html             # tela sem conexão
+│   ├── icons/                   # SVG + PNGs (scripts/generate-icons.mjs)
+│   └── data/                    # dados estáticos servidos pelo SW (/data/**)
+├── scripts/
+│   ├── apply-schema.mjs         # aplica schema.sql no Supabase remoto
+│   ├── seed-arc.mjs             # popula versículos/perícopes/refs/TR (lotes de 500)
+│   ├── build-arc-data.mjs       # converte JSON completo da ARC → public/data/livros
+│   ├── generate-icons.mjs       # PNGs do PWA (sem dependências)
+│   ├── check-sintaxe.mjs        # `node --check` em todo o código
+│   ├── render-deploy.mjs        # cria/atualiza serviço no Render via API
+│   └── sincronizar.sh           # ponte /sdcard ⇄ ~/projeto-biblia (Termux)
+└── src/
+    ├── main.js                  # estado, rotas, atalhos, bootstrap, PWA
+    ├── components/              # Home, Reader, BottomSheet, Settings, HealthChecker
+    ├── services/                # bibliaService, localDb, supabaseClient, aiService
+    ├── styles/                  # main.css (M3 Dark), reader.css (leitura/Kindle)
+    └── utils/                   # downloader, swipe, device, dom, clipboard, registerSw
+```
+
+### Scripts npm
+
+| Comando | O que faz |
+|---|---|
+| `npm run dev` | servidor de desenvolvimento (SW ativo em `devOptions`) |
+| `npm run build` | build de produção em `dist/` (assets + precache do SW) |
+| `npm run preview` | serve o `dist/` localmente para conferir o PWA |
+| `npm run check` | valida a sintaxe de todos os `.js/.mjs` do projeto |
+| `npm run icons` | gera os PNGs do manifesto (192/512/maskable/180/64) |
+| `npm run data:build` | converte um JSON grande da ARC em `public/data/livros/*.json` |
+| `npm run db:apply` | aplica `schema.sql` no Supabase (PAT `sbp_` ou `DATABASE_URL`) |
+| `npm run db:seed` | popula livros/versículos/perícopes/referências/TR |
+| `npm run deploy:render` | cria/atualiza o Static Site no Render e dispara o deploy |
+| `bash scripts/sincronizar.sh build` | espelha o projeto no home, instala deps, compila e devolve o `dist` |
+
+---
+
+## 4. Modelagem de dados (Supabase)
+
+`schema.sql` é **idempotente** (`create ... if not exists`, `create or replace`), então pode ser reaplicado sem risco.
+
+### 4.1 Tabelas
+
+| Tabela | Papel | Destaques |
+|---|---|---|
+| `livros` | metadados dos 66 livros | `slug`, `abrev`, `testamento` (`VT`/`NT`), `capitulos`, `ordem` (PK `id` 1..66) |
+| `versiculos` | texto ARC | `livro_id → livros(id) on delete cascade`, **`titulo_subtitulo`** (perícope ARC), `paragrafo`, `unique (livro_id, capitulo, numero)` |
+| `favoritos` | favoritos do leitor | `user_id UUID` (anônimo do aparelho), `versiculo_id → versiculos(id)`, `nota`, `cor`, `tags[]`, `unique (user_id, versiculo_id)` |
+| `referencias` | referências cruzadas | `versiculo_id`, `tipo` (`cruzada/profecia/paralelo/nota/harmonia`), `rotulo` (ex. `Rm 5:8`), `destino_versiculo_id`, `peso` |
+| `textus_receptus` | texto grego | `grego`, `transliteracao`, `traducao_literal`, `strong_codes text[]`, `variante`, `fonte`; `unique (livro_id, capitulo, numero)` |
+| `progresso_leitura` | barra de progresso da Home | PK composta `(user_id, livro_id)`, `capitulo`, `versiculo`, `porcentagem` |
+
+Índices relevantes:
+
+```sql
+idx_versiculos_livro_capitulo        (livro_id, capitulo, numero)      -- leitura por capítulo
+idx_versiculos_texto_trgm            gin (texto gin_trgm_ops)          -- similaridade textual
+idx_favoritos_user                   (user_id, criado_em desc)
+idx_textus_livro_capitulo            (livro_id, capitulo)
+```
+
+### 4.2 Identidade anônima (sem tela de login)
+
+```
+1ª execução → src/utils/device.js:getUserId()
+   ├── lê localStorage['biblia.user_id']
+   ├── se não existir/inválido → crypto.randomUUID() (fallback getRandomValues)
+   └── grava e passa a usar como `user_id` em favoritos e progresso_leitura
+```
+
+* O UUID nunca é enviado para terceiros; viaja apenas para o **seu** projeto Supabase.
+* `progresso_leitura` usa esse UUID como parte da chave primária → o progresso acompanha o aparelho.
+* Limpar os dados do site gera **nova identidade** (os favoritos antigos permanecem no servidor, órfãos por design).
+
+### 4.3 RPCs (`src/services/bibliaService.js` consome via `supabase.rpc(...)`)
+
+| Função | Assinatura | Uso na UI |
+|---|---|---|
+| `rpc_progresso_livro(p_user uuid)` | retorna livro + `porcentagem` | alimentar cards da Home (alternativa server-side) |
+| `rpc_similaridade(p_texto, p_limite, p_excluir, p_fonte)` | `pg_trgm` ordenado por `similarity` | ação **Similaridade** da gaveta |
+| `rpc_textus(p_livro, p_capitulo, p_numero)` | linha do Textus Receptus | bloco **Textus Receptus** da gaveta |
+
+> Fallback local: se não houver rede, `buscarSimilares()` usa similaridade de **Jaccard por tokens** sobre os versículos já baixados, e `buscarTextus()` lê do store `textus` do IndexedDB.
+
+### 4.4 RLS (Row Level Security)
+
+| Tabela | Leitura (`anon`) | Escrita (`anon`) |
+|---|---|---|
+| `livros`, `versiculos`, `referencias`, `textus_receptus` | ✅ `using (true)` | ❌ (apenas `service_role` — seed/admin) |
+| `favoritos`, `progresso_leitura` | ✅ | ✅ com `user_id is not null` (política `all`) |
+
+⚠️ **Tradeoff documentado:** sem autenticação real, o isolamento é por um UUID v4 não sequencial.
+Migração recomendada (README §8) é ativar Supabase Auth e trocar as policies por `user_id = auth.uid()`.
+
+---
+
+## 5. Como cada etapa foi implementada
+
+### ETAPA 1 — Estrutura e documentação
+
+* `npm init` + **Vite 8.3.1** + **vite-plugin-pwa 1.3.0**; build em `dist/` (`build.outDir`).
+* Pastas: `src/{components,services,styles,utils}`, `public/`, `scripts/`, `data/`.
+* Scripts npm versionados para dev, build, dados, schema, seed, ícones, deploy.
+
+### ETAPA 2 — Dados e conexão
+
+* `schema.sql` com integridade referencial (`on delete cascade`, `unique`, `check`) e RPCs.
+* `src/services/supabaseClient.js` lê **apenas** `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` (públicas, prefixo `VITE_`).
+  * Inclui guarda que **avisa no console** se alguém colar uma `sb_secret_...` no lugar da chave pública.
+* UUID anônimo conforme §4.2.
+
+### ETAPA 3 — Motor offline-first
+
+* `public/manifest.json` Material 3 (`display: standalone`, `theme_color #121318`, ícones `any` + `maskable`, *shortcuts* para Continuar/Favoritos/Download).
+* `public/service-worker.js` **Cache-First** para assets estáticos (`.js/.css/.woff2/.svg/.png/.json`) com `stale-while-revalidate` em background, **Network-First** para navegação (fallback `offline.html`), **network-only** para APIs externas (Supabase/LLM) e *trim* de cache (500 entradas).
+  * O precache real é injetado no build (`self.__WB_MANIFEST`) pelo `vite-plugin-pwa` em modo `injectManifest`.
+  * Guarda de integridade no `vite.config.js` (`biblia:sw-integrity`) evita que a cópia crua de `public/` sobrescreva o SW final em `dist/`.
+* `src/services/localDb.js` — IndexedDB `biblia-arc` v1 com stores `livros`, `versiculos`, `favoritos`, `referencias`, `textus`, `progresso`, `capitulos`, `meta`; índices compostos `['livro_id','capitulo','numero']` e API `putEmLotes()`.
+* `src/utils/downloader.js` — **Regra de Ouro**: um livro por vez, gravação em lotes de 400 registros/transação, `await cederControle()` (usa `requestIdleCallback`) entre lotes, barra de progresso com % / livros prontos / versículos / **ETA** e log por livro. Cancelável (`AbortController`) e **retomável** (`livro_pronto_<id>` em `meta`).
+
+### ETAPA 4 — Failover e rotação de IA
+
+* `src/services/aiService.js` guarda as chaves em `localStorage['biblia.ai.keys']` (nunca no código):
+  `{ id, provedor, nome, baseUrl, modelo, apiKey, papel: 'prioritaria'|'backup', status, ultimoErro, ultimaLatenciaMs, cooldownAte }`.
+* Provedores pré-configurados: DeepSeek, OpenAI, Groq, OpenRouter, Mistral, Gemini e Ollama local.
+* `enviarRequisicaoEstudo({ pergunta, contexto, historico, onTentativa })`:
+  1. monta o *prompt* de sistema (assistente evangélico, textual, 5 tópicos, sem inventar citações);
+  2. percorre `chavesEmOrdem()` (prioritária → reservas → em *cooldown*);
+  3. em **401/402/403/404/408/422/429/5xx/timeout/rede**: grava no log, marca `status='erro'`, aplica *cooldown* de 60 s em 429/529 e **já tenta a próxima chave**;
+  4. na primeira resposta válida: marca `status='ativa'`, mede a latência e devolve `{ resposta, chave, tentativas, ms, origem }`;
+  5. se **todas** falharem → `estudoOffline()` gera um roteiro heurístico no aparelho (degradação elegante, sem erro para o usuário).
+* **Health Checker** (`src/components/HealthChecker.js` + `verificarSaude*`): `GET {baseUrl}/models` leve, com timeout de 8 s, atualizando o semáforo:
+  * 🟢 **Verde / Ativa** — última requisição funcionou (mostra latência);
+  * 🟡 **Amarelo / Reserva** — pronta para assumir no failover;
+  * 🔴 **Vermelho / Erro** — mostra o motivo e o **log** (colapsável, últimas 30 entradas).
+  Botões: *Testar*, *Priorizar*, *Remover*, *Testar todas*, *Testar pergunta real* (exercita o failover ponta a ponta) e *Limpar log*.
+
+### ETAPA 5 — Interface de leitura e gestos
+
+* `src/components/Reader.js` + `src/styles/reader.css` com **Material 3 Dark** nativo (tokens `--md-*`).
+* **Home** (`Home.js`): cards dos 66 livros com sigla, nome, capítulos, selo `offline`, **barra de progresso** de leitura, “Continuar leitura”, busca textual local e filtros VT/NT.
+* **Modo Kindle**: `data-kindle="true"` no `<html>` ⇒ `--reading-bg:#F5F1E6`, `Georgia/Baskerville`, `line-height:1.5` (persistido em prefs) — inclui ajuste do App Bar, chips e botões para manter contraste.
+* **Swipe** (`src/utils/swipe.js`): `touchstart/touchmove/touchend` com
+  `distanciaMinima: 55px`, `distanciaMaximaVertical: 80px`, **`anguloMaximoGraus: 30°`** (calculado por `atan2(|dy|,|dx|)`), `tempoMaximoMs: 700`.
+  Gesto vertical (ou diagonal > 30° ou lento) é **ignorado** e a página rola normalmente; o movimento válido aplica `transform: translateX()` proporcional (`followUp`) e dispara a troca de capítulo com animação.
+* **Barra lateral de fonte**: `+` / `-` flutuantes aplicando `--reading-font-size` (14–30 px) em tempo real e salvando a preferência.
+
+### ETAPA 6 — Integração geral, gaveta e deploy
+
+* `src/components/BottomSheet.js` (gaveta inferior com *grabber* arrastável, backdrop, `Esc`): **Favoritar** (UUID local + sync), **Estudar** (aiService com failover e rastro das tentativas), **Similaridade** (Textus Receptus + `pg_trgm`/Jaccard), **Referências** (cruzadas), **Copiar** (Clipboard API + fallback `execCommand`).
+* `src/main.js` integra tudo: estado único, rotas por hash (`#/`, `#/livro/<id>/<cap>`, `#/favoritos`, `#/ajustes`, `#/download`, `#/continuar`), atalhos de teclado (← →), chip de conexão, barra de “nova versão” do SW, sincronização de favoritos em `online`/`visibilitychange` e o bootstrap com splash.
+* `render.yaml` + `scripts/render-deploy.mjs` para o deploy automatizado (build `npm install && npm run build`, publish `dist`).
+
+---
+
+## 6. Como executar
+
+### 6.1 Requisitos
+
+* **Node.js ≥ 20.19** (o Vite 8 exige essa faixa) e npm 10+.
+* Navegador com suporte a IndexedDB + Service Worker (Chrome/Edge/Firefox/Safari modernos).
+* Opcional: projeto Supabase (para conteúdo remoto e favoritos sincronizados).
+
+### 6.2 Ambiente de desenvolvimento
+
+```bash
+npm install
+cp .env.example .env        # preencha VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY
+npm run dev                 # http://localhost:5173
+npm run build               # gera dist/
+npm run preview             # serve dist/ e valida o PWA
+npm run check               # valida a sintaxe de todos os JS/MJS
+```
+
+Testar o modo offline: abra `dist/` com `npm run preview`, navegue por um capítulo,
+depois ative **Offline** no DevTools (Network) e recarregue — a leitura continua do IndexedDB.
+
+### 6.3 Termux / Android (importante)
+
+A pasta interna (`/sdcard/Download/...`) é um sistema de arquivos **FUSE** que **não permite symlinks**;
+o `npm install` falha ali ao criar `node_modules/.bin`. Por isso o projeto usa dois lugares:
+
+```
+/sdcard/Download/Projeto Biblia/   ← TODOS os arquivos-fonte (canônico, versionado)
+~/projeto-biblia/                  ← workspace de build (node_modules + dist)
+```
+
+```bash
+cd "/sdcard/Download/Projeto Biblia"
+bash scripts/sincronizar.sh build      # espelha → instala → compila → devolve dist/
+bash scripts/sincronizar.sh status     # compara os dois lados
+bash scripts/sincronizar.sh para-sdcard  # devolve código/dist após editar no home
+```
+
+> Se você clonar o repositório **direto no home** do Termux (`~/…`), ignore o passo acima: tudo funciona normalmente.
+
+### 6.4 Popular os dados
+
+```bash
+# 1) Schema (DDL + RLS + RPCs)
+npm run db:apply -- --dry-run            # confere sem enviar
+SUPABASE_ACCESS_TOKEN=sbp_xxx SUPABASE_PROJECT_REF=abcdefghijklmnop npm run db:apply
+#   ou
+DATABASE_URL="postgresql://postgres.<ref>:SENHA@aws-0-<região>.pooler.supabase.com:6543/postgres" npm run db:apply
+
+# 2) Conteúdo (amostra ARC: Gn 1-3, Jo 1/3/21 + refs + Textus Receptus)
+SUPABASE_URL=https://<ref>.supabase.co SUPABASE_SECRET_KEY=sb_secret_xxx npm run db:seed
+#   (aceita --dry-run)
+
+# 3) Bíblia completa: converta um JSON da ARC para o formato do app
+npm run data:build -- --entrada=/caminho/arc-completa.json --saida=public/data/livros
+npm run db:seed -- --arquivo=data/amarc-completa.json      # se quiser subir para o Supabase
+```
+
+> ⚠️ **Sobre as credenciais do arquivo `Tokens-biblia.md`:**
+> o token `sb_secret_...` é uma **Project Secret Key**: serve para a API REST/RPC do projeto
+> (`https://<ref>.supabase.co`), **mas não aplica DDL** (o Management API exige um PAT `sbp_...`).
+> Sem o `project-ref` (ou um PAT/conexão direta), o `schema.sql` não pode ser aplicado por via remota —
+> o `scripts/apply-schema.mjs` explica exatamente o que falta e lista as alternativas.
+> Cole o `schema.sql` no **SQL Editor** do painel Supabase se preferir aplicar manualmente.
+
+---
+
+## 7. Deploy
+
+### 7.1 Supabase (backend)
+
+1. Crie o projeto em <https://supabase.com/dashboard> e copie **Project URL** + **anon public key**.
+2. Aplique o schema: `npm run db:apply` (PAT/conexão direta) **ou** cole o `schema.sql` no SQL Editor.
+3. Popule o conteúdo: `npm run db:seed` (amostra) e/ou `npm run data:build` para a Bíblia completa.
+4. Confira em *Table Editor*: `livros` (66), `versiculos`, `referencias`, `textus_receptus`.
+
+### 7.2 GitHub (código)
+
+```bash
+cd "/sdcard/Download/Projeto Biblia"
+git init -b main                  # já inicializado neste projeto
+git add -A && git commit -m "feat: PWA Bíblia ARC offline-first (Vite + IndexedDB + Supabase + Render)"
+git remote add origin https://github.com/<usuario>/<repo>.git   # se ainda não houver
+git push -u origin main
+```
+
+> `.gitignore` já bloqueia `.env`, `.env.local`, `node_modules/`, `dist/` e `Tokens-biblia.md`.
+> **Nunca** coloque tokens em HTML/JS: o bundle do Vite é público.
+
+### 7.3 Render (hospedagem) — deploy automático
+
+**Opção A (Blueprint, recomendada):** *New → Blueprint* apontando para o repositório;
+o `render.yaml` descreve o serviço, build, publish, headers e o rewrite da SPA.
+
+**Opção B (API, automatizada por script):**
+
+```bash
+RENDER_API_KEY=rnd_xxx GITHUB_REPO=usuario/repo npm run deploy:render
+# --dry-run mostra o payload sem chamar a API
+# --nome=outro-nome  cria/atualiza com outro nome de serviço
+```
+
+O script: lista workspaces → cria (ou atualiza) o **Static Site** → dispara o deploy → acompanha o status até `live`.
+
+**Configuração verificada neste projeto:**
+
+| Item | Valor |
+|---|---|
+| Serviço | `biblia-projeto` (`srv-dat578rncjis73d5hbjg`) |
+| Tipo | `static_site` (plano starter, IP allow list liberada) |
+| Repositório | `https://github.com/meu-projeto-biblia/biblia-projeto` · branch `main` |
+| Build | `npm run build` |
+| Publish | `dist` |
+| URL | <https://biblia-projeto.onrender.com> |
+| Deploy automático | `autoDeploy: yes` (todo push em `main` builda e publica) |
+
+**Variáveis de ambiente no Render** (Settings → Environment):
+`NODE_VERSION=20.19.0`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
+Sem as chaves do Supabase o app sobe em modo “pacote estático” (offline com a amostra).
+
+**Headers de cache** (também no `render.yaml`): `service-worker.js` com `no-store`,
+`index.html` com `no-cache`, `/assets/*` imutável por 1 ano, `/data/*` por 1 dia.
+Sem isso, o Service Worker antigo continuaria servindo o app velho.
+
+---
+
+## 8. Segurança
+
+| Regra | Como é cumprida |
+|---|---|
+| Nenhum segredo no frontend | Só entram no bundle variáveis com prefixo `VITE_`; `supabaseClient.js` bloqueia/avisa se detectar `sb_secret_`/`service_role` |
+| Segredos fora do Git | `.gitignore` cobre `.env`, `.env.local`, `Tokens-biblia.md`, `.render-secrets`, `*.pem` |
+| Tokens de deploy | Usados apenas por scripts Node executados localmente (nunca em `dist/`) |
+| Chaves de IA | Ficam **no LocalStorage do aparelho**; nunca são enviadas ao Supabase nem versionadas |
+| Banco | RLS habilitado em todas as tabelas; escrita do conteúdo bíblico só com `service_role` |
+| Isolamento do leitor | `user_id` = UUID v4 anônimo não sequencial (tradeoff documentado em §4.4) |
+
+**Recomendações para produção**
+
+1. Migrar para **Supabase Auth** (login anônimo ou *magic link*) e trocar as policies por `user_id = auth.uid()`.
+2. **Não** chamar provedores de LLM direto do cliente em produção: a chave fica visível no DevTools.
+   Use o `VITE_AI_PROXY_URL` (previsto no `.env.example`) para um proxy próprio (Supabase Edge Function
+   ou serviço no Render) que guarda as chaves no servidor e aplica *rate limit*.
+3. Habilitar **HTTPS + CSP** (a PWA já exige HTTPS; o Render fornece TLS automático).
+4. Rotacionar imediatamente qualquer token que tenha sido exibido em logs/prints.
+
+---
+
+## 9. Troubleshooting
+
+| Sintoma | Causa provável | Solução |
+|---|---|---|
+| `npm install` falha com `EPERM: symlink` | pasta em `/sdcard` (FUSE não cria symlinks) | use `bash scripts/sincronizar.sh build` (workspace no home) |
+| Build falha com `manualChunks is not a function` | Vite 8 (Rolldown) exige função | já corrigido em `vite.config.js` (`manualChunks: (id) => …`) |
+| App antigo continua abrindo após deploy | Service Worker em cache | o `render.yaml` envia `no-store` para `/service-worker.js`; force a atualização no banner “Nova versão disponível” |
+| “Capítulo indisponível offline” | nem IndexedDB, nem Supabase, nem bundle têm o capítulo | rode o seed, faça o download completo ou abra um capítulo da amostra (Gn 1-3, Jo 1/3/21) |
+| Erro `PGRST202` / `function not found` | RPCs não aplicadas | aplique o `schema.sql` (as funções `rpc_*` são criadas no fim do arquivo) |
+| Favoritos não sincronizam | Supabase não configurado, sem rede ou RLS bloqueando | confira `VITE_SUPABASE_*` no Render, a policy `favoritos_por_usuario` e o log em Ajustes |
+| Semaforo vermelho no Health Checker | 401 (chave inválida), 429 (limite) ou rede | veja o log do próprio painel; 429 entra em *cooldown* de 60 s |
+| Chamada de IA bloqueada por CORS | provedor não libera requisições do navegador | use um provedor compatível (DeepSeek/Groq/OpenRouter) ou um proxy (`VITE_AI_PROXY_URL`) |
+| `psql: command not found` | cliente ausente no Termux | `pkg install postgresql` ou use o PAT `sbp_` |
+| `fatal: dubious ownership` no Git | dono do FUSE é outro usuário | `git config --global --add safe.directory '/sdcard/Download/Projeto Biblia'` |
+
+### Verificações rápidas
+
+```bash
+npm run check                      # sintaxe de todos os arquivos
+npm run db:apply -- --dry-run      # lista tabelas/funções/policies e mostra as credenciais presentes
+npm run db:seed -- --dry-run       # valida e conta a amostra sem enviar nada
+npm run deploy:render -- --dry-run # mostra o payload do Render sem chamar a API
+```
+
+---
+
+## 10. Roadmap sugerido
+
+* **Dados**: importar a ARC completa (31.102 versículos) via `data:build` + `db:seed` e gerar as perícopes de todos os capítulos.
+* **Auth real**: Supabase Auth anônimo → policies `auth.uid()`; migração do `user_id` local.
+* **Estudo**: histórico de conversas no IndexedDB, exportação em Markdown/PDF e notas por versículo.
+* **Busca**: índice invertido (`texto_norm`) em Web Worker para busca instantânea nos 31 mil versículos.
+* **Sync inteligente**: *background sync* + resolução de conflitos em favoritos/progresso.
+* **Textus Receptus completo**: importar o TR (Scrivener 1894) com *Strong* e paralelos de variantes.
+* **Acessibilidade**: leitura por voz (Web Speech API) e ajuste de contraste dinâmico.
+
+---
+
+## 11. Créditos e licença
+
+* **Código** deste PWA: MIT (uso livre, inclusive comercial).
+* **Texto bíblico ARC**: Almeida Revista e Corrigida — verifique a licença da edição antes de redistribuir
+  comercialmente; para produção, use uma fonte autorizada (Sociedade Bíblica) ou uma tradução de domínio público.
+* **Textus Receptus**: Scrivener 1894 (domínio público).
+* Feito para rodar bem em celular modesto, com rede ruim e à luz de velas digitais. 📖

@@ -1,0 +1,610 @@
+/**
+ * ============================================================================
+ *  main.js — integração geral do Projeto Bíblia (Etapa 6.2)
+ *
+ *  Integra: estado da Bíblia (IndexedDB/Supabase) · Modo Kindle · tipografia ·
+ *  navegação por hash · swipe · gaveta inferior · download em lotes · PWA (SW).
+ * ============================================================================
+ */
+import { renderHome } from './components/Home.js';
+import { renderReader } from './components/Reader.js';
+import { renderAjustes } from './components/Settings.js';
+import { criarBottomSheet } from './components/BottomSheet.js';
+import {
+  listarLivros,
+  carregarCapitulo,
+  prefetchVizinhos,
+  buscarNoTexto,
+  buscarReferencias,
+  sincronizarFavoritos,
+  registrarProgresso,
+  listarFavoritos,
+} from './services/bibliaService.js';
+import { listarProgresso, getMeta } from './services/localDb.js';
+import {
+  iniciarDownload,
+  apagarConteudoLocal,
+  estadoSalvo,
+  verificarDownload,
+  descreverEstado,
+} from './utils/downloader.js';
+import { registrarServiceWorker, onSwEvent, aplicarAtualizacao, swPronto } from './utils/registerSw.js';
+import { getPrefs, setPref, getLastPosition, setLastPosition, getUserId } from './utils/device.js';
+import { el, limpar, definirTitulo, toast, numeroBr, formatarData } from './utils/dom.js';
+
+const FONTE_MIN = 14;
+const FONTE_MAX = 30;
+
+// ---------------------------------------------------------------------------
+// Estado da aplicação (store simples com render explícito)
+// ---------------------------------------------------------------------------
+const estado = {
+  view: 'home',
+  livros: [],
+  livro: null,
+  capitulo: 1,
+  versiculos: [],
+  origem: 'local',
+  favoritos: new Set(),
+  progresso: new Map(),
+  prontos: new Set(),
+  busca: '',
+  resultadosBusca: null,
+  testamento: 'TODOS',
+  fonte: 18,
+  kindle: false,
+  download: null,
+  controleDownload: null,
+  carregando: false,
+};
+
+const view = document.getElementById('view');
+const leitorAtual = { ref: null };
+const sheet = criarBottomSheet({
+  onAbrirVersiculo: (v) => irParaVersiculo(v),
+});
+
+// ---------------------------------------------------------------------------
+// Preferências (LocalStorage) — Modo Kindle e tamanho da fonte
+// ---------------------------------------------------------------------------
+function carregarPreferencias() {
+  const prefs = getPrefs();
+  estado.fonte = Number(prefs.fonte || 18);
+  estado.kindle = Boolean(prefs.kindle);
+  estado.testamento = prefs.testamento || 'TODOS';
+  aplicarFonte(estado.fonte, { salvar: false });
+  aplicarKindle(estado.kindle, { salvar: false });
+}
+
+function aplicarFonte(valor, { salvar = true } = {}) {
+  const fonte = Math.max(FONTE_MIN, Math.min(FONTE_MAX, Number(valor) || 18));
+  estado.fonte = fonte;
+  document.documentElement.style.setProperty('--reading-font-size', `${fonte}px`);
+  document.documentElement.style.setProperty('--font-size-versiculo', `${fonte}px`);
+  const leitura = document.getElementById('font-readout');
+  if (leitura) leitura.textContent = String(fonte);
+  if (salvar) setPref('fonte', fonte);
+}
+
+function aplicarKindle(ativo, { salvar = true } = {}) {
+  estado.kindle = Boolean(ativo);
+  document.documentElement.dataset.kindle = String(estado.kindle);
+  const botao = document.getElementById('btn-kindle');
+  if (botao) botao.setAttribute('aria-pressed', String(estado.kindle));
+  if (salvar) setPref('kindle', estado.kindle);
+}
+
+// ---------------------------------------------------------------------------
+// Indicador de conexão (offline-first: mostra de onde vem o conteúdo)
+// ---------------------------------------------------------------------------
+function atualizarChipConexao(extra = '') {
+  const chip = document.getElementById('offline-chip');
+  const rotulo = document.getElementById('offline-chip-label');
+  if (!chip || !rotulo) return;
+  const on = navigator.onLine;
+  chip.dataset.state = on ? 'online' : 'offline';
+  rotulo.textContent = on ? `Online${extra ? ` · ${extra}` : ''}` : 'Offline';
+  chip.title = on
+    ? 'Conectado — o app sincroniza favoritos e busca capítulos novos'
+    : 'Sem internet — leitura e favoritos continuam funcionando do IndexedDB';
+}
+
+// ---------------------------------------------------------------------------
+// Dados derivados (progresso por livro + livros já baixados)
+// ---------------------------------------------------------------------------
+async function carregarProgresso() {
+  const regs = await listarProgresso();
+  estado.progresso = new Map(regs.map((r) => [Number(r.livro_id), r]));
+  return estado.progresso;
+}
+
+async function carregarLivrosProntos() {
+  const prontos = new Set();
+  for (const livro of estado.livros) {
+    // eslint-disable-next-line no-await-in-loop
+    const marcado = await getMeta(`livro_pronto_${livro.id}`, false);
+    if (marcado) prontos.add(Number(livro.id));
+  }
+  estado.prontos = prontos;
+  return prontos;
+}
+
+async function carregarFavoritosEmMemoria() {
+  const favs = await listarFavoritos();
+  estado.favoritos = new Set(favs.map((f) => Number(f.versiculo_id)));
+  return estado.favoritos;
+}
+
+// ---------------------------------------------------------------------------
+// Rotas (hash): #/ · #/livro/<id>/<cap> · #/favoritos · #/ajustes · #/continuar
+// ---------------------------------------------------------------------------
+function rotaAtual() {
+  const hash = (location.hash || '#/').replace(/^#/, '');
+  const partes = hash.split('/').filter(Boolean);
+  if (!partes.length) return { nome: 'home' };
+  if (partes[0] === 'livro') {
+    return { nome: 'leitor', livroId: Number(partes[1]), capitulo: Number(partes[2] || 1) };
+  }
+  if (partes[0] === 'favoritos') return { nome: 'favoritos' };
+  if (partes[0] === 'ajustes') return { nome: 'ajustes' };
+  if (partes[0] === 'download') return { nome: 'ajustes', secao: 'download' };
+  if (partes[0] === 'continuar') return { nome: 'continuar' };
+  return { nome: 'home' };
+}
+
+function navegar(hash, { replace = false } = {}) {
+  if (replace) history.replaceState(null, '', hash);
+  else location.hash = hash;
+  render();
+}
+
+// ---------------------------------------------------------------------------
+// Tela: Home
+// ---------------------------------------------------------------------------
+function renderHomeView() {
+  definirTitulo({
+    titulo: 'Bíblia ARC',
+    subtitulo: `${estado.livros.length || 66} livros · ${numeroBr(31102)} versículos`,
+    voltar: false,
+  });
+
+  leitorAtual.ref = renderHome(view, {
+    livros: estado.livros,
+    progressoPorLivro: estado.progresso,
+    prontos: estado.prontos,
+    busca: estado.busca,
+    testamento: estado.testamento,
+    resultadosBusca: estado.resultadosBusca,
+    continuar: ultimaLeitura(),
+    onAbrirLivro: (livro, capitulo) => abrirLivro(livro, capitulo),
+    onAbrirVersiculo: (v) => irParaVersiculo(v),
+    onBuscar: async (termo) => {
+      estado.busca = termo;
+      estado.resultadosBusca = termo.trim().length >= 3 ? await buscarNoTexto(termo) : null;
+      renderHomeView();
+    },
+    onFiltrar: (valor) => {
+      estado.testamento = valor;
+      setPref('testamento', valor);
+      renderHomeView();
+    },
+    onIrParaDownload: () => navegar('#/download'),
+  });
+}
+
+/** Último capítulo lido (para o card "Continuar leitura"). */
+function ultimaLeitura() {
+  const registros = [...estado.progresso.values()].sort(
+    (a, b) => (b.atualizado_em || 0) - (a.atualizado_em || 0),
+  );
+  if (!registros.length) {
+    const pos = getLastPosition();
+    if (!pos) return null;
+    const livro = estado.livros.find((l) => Number(l.id) === Number(pos.livro_id));
+    return livro ? { livro, nome: livro.nome, capitulo: pos.capitulo, porcentagem: 0 } : null;
+  }
+  const ultimo = registros[0];
+  const livro = estado.livros.find((l) => Number(l.id) === Number(ultimo.livro_id));
+  if (!livro) return null;
+  return { livro, nome: livro.nome, capitulo: ultimo.capitulo, porcentagem: ultimo.porcentagem };
+}
+
+// ---------------------------------------------------------------------------
+// Tela: Leitor (Etapa 5)
+// ---------------------------------------------------------------------------
+async function abrirLivro(livro, capitulo = 1) {
+  estado.livro = livro;
+  estado.capitulo = Math.max(1, Math.min(Number(livro.capitulos), Number(capitulo) || 1));
+  if (!location.hash.startsWith('#/livro')) {
+    history.replaceState(null, '', `#/livro/${livro.id}/${estado.capitulo}`);
+  }
+  await renderLeitor();
+}
+
+async function renderLeitor() {
+  const livro = estado.livro;
+  if (!livro) {
+    navegar('#/', { replace: true });
+    return;
+  }
+
+  view.replaceChildren(el('p', { class: 'vazio' }, 'Abrindo capítulo…'));
+  const dados = await carregarCapitulo(livro.id, estado.capitulo);
+
+  if (!dados?.versiculos?.length) {
+    view.replaceChildren(
+      el('div', { class: 'painel' },
+        el('p', { class: 'painel__titulo' }, 'Capítulo indisponível offline'),
+        el('p', { class: 'painel__texto' },
+          navigator.onLine
+            ? 'Este capítulo não está no servidor nem no pacote estático. Confirme o schema e o seed (npm run db:seed).'
+            : 'Conecte-se à internet ou baixe a Bíblia completa em Ajustes → Descarregar Aplicativo.'),
+        el('button', {
+          class: 'btn btn--tonal btn--full',
+          type: 'button',
+          onclick: () => navegar('#/ajustes'),
+        }, 'Ir para Ajustes'),
+      ),
+    );
+    return;
+  }
+
+  estado.versiculos = dados.versiculos;
+  estado.origem = dados.origem || 'local';
+  setLastPosition({ livro_id: livro.id, capitulo: estado.capitulo });
+  atualizarChipConexao(estado.origem === 'local' ? 'offline' : estado.origem);
+
+  definirTitulo({
+    titulo: `${livro.nome} ${estado.capitulo}`,
+    subtitulo: `${livro.abrev} · ${estado.capitulo}/${livro.capitulos} · ${estado.versiculos.length} versículos`,
+    voltar: true,
+    onVoltar: () => navegar('#/'),
+  });
+
+  const progresso = estado.progresso.get(Number(livro.id));
+  leitorAtual.ref = renderReader(view, {
+    livro,
+    capitulo: estado.capitulo,
+    versiculos: estado.versiculos,
+    favoritos: estado.favoritos,
+    origem: estado.origem,
+    porcentagem: progresso?.porcentagem || 0,
+    onTapVersiculo: (versiculo, referencia) => sheet.abrir({ versiculo, referencia }),
+    onMudarCapitulo: (delta) => irCapitulo(delta),
+  });
+
+  // Progresso (barra dos cards da Home) + pré-carrega vizinhos do swipe.
+  registrarProgresso({
+    livro_id: livro.id,
+    nome: livro.nome,
+    abrev: livro.abrev,
+    capitulo: estado.capitulo,
+    totalCapitulos: livro.capitulos,
+  })
+    .then((reg) => {
+      estado.progresso.set(Number(livro.id), { ...reg, atualizado_em: Date.now() });
+    })
+    .catch(() => null);
+
+  prefetchVizinhos(livro, estado.capitulo, 1);
+}
+
+/** Troca de capítulo (swipe, botões ou teclado). */
+async function irCapitulo(delta) {
+  const livro = estado.livro;
+  if (!livro) return;
+  const destino = Number(estado.capitulo) + Number(delta);
+
+  if (destino < 1 || destino > Number(livro.capitulos)) {
+    toast(delta > 0 ? 'Fim do livro' : 'Início do livro', 'info');
+    const palco = leitorAtual.ref?.elemento;
+    if (palco) {
+      palco.classList.remove('leitor--saindo-esquerda', 'leitor--saindo-direita');
+      palco.style.transform = '';
+      palco.dataset.arrastando = 'false';
+    }
+    return;
+  }
+
+  estado.capitulo = destino;
+  history.replaceState(null, '', `#/livro/${livro.id}/${destino}`);
+  await renderLeitor();
+  window.scrollTo({ top: 0 });
+}
+
+/** Abre (ou apenas destaca) um versículo vindo de busca/similaridade. */
+async function irParaVersiculo(versiculo) {
+  if (!versiculo?.livro_id) return;
+  const livro = estado.livros.find((l) => Number(l.id) === Number(versiculo.livro_id));
+  if (!livro) return;
+
+  const mesmoLugar =
+    Number(livro.id) === Number(estado.livro?.id) && Number(versiculo.capitulo) === Number(estado.capitulo);
+  if (!mesmoLugar) await abrirLivro(livro, versiculo.capitulo);
+  destacarVersiculo(versiculo.id);
+}
+
+function destacarVersiculo(id) {
+  const alvo = view.querySelector(`.versiculo[data-id="${id}"]`);
+  if (!alvo) return;
+  alvo.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  alvo.classList.add('versiculo--ativo');
+  setTimeout(() => alvo.classList.remove('versiculo--ativo'), 2200);
+}
+
+// ---------------------------------------------------------------------------
+// Tela: Favoritos
+// ---------------------------------------------------------------------------
+async function renderFavoritosView() {
+  definirTitulo({
+    titulo: 'Meus favoritos',
+    subtitulo: `UUID anônimo ${getUserId().slice(0, 8)}…`,
+    voltar: true,
+    onVoltar: () => navegar('#/'),
+  });
+
+  view.replaceChildren(el('p', { class: 'vazio' }, 'Carregando favoritos…'));
+  const favoritos = await listarFavoritos();
+  await carregarFavoritosEmMemoria();
+  limpar(view);
+
+  if (!favoritos.length) {
+    view.append(
+      el('div', { class: 'painel' },
+        el('p', { class: 'painel__titulo' }, 'Nenhum favorito ainda'),
+        el('p', { class: 'painel__texto' },
+          'Toque em qualquer versículo durante a leitura e use “★ Favoritar”. ' +
+          'Os favoritos são gravados no aparelho (funciona offline) e sincronizados quando houver internet.'),
+        el('button', {
+          class: 'btn btn--tonal btn--full',
+          type: 'button',
+          onclick: () => navegar('#/'),
+        }, 'Voltar aos livros'),
+      ),
+    );
+    return;
+  }
+
+  view.append(el('div', { style: { display: 'flex', gap: '8px', marginBottom: '12px' } },
+    el('button', {
+      class: 'btn btn--tonal btn--small',
+      type: 'button',
+      onclick: async () => {
+        const r = await sincronizarFavoritos();
+        toast(`Sincronizado · enviados ${r.enviados} · recebidos ${r.recebidos}`, 'ok');
+        renderFavoritosView();
+      },
+    }, 'Sincronizar agora'),
+  ));
+
+  const lista = el('div', { class: 'lista' });
+  favoritos.forEach((f) => {
+    lista.append(
+      el('button', {
+        class: 'item-lista',
+        type: 'button',
+        onclick: async () => {
+          const livro = estado.livros.find((l) => Number(l.id) === Number(f.livro_id));
+          if (livro) {
+            await abrirLivro(livro, f.capitulo);
+            destacarVersiculo(f.versiculo_id);
+          } else {
+            toast('Faça o download deste livro para abrir o versículo', 'info');
+          }
+        },
+      },
+        el('span', { class: 'item-lista__ref' }, f.referencia || `#${f.versiculo_id}`),
+        el('span', { class: 'item-lista__texto' }, f.texto || ''),
+        el('span', { class: 'item-lista__meta' },
+          `${f.pendente ? 'aguardando sincronização · ' : ''}${f.cor || 'amarelo'} · ${formatarData(f.criado_em)}`),
+      ),
+    );
+  });
+  view.append(lista);
+}
+
+// ---------------------------------------------------------------------------
+// Tela: Ajustes (download em lotes, chaves de IA, armazenamento)
+// ---------------------------------------------------------------------------
+function renderAjustesView() {
+  definirTitulo({
+    titulo: 'Ajustes',
+    subtitulo: 'Offline · IA · armazenamento',
+    voltar: true,
+    onVoltar: () => navegar('#/'),
+  });
+
+  renderAjustes(view, {
+    estadoDownload: estado.download,
+    onIniciarDownload: (onProgresso) => {
+      const controle = iniciarDownload({
+        onProgresso: (novo) => {
+          estado.download = novo;
+          onProgresso?.(novo);
+          atualizarChipConexao('baixando');
+        },
+      });
+      estado.controleDownload = controle;
+      controle.promessa.then(async (final) => {
+        estado.download = final;
+        const desc = descreverEstado(final);
+        toast(`${desc.titulo} · ${desc.detalhe}`, final.status === 'erro' ? 'erro' : 'ok', 4200);
+        await carregarLivrosProntos();
+        atualizarChipConexao();
+        renderAjustesView();
+      });
+      return controle;
+    },
+    onCancelarDownload: () => {
+      estado.controleDownload?.cancelar();
+      toast('Download cancelado — dá para retomar de onde parou', 'info');
+      renderAjustesView();
+    },
+    onLimparConteudo: async () => {
+      await apagarConteudoLocal();
+      estado.prontos = new Set();
+      estado.progresso = new Map();
+      estado.download = null;
+      await carregarLivrosProntos();
+    },
+    onAtualizar: () => atualizarChipConexao(),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Render / roteamento
+// ---------------------------------------------------------------------------
+function render() {
+  const rota = rotaAtual();
+
+  // Destroi listeners do componente anterior (swipe/teclado).
+  leitorAtual.ref?.destruir?.();
+  leitorAtual.ref = null;
+
+  if (rota.nome === 'leitor' && rota.livroId) {
+    const livro = estado.livros.find((l) => Number(l.id) === Number(rota.livroId));
+    if (livro) {
+      estado.livro = livro;
+      estado.capitulo = Math.max(1, Math.min(Number(livro.capitulos), rota.capitulo || 1));
+      renderLeitor();
+      return;
+    }
+  }
+
+  if (rota.nome === 'ajustes') {
+    renderAjustesView();
+    return;
+  }
+
+  if (rota.nome === 'favoritos') {
+    renderFavoritosView();
+    return;
+  }
+
+  if (rota.nome === 'continuar') {
+    const ultima = ultimaLeitura();
+    if (ultima) {
+      abrirLivro(ultima.livro, ultima.capitulo);
+      return;
+    }
+    navegar('#/', { replace: true });
+    return;
+  }
+
+  renderHomeView();
+}
+
+// ---------------------------------------------------------------------------
+// Eventos globais
+// ---------------------------------------------------------------------------
+function ligarEventos() {
+  window.addEventListener('hashchange', render);
+
+  document.getElementById('btn-kindle')?.addEventListener('click', () => {
+    aplicarKindle(!estado.kindle);
+    toast(
+      estado.kindle ? 'Modo Kindle ativado (papel sépia, fonte serifada)' : 'Modo escuro restaurado',
+      'info',
+    );
+  });
+
+  document.getElementById('btn-settings')?.addEventListener('click', () => navegar('#/ajustes'));
+
+  document.getElementById('btn-font-up')?.addEventListener('click', () => {
+    aplicarFonte(estado.fonte + 1);
+    document.getElementById('font-rail')?.setAttribute('data-ativo', 'true');
+  });
+  document.getElementById('btn-font-down')?.addEventListener('click', () => {
+    aplicarFonte(estado.fonte - 1);
+    document.getElementById('font-rail')?.setAttribute('data-ativo', 'true');
+  });
+
+  window.addEventListener('online', () => {
+    atualizarChipConexao();
+    sincronizarFavoritos().catch(() => null);
+  });
+  window.addEventListener('offline', () => atualizarChipConexao());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') sincronizarFavoritos().catch(() => null);
+  });
+
+  // Barra de atualização do PWA (nova versão do Service Worker instalada).
+  onSwEvent('update', () => {
+    const barra = el('div', { class: 'barra-atualizacao' },
+      el('span', {}, 'Nova versão disponível'),
+      el('button', {
+        class: 'btn btn--small btn--filled',
+        type: 'button',
+        onclick: () => aplicarAtualizacao(),
+      }, 'Atualizar'),
+    );
+    document.body.append(barra);
+    setTimeout(() => barra.remove(), 20000);
+  });
+
+  // Atalho ★ (Favoritos) no App Bar, inserido dinamicamente.
+  const acoes = document.querySelector('.app-bar__actions');
+  if (acoes && !document.getElementById('btn-favoritos')) {
+    const botao = el('button', {
+      id: 'btn-favoritos',
+      class: 'icon-btn',
+      type: 'button',
+      title: 'Meus favoritos',
+      'aria-label': 'Meus favoritos',
+      html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>',
+    });
+    botao.addEventListener('click', () => navegar('#/favoritos'));
+    acoes.prepend(botao);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Bootstrap
+// ---------------------------------------------------------------------------
+async function iniciar() {
+  carregarPreferencias();
+  ligarEventos();
+
+  // PWA: Service Worker (Cache-First para assets estáticos)
+  registrarServiceWorker().then((reg) => {
+    document.documentElement.dataset.sw = reg ? 'registrado' : 'indisponivel';
+  });
+
+  atualizarChipConexao();
+
+  try {
+    estado.livros = await listarLivros();
+  } catch (erro) {
+    console.warn('[app] falha ao listar livros:', erro);
+    estado.livros = [];
+  }
+
+  await Promise.all([carregarProgresso(), carregarFavoritosEmMemoria(), carregarLivrosProntos()]);
+
+  estado.download = await estadoSalvo();
+  await verificarDownload().catch(() => null);
+
+  const splash = document.getElementById('app-splash');
+  const app = document.getElementById('app');
+  if (app) app.hidden = false;
+  if (splash) {
+    splash.style.opacity = '0';
+    setTimeout(() => splash.remove(), 300);
+  }
+
+  // Rota inicial: permite abrir direto em #/livro/43/3 (deep link do manifesto).
+  render();
+
+  if (!swPronto()) {
+    console.info('[app] Service Worker ainda não controla a página (primeira visita).');
+  }
+
+  // Sincroniza favoritos pendentes quando houver rede.
+  sincronizarFavoritos().catch(() => null);
+}
+
+iniciar().catch((erro) => {
+  console.error('[app] falha na inicialização:', erro);
+  const splash = document.getElementById('app-splash');
+  if (splash) splash.querySelector('.splash__hint').textContent = 'Falha ao iniciar. Veja o console.';
+});

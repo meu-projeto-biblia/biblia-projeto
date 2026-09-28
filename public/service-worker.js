@@ -1,0 +1,225 @@
+/* ==========================================================================
+ *  Projeto Bíblia — Service Worker (Cache-First para assets estáticos)
+ *  Fonte: public/service-worker.js  →  build: dist/service-worker.js
+ *  O vite-plugin-pwa injeta a lista de precache em `self.__WB_MANIFEST`.
+ * ========================================================================== */
+
+const SW_VERSION = '1.0.0';
+const STATIC_CACHE = `biblia-static-${SW_VERSION}`; // app shell precacheado
+const RUNTIME_CACHE = `biblia-runtime-${SW_VERSION}`; // assets pedidos em runtime
+const DATA_CACHE = `biblia-data-${SW_VERSION}`; // capítulos em JSON (/data/**)
+const PAGE_CACHE = `biblia-pages-${SW_VERSION}`; // navegações (index.html)
+const OFFLINE_URL = '/offline.html';
+const KEEP_CACHES = [STATIC_CACHE, RUNTIME_CACHE, DATA_CACHE, PAGE_CACHE];
+
+const APP_SHELL = ['/', '/index.html', '/manifest.json', OFFLINE_URL, '/icons/icon.svg'];
+const MAX_RUNTIME_ENTRIES = 500;
+
+/** Assets estáticos servidos Cache-First. */
+const STATIC_RE =
+  /\.(?:js|mjs|css|woff2?|ttf|otf|eot|svg|png|jpe?g|webp|avif|gif|ico|json|txt|map|wasm)$/i;
+/** Dados bíblicos versionados: também Cache-First (mudam só em nova build). */
+const DATA_RE = /\/data\//;
+
+/** Precache manifest injetado pelo vite-plugin-pwa (vazio em dev). */
+const PRECACHE_URLS = (self.__WB_MANIFEST || [])
+  .map((entry) => (typeof entry === 'string' ? entry : entry && entry.url))
+  .filter(Boolean);
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(STATIC_CACHE);
+      await Promise.allSettled(
+        [...new Set([...APP_SHELL, ...PRECACHE_URLS])].map((url) =>
+          cache.add(new Request(url, { cache: 'reload' })).catch(() => null),
+        ),
+      );
+      await self.skipWaiting();
+    })(),
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys
+          .filter((k) => k.startsWith('biblia-') && !KEEP_CACHES.includes(k))
+          .map((k) => caches.delete(k)),
+      );
+
+      // Navigation preload: respostas de navegação mais rápidas.
+      if (self.registration.navigationPreload) {
+        try {
+          await self.registration.navigationPreload.enable();
+        } catch {
+          /* navegador sem suporte */
+        }
+      }
+      await self.clients.claim();
+    })(),
+  );
+});
+
+// --------------------------------------------------------------------------
+// Estratégias de cache
+// --------------------------------------------------------------------------
+
+/**
+ * Cache-First com revalidação em background (stale-while-revalidate):
+ * responde imediatamente do cache e atualiza a cópia local em segundo plano.
+ */
+async function cacheFirst(request, cacheName) {
+  const cache = await caches.open(cacheName);
+  const cached = await cache.match(request);
+  if (cached) {
+    fetch(request)
+      .then((res) => {
+        if (res && res.ok) return cache.put(request, res);
+        return null;
+      })
+      .catch(() => null);
+    return cached;
+  }
+  const response = await fetch(request);
+  if (response && (response.ok || response.type === 'opaque')) {
+    await cache.put(request, response.clone());
+  }
+  return response;
+}
+
+/** Network-First para navegação: rede → cache do shell → página offline. */
+async function handleNavigation(request) {
+  const cache = await caches.open(PAGE_CACHE);
+  try {
+    const preload = await request.preloadResponse;
+    const response = preload || (await fetch(request));
+    if (response && response.ok) await cache.put('/index.html', response.clone());
+    return response;
+  } catch {
+    const cached = (await cache.match('/index.html')) || (await caches.match('/index.html'));
+    if (cached) return cached;
+    return (await caches.match(OFFLINE_URL)) || Response.error();
+  }
+}
+
+/** Mantém o cache de runtime dentro de um teto de entradas (limite de disco). */
+async function trimCache(cacheName, maxEntries) {
+  const cache = await caches.open(cacheName);
+  const keys = await cache.keys();
+  if (keys.length <= maxEntries) return;
+  await Promise.all(keys.slice(0, keys.length - maxEntries).map((k) => cache.delete(k)));
+}
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  const sameOrigin = url.origin === self.location.origin;
+
+  // 1) Navegação (SPA)
+  if (request.mode === 'navigate') {
+    event.respondWith(handleNavigation(request));
+    return;
+  }
+
+  // 2) APIs externas (Supabase, LLMs): nunca cachear, sempre rede.
+  if (!sameOrigin) {
+    event.respondWith(
+      fetch(request).catch(
+        () =>
+          new Response(JSON.stringify({ offline: true, error: 'sem-rede' }), {
+            status: 503,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+      ),
+    );
+    return;
+  }
+
+  // 3) Assets estáticos e dados bíblicos → Cache-First
+  if (STATIC_RE.test(url.pathname) || DATA_RE.test(url.pathname)) {
+    const cacheName = DATA_RE.test(url.pathname) ? DATA_CACHE : RUNTIME_CACHE;
+    event.respondWith(
+      cacheFirst(request, cacheName).then((res) => {
+        trimCache(cacheName, MAX_RUNTIME_ENTRIES);
+        return res;
+      }),
+    );
+    return;
+  }
+
+  // 4) Fallback geral: cache primeiro, rede depois, shell por último.
+  event.respondWith(
+    (async () => {
+      const cached = await caches.match(request);
+      if (cached) return cached;
+      try {
+        const response = await fetch(request);
+        if (response && response.ok) {
+          const cache = await caches.open(RUNTIME_CACHE);
+          await cache.put(request, response.clone());
+        }
+        return response;
+      } catch {
+        return (await caches.match('/index.html')) || Response.error();
+      }
+    })(),
+  );
+});
+
+// --------------------------------------------------------------------------
+// Mensagens (atualização de SW, precache sob demanda, diagnóstico, limpeza)
+// --------------------------------------------------------------------------
+self.addEventListener('message', (event) => {
+  const data = event.data || {};
+  const reply = (payload) => {
+    if (event.source && event.source.postMessage) event.source.postMessage(payload);
+  };
+
+  if (data.type === 'SKIP_WAITING') {
+    event.waitUntil(self.skipWaiting().then(() => reply({ type: 'SW_SKIPPED' })));
+    return;
+  }
+
+  if (data.type === 'PRECACHE_URLS' && Array.isArray(data.urls)) {
+    event.waitUntil(
+      (async () => {
+        const cache = await caches.open(DATA_CACHE);
+        let cached = 0;
+        for (const url of data.urls) {
+          try {
+            const res = await fetch(url, { cache: 'reload' });
+            if (res.ok) {
+              await cache.put(url, res);
+              cached += 1;
+            }
+          } catch {
+            /* segue para o próximo item */
+          }
+        }
+        reply({ type: 'PRECACHE_DONE', total: data.urls.length, cached });
+      })(),
+    );
+    return;
+  }
+
+  if (data.type === 'CLEAR_ALL') {
+    event.waitUntil(
+      caches
+        .keys()
+        .then((keys) =>
+          Promise.all(
+            keys.filter((k) => k.startsWith('biblia-')).map((k) => caches.delete(k)),
+          ),
+        )
+        .then(() => reply({ type: 'CLEARED' })),
+    );
+    return;
+  }
+
+  if (data.type === 'SW_VERSION') reply({ type: 'SW_VERSION', version: SW_VERSION });
+});

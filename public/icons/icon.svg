@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Bíblia ARC">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#23242b" />
+      <stop offset="1" stop-color="#121318" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f0dc9a" />
+      <stop offset="1" stop-color="#c9a227" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <g fill="none" stroke="url(#gold)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M96 132h140a36 36 0 0 1 36 36v248a36 36 0 0 0-36-36H96z" fill="#ffffff0d" />
+    <path d="M416 132H276a36 36 0 0 0-36 36v248a36 36 0 0 1 36-36h140z" fill="#ffffff0d" />
+    <path d="M272 168v248" />
+  </g>
+  <g fill="url(#gold)">
+    <rect x="243" y="214" width="26" height="112" rx="6" />
+    <rect x="212" y="245" width="88" height="26" rx="6" />
+  </g>
+</svg>

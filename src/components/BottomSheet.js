@@ -1,0 +1,350 @@
+/**
+ * ============================================================================
+ *  BottomSheet.js — gaveta inferior acionada ao tocar no versículo (Etapa 6)
+ *
+ *  Ações: ★ Favoritar (UUID local) · ✨ Estudar (aiService com failover) ·
+ *  ⚖ Similaridade (Textus Receptus / pg_trgm) · 🔗 Referências · ⧉ Copiar
+ * ============================================================================
+ */
+import { el, limpar, markdownSimples, toast } from '../utils/dom.js';
+import { copiarTexto, citarVersiculo } from '../utils/clipboard.js';
+import {
+  alternarFavorito,
+  buscarSimilares,
+  buscarTextus,
+  buscarReferencias,
+  listarFavoritos,
+} from '../services/bibliaService.js';
+import { enviarRequisicaoEstudo } from '../services/aiService.js';
+import { getUserId } from '../utils/device.js';
+
+/**
+ * Cria a gaveta (marcação já existente no index.html) e liga os comportamentos.
+ * @returns {{ abrir: Function, fechar: Function, estaAberto: Function, anexarAcoesExtras: Function }}
+ */
+export function criarBottomSheet({ onAbrirVersiculo } = {}) {
+  const sheet = document.getElementById('bottom-sheet');
+  const backdrop = document.getElementById('sheet-backdrop');
+  const corpo = document.getElementById('sheet-body');
+  const titulo = document.getElementById('sheet-title');
+  const subtitulo = document.getElementById('sheet-subtitle');
+  const btnFechar = document.getElementById('sheet-close');
+  const grabber = document.getElementById('sheet-grabber');
+
+  let contexto = null; // { versiculo, referencia }
+  let acoesExtras = [];
+
+  // ------------------------------------------------------------ abrir / fechar
+  function abrir({ versiculo, referencia }) {
+    contexto = { versiculo, referencia };
+    titulo.textContent = referencia || 'Versículo';
+    const texto = versiculo?.texto || '';
+    subtitulo.textContent = texto.slice(0, 90) + (texto.length > 90 ? '…' : '');
+    backdrop.hidden = false;
+    sheet.hidden = false;
+    requestAnimationFrame(() => {
+      backdrop.dataset.aberto = 'true';
+      sheet.dataset.aberto = 'true';
+    });
+    document.body.style.overflow = 'hidden';
+    renderizarConteudo();
+  }
+
+  function fechar() {
+    backdrop.dataset.aberto = 'false';
+    sheet.dataset.aberto = 'false';
+    document.body.style.overflow = '';
+    setTimeout(() => {
+      backdrop.hidden = true;
+      sheet.hidden = true;
+      sheet.style.transform = '';
+    }, 240);
+  }
+
+  const estaAberto = () => !sheet.hidden;
+
+  btnFechar?.addEventListener('click', fechar);
+  backdrop?.addEventListener('click', fechar);
+  document.addEventListener('keydown', (evento) => {
+    if (evento.key === 'Escape' && estaAberto()) fechar();
+  });
+
+  // ------------------------------------------- arrastar para baixo (descartar)
+  let inicioY = null;
+  const soltar = () => {
+    if (inicioY == null) return;
+    const altura = sheet.getBoundingClientRect().height;
+    const deslocamento = Number(sheet.dataset.desloc || '0');
+    sheet.dataset.arrastando = 'false';
+    if (deslocamento > altura * 0.28) fechar();
+    else sheet.style.transform = '';
+    inicioY = null;
+  };
+
+  grabber?.addEventListener(
+    'touchstart',
+    (evento) => {
+      inicioY = evento.touches[0].clientY;
+      sheet.dataset.arrastando = 'true';
+    },
+    { passive: true },
+  );
+
+  sheet?.addEventListener(
+    'touchmove',
+    (evento) => {
+      if (inicioY == null) return;
+      const delta = Math.max(0, evento.touches[0].clientY - inicioY);
+      sheet.dataset.desloc = String(delta);
+      sheet.style.transform = `translateY(${delta}px)`;
+    },
+    { passive: true },
+  );
+  sheet?.addEventListener('touchend', soltar, { passive: true });
+  sheet?.addEventListener('touchcancel', soltar, { passive: true });
+
+  // ---------------------------------------------------------------- conteúdo
+  function renderizarConteudo() {
+    limpar(corpo);
+    const { versiculo, referencia } = contexto || {};
+    if (!versiculo) return;
+
+    const grade = el('div', { class: 'acoes-grade' });
+
+    // ★ Favoritar — usa o UUID anônimo local (Etapa 2.2 / 6.1)
+    grade.append(
+      botaoAcao('★', 'Favoritar', async (botao) => {
+        try {
+          const { favorito } = await alternarFavorito(versiculo, referencia);
+          sheet.dataset.favorito = favorito ? '1' : '0';
+          botao.dataset.ativo = String(favorito);
+          botao.querySelector('.acao__rotulo').textContent = favorito ? 'Favoritado' : 'Favoritar';
+          toast(
+            favorito ? `Favorito salvo · ${referencia}` : `Favorito removido · ${referencia}`,
+            favorito ? 'ok' : 'info',
+          );
+        } catch (erro) {
+          toast(`Não foi possível favoritar: ${erro?.message || erro}`, 'erro');
+        }
+      }),
+    );
+
+    // ✨ Estudar — IA com rotação de chaves e failover automático
+    grade.append(botaoAcao('✨', 'Estudar', () => abrirEstudo(versiculo, referencia)));
+
+    // ⚖ Similaridade — Textus Receptus + passagens paralelas (pg_trgm local/RPC)
+    grade.append(
+      botaoAcao('⚖', 'Similaridade', async () => {
+        mostrarCarregando('Buscando passagens semelhantes e o Textus Receptus…');
+        const [similares, textus] = await Promise.all([
+          buscarSimilares(versiculo, { limite: 8 }),
+          buscarTextus({
+            livro_id: versiculo.livro_id,
+            capitulo: versiculo.capitulo,
+            numero: versiculo.numero,
+          }),
+        ]);
+        limpar(corpo);
+        corpo.append(grade);
+
+        if (textus?.textus) {
+          corpo.append(
+            el('div', { class: 'painel', style: { marginBottom: '12px' } },
+              el('p', { class: 'painel__titulo' }, 'Textus Receptus'),
+              el('p', { class: 'grego' }, textus.textus.grego),
+              textus.textus.transliteracao
+                ? el('p', { class: 'item-lista__meta' }, textus.textus.transliteracao)
+                : null,
+              textus.textus.traducao_literal
+                ? el('p', { class: 'item-lista__texto' }, `“${textus.textus.traducao_literal}”`)
+                : null,
+              textus.textus.variante
+                ? el('p', { class: 'item-lista__meta' }, textus.textus.variante)
+                : null,
+              (textus.textus.strong_codes || []).length
+                ? el('p', { class: 'item-lista__meta' },
+                    `Strong: ${(textus.textus.strong_codes || []).join(' · ')}`)
+                : null,
+              el('p', { class: 'item-lista__meta' }, textus.textus.fonte || ''),
+            ),
+          );
+        }
+
+        corpo.append(
+          el('div', { class: 'section-title' },
+            el('h2', {}, 'Passagens semelhantes'),
+            el('span', {}, similares.origem === 'supabase' ? 'pg_trgm (servidor)' : 'busca local'),
+          ),
+        );
+
+        const lista = el('div', { class: 'lista' });
+        if (!similares.resultados.length) {
+          lista.append(
+            el('p', { class: 'vazio' },
+              'Nenhuma passagem semelhante no conteúdo já baixado. Baixe mais livros ou conecte-se.'),
+          );
+        }
+        similares.resultados.forEach((r) => {
+          lista.append(
+            el('button', {
+              class: 'item-lista',
+              type: 'button',
+              onclick: () => {
+                fechar();
+                onAbrirVersiculo?.(r);
+              },
+            },
+              el('span', { class: 'item-lista__ref' },
+                `${r.livro || r.abrev || ''} ${r.capitulo}:${r.numero}`.trim()),
+              el('span', { class: 'item-lista__texto' }, r.texto),
+              el('span', { class: 'item-lista__meta' },
+                `similaridade ${Math.round((r.similaridade || 0) * 100)}%`),
+            ),
+          );
+        });
+        corpo.append(lista);
+      }),
+    );
+
+    // 🔗 Referências cruzadas (tabela `referencias`)
+    grade.append(
+      botaoAcao('🔗', 'Referências', async () => {
+        mostrarCarregando('Carregando referências cruzadas…');
+        const { referencias, origem } = await buscarReferencias(versiculo.id);
+        limpar(corpo);
+        corpo.append(
+          grade,
+          el('div', { class: 'section-title' },
+            el('h2', {}, 'Referências cruzadas'),
+            el('span', {}, origem === 'supabase' ? 'servidor' : 'local'),
+          ),
+        );
+        const lista = el('div', { class: 'lista' });
+        if (!referencias.length) {
+          lista.append(
+            el('p', { class: 'vazio' },
+              'Sem referências cadastradas para este versículo (tabela `referencias`).'),
+          );
+        }
+        referencias.forEach((r) => {
+          lista.append(
+            el('div', { class: 'item-lista' },
+              el('span', { class: 'item-lista__ref' }, r.rotulo),
+              r.descricao ? el('span', { class: 'item-lista__texto' }, r.descricao) : null,
+              el('span', { class: 'item-lista__meta' }, `tipo: ${r.tipo}`),
+            ),
+          );
+        });
+        corpo.append(lista);
+      }),
+    );
+
+    // ⧉ Copiar — Clipboard API com fallback execCommand
+    grade.append(
+      botaoAcao('⧉', 'Copiar', async (botao) => {
+        const ok = await copiarTexto(citarVersiculo(versiculo, referencia));
+        botao.dataset.ativo = String(ok);
+        toast(ok ? 'Versículo copiado' : 'Não foi possível copiar', ok ? 'ok' : 'erro');
+      }),
+    );
+
+    // Ações extras injetadas pelo app (ex.: “abrir capítulo”, “marcar lido”)
+    acoesExtras.forEach((acao) => grade.append(botaoAcao(acao.icone, acao.rotulo, acao.executar)));
+
+    corpo.append(grade);
+
+    // Estado inicial do botão Favoritar (leitura no IndexedDB, sem travar a UI)
+    listarFavoritos()
+      .then((favoritos) => {
+        const marcado = favoritos.some((f) => Number(f.versiculo_id) === Number(versiculo.id));
+        sheet.dataset.favorito = marcado ? '1' : '0';
+        const botao = corpo.querySelector('.acao');
+        if (botao) {
+          botao.dataset.ativo = String(marcado);
+          const rotulo = botao.querySelector('.acao__rotulo');
+          if (rotulo) rotulo.textContent = marcado ? 'Favoritado' : 'Favoritar';
+        }
+      })
+      .catch(() => null);
+  }
+
+  // ------------------------------------------------------------------ estudar
+  /** Painel de estudo: monta a pergunta, dispara o failover e mostra o rastro. */
+  async function abrirEstudo(versiculo, referencia) {
+    const perguntaPadrao = `Explique ${referencia} em profundidade, destacando contexto e aplicação.`;
+    limpar(corpo);
+
+    const estado = el('div', { class: 'estudo' },
+      el('span', { class: 'estudo__badge' }, 'Consultando IA com failover…'),
+      el('div', { class: 'estudo__texto' },
+        'Enviando a pergunta e testando as chaves na ordem de prioridade…'),
+    );
+    const rastro = el('div', { class: 'estudo__badge', style: { marginTop: '10px' } });
+    const campoTexto = el('textarea', { id: 'pergunta-estudo', rows: '2' }, perguntaPadrao);
+
+    const botaoPerguntar = el('button', {
+      class: 'btn btn--filled btn--full',
+      type: 'button',
+      onclick: async (evento) => {
+        const pergunta = campoTexto.value || perguntaPadrao;
+        evento.target.disabled = true;
+        evento.target.textContent = 'Consultando…';
+        const resposta = await enviarRequisicaoEstudo({
+          pergunta,
+          contexto: `${referencia} — ${versiculo.texto}`,
+          onTentativa: ({ tipo, chave, indice, total }) => {
+            const simbolo = tipo === 'tentando' ? '⏳' : tipo === 'sucesso' ? '✅' : '⚠️';
+            rastro.textContent = `${simbolo} ${tipo} ${chave.nome} (${indice + 1}/${total})`;
+            rastro.dataset.ativo = String(tipo === 'sucesso');
+          },
+        });
+        estado.replaceChildren(
+          el('span', { class: 'estudo__badge' },
+            `${resposta.chave?.nome || 'fallback offline'} · ${resposta.ms} ms · ${
+              resposta.tentativas.length || 1} tentativa(s)`),
+          el('div', { class: 'estudo__texto', html: markdownSimples(resposta.resposta) }),
+        );
+        rastro.textContent = resposta.chave
+          ? `Chave ativa: ${resposta.chave.nome} (${resposta.chave.modelo})`
+          : 'Todas as chaves falharam — resposta gerada offline no aparelho.';
+        evento.target.disabled = false;
+        evento.target.textContent = 'Perguntar de novo';
+      },
+    }, 'Perguntar');
+
+    corpo.append(
+      estado,
+      rastro,
+      el('div', { class: 'campo', style: { marginTop: '12px' } },
+        el('label', { for: 'pergunta-estudo' }, 'Ajuste a pergunta (opcional)'),
+        campoTexto,
+        botaoPerguntar,
+      ),
+    );
+  }
+
+  // ----------------------------------------------------------------- helpers
+  function mostrarCarregando(texto) {
+    limpar(corpo);
+    corpo.append(el('p', { class: 'item-lista__meta' }, texto));
+  }
+
+  function botaoAcao(icone, rotulo, executar) {
+    const botao = el('button', { class: 'acao', type: 'button' },
+      el('span', { class: 'acao__icone', 'aria-hidden': 'true' }, icone),
+      el('span', { class: 'acao__rotulo' }, rotulo),
+    );
+    botao.addEventListener('click', () => executar(botao));
+    return botao;
+  }
+
+  return {
+    abrir,
+    fechar,
+    estaAberto,
+    anexarAcoesExtras: (acoes) => {
+      acoesExtras = Array.isArray(acoes) ? acoes : [];
+    },
+    usuarioAnonimo: getUserId(),
+  };
+}
