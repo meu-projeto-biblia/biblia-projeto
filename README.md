@@ -213,10 +213,19 @@ o PostgREST envia números JSON como `int4`, e `rpc_textus(int2,int2,int2)` não
 (erro `PGRST202 / function does not exist`). O `schema.sql` já faz `drop function if exists … (smallint…)`
 antes de recriar, evitando *overloads* ambíguos.
 
-> 🔑 **Pendência para o frontend:** o deploy precisa da **chave pública** do projeto
-> (`sb_publishable_...` ou o *legacy* anon JWT) em `VITE_SUPABASE_ANON_KEY`.
-> A chave `sb_secret_...` **não pode** ir para o navegador (dá acesso total, ignorando o RLS).
-> Sem ela, o app roda em modo *bundle estático* (catálogo + amostra ARC) — nada quebra.
+> 🔑 **Chave pública do frontend:** o app precisa da **chave publicável** do projeto
+> (`sb_publishable_...` ou o *legacy* anon JWT) para falar com o Supabase.
+> Há **dois caminhos** para configurá-la e ambos já estão implementados:
+>
+> 1. **Pelo próprio app (sem novo deploy)** — Ajustes → **Conexão Supabase**:
+>    cole `Project URL` + chave publicável, toque em *Salvar e testar*. O app valida,
+>    grava no LocalStorage do aparelho (a chave publicável é pública por definição) e
+>    recarrega catálogo/favoritos. Chave secreta é **recusada automaticamente**.
+> 2. **No build** — defina `VITE_SUPABASE_ANON_KEY` nas variáveis do Render (Settings → Environment)
+>    para que todo mundo já abra conectado.
+>
+> A chave `sb_secret_...` **nunca** deve ir para o navegador: ela ignora o RLS (acesso total).
+> Sem uma chave publicável o app roda em modo *bundle estático* (catálogo + amostra ARC) — nada quebra.
 
 ---
 

@@ -1,37 +1,139 @@
 /**
  * ============================================================================
  *  supabaseClient.js — cliente Supabase (Etapa 2.4)
- *  Consome APENAS chaves públicas via .env (prefixo VITE_).
- *  NUNCA coloque aqui a secret key (sb_secret_...) nem service_role:
- *  tudo que começa com VITE_ vai para o bundle do navegador.
+ *
+ *  A configuração pode vir de DOIS lugares, nesta ordem de precedência:
+ *    1. Aparelho → Ajustes → “Conexão Supabase” (LocalStorage, chave publicável)
+ *    2. Build    → .env: VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY
+ *
+ *  NUNCA use aqui a secret key (sb_secret_...) nem service_role: tudo que entra
+ *  no bundle é público e a secret key ignora o RLS (acesso total ao banco).
  * ============================================================================
  */
 import { createClient } from '@supabase/supabase-js';
+import { storageGetJSON, storageSetJSON, storageRemove } from '../utils/device.js';
 
-const url = (import.meta.env.VITE_SUPABASE_URL || '').trim();
-const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+const CHAVE_CONFIG = 'biblia.supabase.config';
 
-/** true quando o .env tem URL e chave pública válidas. */
-export const supabaseConfigurado = Boolean(
-  url && anonKey && /^https?:\/\//.test(url) && !url.includes('SEU-PROJETO'),
-);
+const OPCOES_CLIENTE = {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  global: { headers: { 'x-application-name': 'projeto-biblia-pwa' } },
+  db: { schema: 'public' },
+  realtime: { params: { eventsPerSecond: 1 } },
+};
 
-/** Guarda de segurança: nunca inicializar com chave secreta vazando ao cliente. */
-if (anonKey.startsWith('sb_secret_') || anonKey.startsWith('service_role')) {
-  console.error(
-    '[supabase] A chave configurada em VITE_SUPABASE_ANON_KEY é uma chave SECRETA. ' +
-      'Troque pela chave pública (anon/publishable) imediatamente.',
-  );
+const urlEnv = (import.meta.env.VITE_SUPABASE_URL || '').trim();
+const chaveEnv = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+
+const pareceUrl = (u) => /^https?:\/\//.test(String(u || '')) && !String(u).includes('SEU-PROJETO');
+
+/** Classifica a chave: 'publica' | 'secreta' | 'desconhecida' (com análise de JWT). */
+export function classificarChave(chave) {
+  const k = String(chave || '').trim();
+  if (!k) return 'desconhecida';
+  if (k.startsWith('sb_secret_')) return 'secreta';
+  if (k.startsWith('sb_publishable_')) return 'publica';
+  if (k.split('.').length === 3) {
+    try {
+      const corpo = k.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const json = JSON.parse(atob(corpo.padEnd(Math.ceil(corpo.length / 4) * 4, '=')));
+      if (json.role === 'service_role' || json.role === 'supabase_admin') return 'secreta';
+      if (json.role === 'anon' || json.role === 'authenticated') return 'publica';
+    } catch {
+      return 'desconhecida';
+    }
+  }
+  return 'desconhecida';
 }
 
-export const supabase = supabaseConfigurado
-  ? createClient(url, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-      global: { headers: { 'x-application-name': 'projeto-biblia-pwa' } },
-      db: { schema: 'public' },
-      realtime: { params: { eventsPerSecond: 1 } },
-    })
-  : null;
+export let supabaseConfigurado = false;
+export let supabase = null;
+let estadoConfig = { url: '', anonKey: '', origem: 'nenhuma' };
+
+function aplicarConfiguracao({ url, anonKey, origem }) {
+  if (pareceUrl(url) && anonKey) {
+    estadoConfig = { url: String(url).replace(/\/$/, ''), anonKey, origem };
+    supabase = createClient(estadoConfig.url, anonKey, OPCOES_CLIENTE);
+    supabaseConfigurado = true;
+    return true;
+  }
+  estadoConfig = { url: '', anonKey: '', origem: 'nenhuma' };
+  supabase = null;
+  supabaseConfigurado = false;
+  return false;
+}
+
+/** Configuração em uso (URL, chave e de onde veio). */
+export function configuracaoAtual() {
+  return { ...estadoConfig };
+}
+
+/**
+ * Configura o Supabase em runtime (chave PUBLICÁVEL apenas) e testa a conexão.
+ * @returns {Promise<{ok:boolean, motivo?:string, latencia?:number, livros?:number}>}
+ */
+export async function configurarSupabase({ url, anonKey }) {
+  const tipo = classificarChave(anonKey);
+  if (tipo === 'secreta') {
+    return { ok: false, motivo: 'chave secreta recusada (use a publicável/anon)' };
+  }
+  if (!pareceUrl(url)) return { ok: false, motivo: 'URL inválida' };
+
+  aplicarConfiguracao({ url, anonKey, origem: 'local' });
+  storageSetJSON(CHAVE_CONFIG, { url: estadoConfig.url, anonKey });
+  const teste = await testarConexao();
+  if (!teste.ok) {
+    // Não persiste configuração que não funciona.
+    storageRemove(CHAVE_CONFIG);
+    const voltouParaEnv = aplicarConfiguracao({ url: urlEnv, anonKey: chaveEnv, origem: 'env' });
+    return { ...teste, revertido: true, voltouParaEnv };
+  }
+  return teste;
+}
+
+/** Remove a configuração do aparelho e volta para a do .env (se existir). */
+export function desconectarSupabase() {
+  storageRemove(CHAVE_CONFIG);
+  aplicarConfiguracao({ url: urlEnv, anonKey: chaveEnv, origem: 'env' });
+  return configuracaoAtual();
+}
+
+/** Faz um ping leve contando livros (usado no teste do painel). */
+export async function testarConexao({ timeoutMs = 8000 } = {}) {
+  if (!supabase) return { ok: false, motivo: 'sem configuração' };
+  const inicio = performance.now();
+  try {
+    const controlador = new AbortController();
+    const timer = setTimeout(() => controlador.abort(), timeoutMs);
+    const { count, error } = await supabase
+      .from('livros')
+      .select('id', { count: 'exact', head: true })
+      .abortSignal(controlador.signal);
+    clearTimeout(timer);
+    const latencia = Math.round(performance.now() - inicio);
+    if (error) return { ok: false, motivo: error.message, latencia };
+    return { ok: true, latencia, livros: count ?? 0 };
+  } catch (error) {
+    return { ok: false, motivo: error?.message || String(error) };
+  }
+}
+
+// Configuração inicial: aparelho primeiro, depois o .env do build.
+(function carregarConfigInicial() {
+  const local = storageGetJSON(CHAVE_CONFIG, null);
+  if (local?.url && local?.anonKey && classificarChave(local.anonKey) !== 'secreta') {
+    aplicarConfiguracao({ ...local, origem: 'local' });
+    return;
+  }
+  if (chaveEnv && classificarChave(chaveEnv) === 'secreta') {
+    console.error(
+      '[supabase] A chave em VITE_SUPABASE_ANON_KEY é SECRETA. ' +
+        'Troque pela chave pública (publishable/anon) imediatamente.',
+    );
+    return;
+  }
+  aplicarConfiguracao({ url: urlEnv, anonKey: chaveEnv, origem: 'env' });
+})();
 
 /**
  * Executa uma query com tratamento de erro uniforme.
@@ -39,7 +141,10 @@ export const supabase = supabaseConfigurado
  */
 export async function query(fn, { contexto = 'supabase' } = {}) {
   if (!supabase) {
-    return { data: null, error: new Error(`Supabase não configurado (.env ausente) — ${contexto}`) };
+    return {
+      data: null,
+      error: new Error(`Supabase não configurado (Ajustes → Conexão Supabase) — ${contexto}`),
+    };
   }
   try {
     const { data, error } = await fn(supabase);
@@ -51,23 +156,10 @@ export async function query(fn, { contexto = 'supabase' } = {}) {
   }
 }
 
-/** Ping leve usado pelo indicador de conexão da UI. */
-export async function checarConexaoSupabase({ timeoutMs = 6000 } = {}) {
-  if (!supabase) return { ok: false, motivo: 'sem-configuracao' };
-  const inicio = performance.now();
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const { error } = await supabase
-      .from('livros')
-      .select('id', { count: 'exact', head: true })
-      .abortSignal(controller.signal);
-    clearTimeout(timer);
-    if (error) return { ok: false, motivo: error.message, latencia: Math.round(performance.now() - inicio) };
-    return { ok: true, latencia: Math.round(performance.now() - inicio) };
-  } catch (error) {
-    return { ok: false, motivo: error?.message || String(error) };
-  }
-}
+/** Alias mantido para o indicador de conexão da UI. */
+export const checarConexaoSupabase = testarConexao;
 
-export const SUPABASE_URL = url;
+/** URL em uso no momento (do .env ou da configuração do aparelho). */
+export function supabaseUrl() {
+  return estadoConfig.url;
+}

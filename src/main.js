@@ -447,6 +447,16 @@ function renderAjustesView() {
       estado.download = null;
       await carregarLivrosProntos();
     },
+    // Chamado pelo painel “Conexão Supabase” após salvar/testar com sucesso.
+    onSupabaseConfigurado: async () => {
+      try {
+        estado.livros = await listarLivros({ forceRemote: true });
+        await Promise.all([carregarProgresso(), carregarFavoritosEmMemoria(), carregarLivrosProntos()]);
+        toast(`Supabase conectado · ${estado.livros.length} livros no catálogo`, 'ok');
+      } catch (erro) {
+        toast(`Conectado, mas falhou ao carregar: ${erro?.message || erro}`, 'erro');
+      }
+    },
     onAtualizar: () => atualizarChipConexao(),
   });
 }

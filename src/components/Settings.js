@@ -9,6 +9,7 @@ import { renderHealthChecker } from './HealthChecker.js';
 import { adicionarChave, PROVEDORES, listarChaves } from '../services/aiService.js';
 import { estadoSalvo, medirArmazenamento, verificarDownload, descreverEstado, pedirPersistencia } from '../utils/downloader.js';
 import { sincronizarFavoritos } from '../services/bibliaService.js';
+import { configurarSupabase, configuracaoAtual, desconectarSupabase } from '../services/supabaseClient.js';
 import { getUserId, getDeviceId } from '../utils/device.js';
 import { falarComSw } from '../utils/registerSw.js';
 
@@ -34,6 +35,7 @@ export function renderAjustes(container, opts) {
     container.append(
       painelDownload(extra.estadoDownload ?? estadoDownload, onIniciarDownload, onCancelarDownload, (e) => montar({ estadoDownload: e })),
     );
+    container.append(painelSupabase(opts, onAtualizar));
     container.append(painelChavesIA(onAtualizar));
     container.append(painelArmazenamento(onLimparConteudo, onAtualizar));
     container.append(painelSobre());
@@ -276,3 +278,89 @@ function painelSobre() {
 }
 
 export { estadoSalvo };
+
+// ---------------------------------------------------------------------------
+// Painel "Conexão Supabase" — permite habilitar o backend pelo próprio app
+// (a chave PUBLICÁVEL pode ficar no LocalStorage: ela é pública por definição)
+// ---------------------------------------------------------------------------
+function painelSupabase(opts, onAtualizar) {
+  const atual = configuracaoAtual();
+  const campoUrl = el('input', {
+    type: 'url',
+    placeholder: 'https://SEU-REF.supabase.co',
+    value: atual.url || '',
+    'aria-label': 'URL do projeto Supabase',
+    inputmode: 'url',
+  });
+  const campoChave = el('input', {
+    type: 'password',
+    placeholder: 'sb_publishable_... ou anon JWT',
+    value: atual.anonKey && atual.origem === 'local' ? atual.anonKey : '',
+    'aria-label': 'Chave pública do Supabase',
+    autocomplete: 'off',
+  });
+  const resultado = el('p', { class: 'campo__ajuda' }, '');
+
+  const selo = {
+    env: '🟢 configurado pelo build (.env)',
+    local: '🟢 configurado neste aparelho',
+    nenhuma: '🔴 modo pacote estático (sem backend)',
+  }[atual.origem];
+
+  return el('section', { class: 'painel' },
+    el('p', { class: 'painel__titulo' }, 'Conexão Supabase'),
+    el('p', { class: 'painel__texto' },
+      'Cole a URL do projeto e a chave PÚBLICA (publishable/anon) para habilitar leitura remota, ' +
+      'favoritos sincronizados e os RPCs de similaridade/Textus. Nunca use aqui a chave secreta ' +
+      '(sb_secret_…): ela é só para os scripts deste repositório.') ,
+    el('p', { class: 'campo__ajuda' }, `Estado atual: ${selo}`),
+    el('div', { class: 'campo' }, el('label', {}, 'Project URL'), campoUrl),
+    el('div', { class: 'campo' }, el('label', {}, 'Chave pública (anon/publishable)'), campoChave),
+    el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+      el('button', {
+        class: 'btn btn--tonal btn--small',
+        type: 'button',
+        onclick: async (evento) => {
+          const url = campoUrl.value.trim();
+          const chave = campoChave.value.trim();
+          if (!/^https?:\/\//.test(url) || chave.length < 20) {
+            limpar(resultado).append('Informe a URL (https://…) e a chave pública completa.');
+            resultado.style.color = 'var(--md-error)';
+            return;
+          }
+          if (chave.startsWith('sb_secret_') || chave.startsWith('service_role')) {
+            limpar(resultado).append('⛔ Essa é uma chave SECRETA. Use a chave publicável/anon.');
+            resultado.style.color = 'var(--md-error)';
+            return;
+          }
+          evento.target.textContent = 'Testando…';
+          const teste = await configurarSupabase({ url, anonKey: chave });
+          evento.target.textContent = 'Salvar e testar';
+          if (teste.ok) {
+            limpar(resultado).append(
+              `✅ Conectado em ${teste.latencia} ms · ${teste.livros ?? '?'} livros no servidor.`,
+            );
+            resultado.style.color = 'var(--md-success)';
+            await opts?.onSupabaseConfigurado?.();
+            onAtualizar?.();
+          } else {
+            limpar(resultado).append(`❌ Falhou: ${teste.motivo} (verifique a chave e as policies).`);
+            resultado.style.color = 'var(--md-error)';
+          }
+        },
+      }, 'Salvar e testar'),
+      el('button', {
+        class: 'btn btn--outline btn--small',
+        type: 'button',
+        onclick: async () => {
+          desconectarSupabase();
+          campoChave.value = '';
+          toast('Supabase desconectado — modo pacote estático', 'info');
+          await opts?.onSupabaseConfigurado?.();
+          onAtualizar?.();
+        },
+      }, 'Desconectar'),
+    ),
+    resultado,
+  );
+}
