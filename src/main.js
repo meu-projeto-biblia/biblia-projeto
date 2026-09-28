@@ -188,7 +188,7 @@ const voltarNoApp = () => nav.voltar();
 function renderHomeView() {
   definirTitulo({
     titulo: 'Bíblia ARC',
-    subtitulo: `${estado.livros.length || 66} livros · ${numeroBr(31102)} versículos`,
+    subtitulo: `${estado.livros.length || 66} livros · ${numeroBr(31102)} versículos · edição 1948 (CCB)`,
     voltar: false,
   });
 

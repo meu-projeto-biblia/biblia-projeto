@@ -38,8 +38,10 @@ para_home() {
 para_sdcard() {
   echo "[1/2] Workspace → projeto no cartão"
   mkdir -p "$PROJETO"
-  tar -C "$HOME_BUILD" "${EXCLUIR[@]}" -cf - . | tar -C "$PROJETO" -xf -
-  echo "[2/2] Código sincronizado de volta."
+  # public/data NUNCA volta do mirror: ele é a fonte (downloads/importações) e o
+  # build apenas o copia para dist/. Isso evita sobrescrever dados recém-baixados.
+  tar -C "$HOME_BUILD" "${EXCLUIR[@]}" --exclude=public/data -cf - . | tar -C "$PROJETO" -xf -
+  echo "[2/2] Código sincronizado de volta (public/data preservado)."
   if [ -d "$HOME_BUILD/dist" ]; then
     rm -rf "$PROJETO/dist"
     cp -a "$HOME_BUILD/dist" "$PROJETO/dist"

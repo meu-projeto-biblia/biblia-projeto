@@ -157,6 +157,7 @@ Projeto Biblia/
 │   ├── build-arc-data.mjs       # (legado) conversor de JSON da ARC
 │   ├── importar-biblia.mjs      # JSON completo (chapters/verses) → public/data/livros
 │   ├── importar-ccb.mjs         # SQLite dos apps da CCB (ARC) → public/data/livros + perícopes
+│   ├── baixar-ccb-1948.mjs      # ARC 1948 (edição da CCB) do leitor oficial → public/data/livros
 │   ├── seed-completo.mjs        # sobe os 66 livros para o Supabase em lotes de 500
 │   ├── generate-icons.mjs       # PNGs do PWA (sem dependências)
 │   ├── check-sintaxe.mjs        # `node --check` em todo o código
@@ -298,26 +299,32 @@ antes de recriar, evitando *overloads* ambíguos.
 > (e no `.env` local, ambos fora do Git), então o PWA publicado já abre falando com o backend.
 > O painel dos Ajustes continua disponível para trocar de projeto **sem novo deploy**.
 
-### 4.6 Versão do texto bíblico (ARC — a mesma usada pela CCB)
+### 4.6 Versão do texto bíblico — **ARC 1948** (a edição usada pela CCB)
 
 | Item | Valor |
 |---|---|
-| Tradução | **João Ferreira de Almeida — Revista e Corrigida (ARC)** |
-| Origem | banco SQLite `biblia_arc.db` (tabelas `books`/`verses`) publicado no repositório dos apps da CCB |
-| Versículos | **31.105** (31.136 linhas − 31 duplicatas de numeração da própria edição) |
-| Perícopes | **2.078** (`header` + `subheader` → `titulo_subtitulo`) |
-| Capítulos | 1.189 (confere 100% com o catálogo dos 66 livros) |
-| Conversão | `npm run data:import:ccb -- --db=/caminho/biblia_arc.db` |
-| Higienização | remove tags (`<i>`, `<span class="woj">`…), small-caps → MAIÚSCULAS (`SENHOR`), dedupe por posição, preserva perícopes locais |
+| Tradução | **João Ferreira de Almeida — Revista e Corrigida, edição de 1948** |
+| Origem | leitor oficial da CCB — `bibliaccb.com.br/livro/<livro>/<capítulo>` |
+| Importação | `npm run data:baixar:ccb1948` (raspa capítulo a capítulo, 350 ms entre requisições, retomável) |
+| Versículos | **31.102** (contagem canônica da ARC) |
+| Perícopes | cabeçalhos centralizados do leitor → `titulo_subtitulo` |
+| Higienização | remove HTML, entidades e selos de similaridade `(57%)`; 1ª palavra em CAIXA ALTA (marca de parágrafo) → Capitalizada, **preservando o nome divino** (SENHOR/DEUS…) |
+| Tipografia | as **MAIÚSCULAS internas** (“E **ACONTECEU**”, “E **SUCEDEU**”, “veio a **PALAVRA** do **SENHOR**”) reproduzem os **versaletes** da edição impressa e são mantidas por fidelidade |
 
-> ⚠️ **Licenciamento do texto:** a ARC 1995/2009 é © Sociedade Bíblica do Brasil (todos os
-> direitos reservados). Mantenha o repositório **privado** e/ou o app restrito a uso pessoal,
-> ou obtenha licença da SBB antes de distribuir publicamente. O pipeline aceita alternativas
-> livres sem mudar uma linha de código:
-> * `npm run data:import -- --entrada=/tmp/arc.json` → **ARC 1911 (domínio público)**;
-> * `npm run data:import -- --entrada=/tmp/acf.json` → **ACF** (mesma família textual, TR).
->
-> Trocar de versão = 1 import + 1 seed + deploy.
+**Como distinguir a 1948 da 2009 (provado nos dados importados):**
+
+| Versículo | ARC **1948** (esta) | ARC 2009 |
+|---|---|---|
+| Gn 1:1 | “No princípio criou Deus os céus e a terra.” (**sem vírgula**) | “No princípio**,** criou Deus…” |
+| Jo 3:1 | “…um homem**,** chamado Nicodemos…” | “…um homem chamado Nicodemos…” |
+| Sl 23:1 | “O SENHOR é o meu pastor**:** nada me faltará.” | “…meu pastor**;** nada me faltará.” |
+| Mt 6:13 | “…livra-nos do mal; porque teu é o reino, e o poder, e a glória, para sempre. Amém.” | idem (doxologia TR mantida) |
+| 1Jo 5:7 | “…o Pai, a Palavra, e o Espírito Santo; e estes três são um.” | idem (cláusula TR mantida) |
+
+> ⚠️ **Licenciamento:** o texto da ARC é © Sociedade Bíblica do Brasil. Este projeto guarda a
+> cópia **para uso pessoal de leitura**; mantenha o repositório privado e/ou o app restrito
+> (ou obtenha licença da SBB antes de distribuir publicamente). Para trocar de edição sem
+> mexer no código: `npm run data:import -- --entrada=/caminho/outra-versao.json`.
 
 ---
 
@@ -418,6 +425,10 @@ bash scripts/sincronizar.sh build      # espelha → instala → compila → dev
 bash scripts/sincronizar.sh status     # compara os dois lados
 bash scripts/sincronizar.sh para-sdcard  # devolve código/dist após editar no home
 ```
+
+> 🔒 **`public/data/` nunca volta do mirror**: esse diretório é a *fonte* dos dados
+> (downloads de capítulos, importações) e o build apenas o copia para `dist/`. Assim,
+> rodar `build` no meio de um download não sobrescreve os livros já baixados.
 
 > Se você clonar o repositório **direto no home** do Termux (`~/…`), ignore o passo acima: tudo funciona normalmente.
 
