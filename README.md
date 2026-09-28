@@ -22,7 +22,7 @@
 | 4 | `manifest.json` standalone + SW **Cache-First** | ✅ | `public/manifest.json`; `public/service-worker.js` (17 entradas de precache no build) |
 | 4 | Botão **“Descarregar Aplicativo”** em lotes → IndexedDB | ✅ | `src/utils/downloader.js` (livro por livro, lotes de 400, progresso/ETA, retomável) |
 | 4 | Leitura **100% offline** do IndexedDB | ✅ | `bibliaService.carregarCapitulo()` = IndexedDB → Supabase → bundle estático |
-| 5 | `schema.sql` com as 5 tabelas e **`titulo_subtitulo`** (perícopes ARC) | ✅ (com alias) | `schema.sql` §1–§5 · **2.078 perícopes** · views de compatibilidade §12 |
+| 5 | `schema.sql` com as 5 tabelas e **`titulo_subtitulo`** (perícopes ARC) | ✅ | `schema.sql` §1–§5 · **31.105 versículos · 1.935 perícopes** (ARC 1948) · nomenclatura idêntica à diretriz (§0.2) |
 | 6 | Gaveta inferior com **exatamente 5 ações** | ✅ | `src/components/BottomSheet.js`: ★ Favorito · ✨ Estudo · ⚖ Similaridade (TR) · 🔗 Referências · ⧉ Copiar |
 | 7 | Cadastro de **múltiplas chaves**, failover e semáforo | ✅ | `src/services/aiService.js` (401/429/5xx → próxima chave em ms; cooldown 60 s) + `components/HealthChecker.js` (🟢🟡🔴 com log) |
 | 8 | `render.yaml` (build `npm run build` · publish `dist`) e `.gitignore` com `.env` | ✅ | `render.yaml` · `.gitignore` linhas 2 e 16 · deploy `live` em <https://biblia-projeto.onrender.com> |
@@ -260,7 +260,7 @@ Migração recomendada (README §8) é ativar Supabase Auth e trocar as policies
 | Conexão usada para DDL | **pooler IPv4** `aws-0-us-west-2.pooler.supabase.com:6543` (usuário `postgres.<ref>`, TLS) — o host direto `db.<ref>.supabase.co` é **IPv6-only** e não tem rota em Termux/proot sem IPv6 |
 | `schema.sql` | ✅ aplicado via `DATABASE_URL=... npm run db:apply` (idempotente; reaplicado após ajuste dos RPCs) |
 | Objetos criados | 6 tabelas · 6 policies RLS · 6 índices · 1 trigger · **3 RPCs** (`rpc_progresso_livro`, `rpc_similaridade`, `rpc_textus`) |
-| Conteúdo | `livros` **66** · `versiculos` **192** (Gn 1-3, Jo 1/3/21) · perícopes **27** · `referencias` **25** · `textus_receptus` **6** |
+| Conteúdo | `livros` **66** · `versiculos` **31.105** (ARC 1948, Bíblia inteira) · perícopes **1.935** · `referencias` **25** · `textus_receptus` **6** |
 
 **Testes executados contra o banco real**
 
