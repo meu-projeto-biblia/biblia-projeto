@@ -45,12 +45,14 @@ function lerArgumentos(argv) {
     lote: LOTE_PADRAO,
     dryRun: false,
     comLivros: true,
+    comVersiculos: true,
     verboso: false,
     ajuda: false,
   };
   for (const arg of argv) {
     if (arg === '--dry-run' || arg === '--simular') opts.dryRun = true;
     else if (arg === '--sem-livros') opts.comLivros = false;
+    else if (arg === '--sem-versiculos') opts.comVersiculos = false;
     else if (arg === '--verbose' || arg === '-v') opts.verboso = true;
     else if (arg === '--ajuda' || arg === '-h' || arg === '--help') opts.ajuda = true;
     else if (arg.startsWith('--arquivo=')) opts.arquivo = arg.slice('--arquivo='.length);
@@ -531,13 +533,17 @@ async function main() {
   }
 
   // 7.2) versículos
-  await enviarEmLotes(cliente, {
-    tabela: 'versiculos',
-    linhas: versiculos,
-    onConflict: 'livro_id,capitulo,numero',
-    lote: opts.lote,
-    verboso: opts.verboso,
-  });
+  if (opts.comVersiculos) {
+    await enviarEmLotes(cliente, {
+      tabela: 'versiculos',
+      linhas: versiculos,
+      onConflict: 'livro_id,capitulo,numero',
+      lote: opts.lote,
+      verboso: opts.verboso,
+    });
+  } else {
+    console.log('   versículos          (pulado por --sem-versiculos)');
+  }
   // 7.3) referências e textus: resolvem o id depois do upsert
   const livrosIds = new Set([
     ...versiculos.map((v) => v.livro_id),

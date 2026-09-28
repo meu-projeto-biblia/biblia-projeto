@@ -12,7 +12,7 @@
 | Item | Descrição |
 |---|---|
 | **Produto** | PWA (Progressive Web App) de leitura bíblica, instalável na tela inicial do Android/iOS |
-| **Versão** | ARC — Almeida Revista e Corrigida, com títulos/subtítulos de **perícopes** (`titulo_subtitulo`) |
+| **Versão** | **ARC — Almeida Revista e Corrigida** (a tradução usada pela CCB), com **2.078 perícopes** oficiais em `titulo_subtitulo` |
 | **Princípio** | **Offline-first**: o conteúdo vive no aparelho (IndexedDB); a rede é acelerador, nunca pré-requisito |
 | **Sem login** | Identidade por **UUID anônimo** gerado no primeiro acesso e guardado no LocalStorage |
 | **Uso alvo** | Celular comum, redes lentas/instáveis, leitura longa no escuro (Material 3 Dark) e no Modo Kindle |
@@ -99,7 +99,10 @@ Projeto Biblia/
 ├── scripts/
 │   ├── apply-schema.mjs         # aplica schema.sql no Supabase remoto
 │   ├── seed-arc.mjs             # popula versículos/perícopes/refs/TR (lotes de 500)
-│   ├── build-arc-data.mjs       # converte JSON completo da ARC → public/data/livros
+│   ├── build-arc-data.mjs       # (legado) conversor de JSON da ARC
+│   ├── importar-biblia.mjs      # JSON completo (chapters/verses) → public/data/livros
+│   ├── importar-ccb.mjs         # SQLite dos apps da CCB (ARC) → public/data/livros + perícopes
+│   ├── seed-completo.mjs        # sobe os 66 livros para o Supabase em lotes de 500
 │   ├── generate-icons.mjs       # PNGs do PWA (sem dependências)
 │   ├── check-sintaxe.mjs        # `node --check` em todo o código
 │   ├── render-deploy.mjs        # cria/atualiza serviço no Render via API
@@ -121,7 +124,10 @@ Projeto Biblia/
 | `npm run preview` | serve o `dist/` localmente para conferir o PWA |
 | `npm run check` | valida a sintaxe de todos os `.js/.mjs` do projeto |
 | `npm run icons` | gera os PNGs do manifesto (192/512/maskable/180/64) |
-| `npm run data:build` | converte um JSON grande da ARC em `public/data/livros/*.json` |
+| `npm run data:build` | converte um JSON grande da ARC em `public/data/livros/*.json` (legado) |
+| `npm run data:import` | converte uma Bíblia completa em JSON (`chapters`/`verses`) para `public/data/livros/*.json` |
+| `npm run data:import:ccb` | importa a **ARC direto do SQLite dos apps da CCB** (`--db=/caminho/biblia_arc.db`) |
+| `npm run db:seed:completo` | envia os 66 livros (31.105 versículos) ao Supabase em lotes de 500 |
 | `npm run db:apply` | aplica `schema.sql` no Supabase (PAT `sbp_` ou `DATABASE_URL`) |
 | `npm run db:seed` | popula livros/versículos/perícopes/referências/TR |
 | `npm run deploy:render` | cria/atualiza o Static Site no Render e dispara o deploy |
@@ -232,6 +238,27 @@ antes de recriar, evitando *overloads* ambíguos.
 > ✅ **Status: conectado.** A chave publicável está em `VITE_SUPABASE_ANON_KEY` no Render
 > (e no `.env` local, ambos fora do Git), então o PWA publicado já abre falando com o backend.
 > O painel dos Ajustes continua disponível para trocar de projeto **sem novo deploy**.
+
+### 4.6 Versão do texto bíblico (ARC — a mesma usada pela CCB)
+
+| Item | Valor |
+|---|---|
+| Tradução | **João Ferreira de Almeida — Revista e Corrigida (ARC)** |
+| Origem | banco SQLite `biblia_arc.db` (tabelas `books`/`verses`) publicado no repositório dos apps da CCB |
+| Versículos | **31.105** (31.136 linhas − 31 duplicatas de numeração da própria edição) |
+| Perícopes | **2.078** (`header` + `subheader` → `titulo_subtitulo`) |
+| Capítulos | 1.189 (confere 100% com o catálogo dos 66 livros) |
+| Conversão | `npm run data:import:ccb -- --db=/caminho/biblia_arc.db` |
+| Higienização | remove tags (`<i>`, `<span class="woj">`…), small-caps → MAIÚSCULAS (`SENHOR`), dedupe por posição, preserva perícopes locais |
+
+> ⚠️ **Licenciamento do texto:** a ARC 1995/2009 é © Sociedade Bíblica do Brasil (todos os
+> direitos reservados). Mantenha o repositório **privado** e/ou o app restrito a uso pessoal,
+> ou obtenha licença da SBB antes de distribuir publicamente. O pipeline aceita alternativas
+> livres sem mudar uma linha de código:
+> * `npm run data:import -- --entrada=/tmp/arc.json` → **ARC 1911 (domínio público)**;
+> * `npm run data:import -- --entrada=/tmp/acf.json` → **ACF** (mesma família textual, TR).
+>
+> Trocar de versão = 1 import + 1 seed + deploy.
 
 ---
 

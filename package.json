@@ -15,6 +15,9 @@
     "data:build": "node scripts/build-arc-data.mjs",
     "db:apply": "node scripts/apply-schema.mjs",
     "db:seed": "node scripts/seed-arc.mjs",
+    "db:seed:completo": "node scripts/seed-completo.mjs",
+    "data:import": "node scripts/importar-biblia.mjs",
+    "data:import:ccb": "node scripts/importar-ccb.mjs",
     "check": "node scripts/check-sintaxe.mjs",
     "deploy:render": "node scripts/render-deploy.mjs"
   },
