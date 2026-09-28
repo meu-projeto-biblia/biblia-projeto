@@ -255,9 +255,17 @@ function painelSobre() {
     ),
     el('p', { class: 'campo__ajuda' },
       'Chaves de IA cadastradas: ', el('b', {}, String(listarChaves().length)),
-      ' · Último download: ', el('b', {}, formatarData((estadoSalvoSync() || {}).terminadoEm)),
+      ' · Último download: ', el('b', { dataset: { ultimoDownload: 'true' } }, '…'),
     ),
   );
+
+  // Último download vem do meta do IndexedDB (assíncrono, não bloqueia o render).
+  estadoSalvo()
+    .then((est) => {
+      const alvo = painel.querySelector('[data-ultimo-download]');
+      if (alvo) alvo.textContent = est?.terminadoEm ? formatarData(est.terminadoEm) : '—';
+    })
+    .catch(() => null);
 
   falarComSw({ type: 'SW_VERSION' }, { timeout: 2500 }).then((r) => {
     const alvo = painel.querySelector('[data-sw-versao]');
@@ -265,17 +273,6 @@ function painelSobre() {
   });
 
   return painel;
-}
-
-/** Leitura síncrona do último estado (evita await no render). */
-function estadoSalvoSync() {
-  try {
-    return JSON.parse(localStorage.getItem('biblia.download_state') || 'null') ||
-      JSON.parse(JSON.stringify({})) ||
-      null;
-  } catch {
-    return null;
-  }
 }
 
 export { estadoSalvo };
