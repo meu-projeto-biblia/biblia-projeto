@@ -372,6 +372,26 @@ Sem as chaves do Supabase o app sobe em modo “pacote estático” (offline com
 `index.html` com `no-cache`, `/assets/*` imutável por 1 ano, `/data/*` por 1 dia.
 Sem isso, o Service Worker antigo continuaria servindo o app velho.
 
+> ℹ️ **Observação prática:** o serviço `biblia-projeto` foi criado pelo painel (não por Blueprint),
+> então o Render aplica o `cache-control` padrão dele (`max-age=0, s-maxage=300`) e ignora os
+> *headers* enviados via API. Para usar exatamente os headers do `render.yaml`, abra
+> **Render → Blueprint → Sync** apontando para este repositório (ou cole os headers no painel).
+
+### 7.4 Deploy verificado (evidências)
+
+| Verificação | Resultado |
+|---|---|
+| Deploy id | `dep-dataee2d0e5s73ac38ig` — status **`live`** |
+| Commit publicado | `8aa39f34` (`main`) |
+| `GET /` | `HTTP 200` · 5.410 bytes |
+| `GET /manifest.json` | `HTTP 200` · 2.068 bytes |
+| `GET /service-worker.js` | `HTTP 200` · 6.700 bytes · **17 entradas de precache** |
+| `GET /data/livros/geneis` → `genesis.json` | `HTTP 200` · 16.546 bytes (Gn 1-3) |
+| `GET /data/livros/joao.json` | `HTTP 200` · 21.656 bytes (Jo 1, 3, 21) |
+| `GET /icons/icon-192.png` e `maskable-512` | `HTTP 200` |
+| Precache do SW em produção | `assets/index-*.js`, `assets/style-*.css`, `assets/supabase-*.js`, `data/livros.json`, `index.html`, `manifest.json`, `offline.html`, ícones |
+| Deploy automático | ✅ confirmado: cada push em `main` cria um novo deploy no Render |
+
 ---
 
 ## 8. Segurança
