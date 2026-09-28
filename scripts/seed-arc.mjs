@@ -9,7 +9,7 @@
  *  Tabelas e on_conflict usados:
  *    livros            → on_conflict=id          (66 livros de data/livros.json)
  *    versiculos        → on_conflict=livro_id,capitulo,numero
- *    referencias       → on_conflict=versiculo_id,tipo,rotulo
+ *    referencias       → on_conflict=versiculo_origem_id,tipo,rotulo
  *    textus_receptus   → on_conflict=livro_id,capitulo,numero
  *
  *  Sem SUPABASE_URL + (SUPABASE_SECRET_KEY | SUPABASE_SERVICE_KEY) o script
@@ -173,12 +173,12 @@ function carregarCatalogo(caminho) {
   const aproximada = new Map();
   const ambiguidades = [];
   for (const l of livros) {
-    for (const chave of [l.slug, l.nome, l.abrev]) {
+    for (const chave of [l.slug, l.nome, l.abreviacao]) {
       if (chave && !exata.has(String(chave))) exata.set(String(chave), l);
       const n = normalizar(chave);
       if (!n) continue;
       const jaTem = aproximada.get(n);
-      if (jaTem && jaTem.id !== l.id) ambiguidades.push(`${n} → ${jaTem.abrev}/${l.abrev}`);
+      if (jaTem && jaTem.id !== l.id) ambiguidades.push(`${n} → ${jaTem.abreviacao}/${l.abreviacao}`);
       else aproximada.set(n, l);
     }
   }
@@ -290,9 +290,9 @@ function prepararRegistros(amostra, catalogo) {
     }
     const peso = r.peso == null ? 100 : Number(r.peso);
     if (!(peso >= 0 && peso <= 1000)) problemas.push(`referência "${r.rotulo}": peso ${peso} fora de 0..1000`);
-    if (!r.rotulo) problemas.push(`referência em ${r.livro_id}:${r.capitulo}:${r.numero} sem rótulo`);
+    if (!r.rotulo) problemas.push(`referência em ${r.livro_id}:${r.capitulo}:${r.versiculo ?? r.numero} sem rótulo`);
     referencias.push({
-      origem: chavePosicao(r.livro_id, r.capitulo, r.numero),
+      origem: chavePosicao(r.livro_id, r.capitulo, r.versiculo ?? r.numero),
       tipo,
       rotulo: String(r.rotulo || ''),
       descricao: r.descricao == null ? null : String(r.descricao),
@@ -302,16 +302,16 @@ function prepararRegistros(amostra, catalogo) {
   }
 
   for (const t of amostra.textus || []) {
-    if (!t.grego) problemas.push(`textus ${t.livro_id}:${t.capitulo}:${t.numero} sem texto grego`);
+    if (!(t.texto_grego || t.grego)) problemas.push(`textus ${t.livro_id}:${t.capitulo}:${t.versiculo ?? t.numero} sem texto grego`);
     if (t.strong_codes != null && !Array.isArray(t.strong_codes)) {
-      problemas.push(`textus ${t.livro_id}:${t.capitulo}:${t.numero}: strong_codes deve ser array`);
+      problemas.push(`textus ${t.livro_id}:${t.capitulo}:${t.versiculo ?? t.numero}: strong_codes deve ser array`);
     }
     textus.push({
-      origem: chavePosicao(t.livro_id, t.capitulo, t.numero),
+      origem: chavePosicao(t.livro_id, t.capitulo, t.versiculo ?? t.numero),
       livro_id: Number(t.livro_id),
       capitulo: Number(t.capitulo),
-      numero: Number(t.numero),
-      grego: String(t.grego || ''),
+      versiculo: Number(t.versiculo ?? t.numero),
+      texto_grego: String(t.texto_grego || t.grego || ''),
       transliteracao: t.transliteracao == null ? null : String(t.transliteracao),
       traducao_literal: t.traducao_literal == null ? null : String(t.traducao_literal),
       strong_codes: Array.isArray(t.strong_codes) ? t.strong_codes : [],
@@ -409,13 +409,13 @@ async function montarMapaDeVersiculos(cliente, livrosIds, verboso) {
   const tamanho = 1000;
   for (let inicio = 0; ; inicio += tamanho) {
     const linhas = await cliente.selecionar('versiculos', {
-      select: 'id,livro_id,capitulo,numero',
+      select: 'id,livro_id,capitulo,versiculo', // nomes da diretriz (pós-migration)
       livro_id: `in.(${filtro})`,
-      order: 'livro_id,capitulo,numero',
+      order: 'livro_id,capitulo,versiculo',
       offset: String(inicio),
       limit: String(tamanho),
     });
-    for (const l of linhas) mapa.set(chavePosicao(l.livro_id, l.capitulo, l.numero), l.id);
+    for (const l of linhas) mapa.set(chavePosicao(l.livro_id, l.capitulo, l.versiculo), l.id);
     if (verboso) console.log(`   ↳ mapa de versículos: +${linhas.length} (total ${mapa.size})`);
     if (linhas.length < tamanho) break;
   }
@@ -519,9 +519,9 @@ async function main() {
         id: Number(l.id),
         slug: l.slug,
         nome: l.nome,
-        abrev: l.abrev,
+        abreviacao: l.abreviacao,
         testamento: l.testamento,
-        capitulos: Number(l.capitulos),
+        total_capitulos: Number(l.total_capitulos),
         ordem: Number(l.ordem),
       })),
       onConflict: 'id',
@@ -537,7 +537,7 @@ async function main() {
     await enviarEmLotes(cliente, {
       tabela: 'versiculos',
       linhas: versiculos,
-      onConflict: 'livro_id,capitulo,numero',
+      onConflict: 'livro_id,capitulo,versiculo',
       lote: opts.lote,
       verboso: opts.verboso,
     });
@@ -562,10 +562,10 @@ async function main() {
     const destino = r.destino.find((d) => d.livro && mapa.has(chavePosicao(d.livro.id, d.capitulo, d.numero)));
     if (!destino) refsSemDestino += 1;
     return {
-      versiculo_id: mapa.get(r.origem) ?? null,
+      versiculo_origem_id: mapa.get(r.origem) ?? null,
       tipo: r.tipo,
       rotulo: r.rotulo,
-      destino_versiculo_id: destino
+      versiculo_destino_id: destino
         ? mapa.get(chavePosicao(destino.livro.id, destino.capitulo, destino.numero))
         : null,
       descricao: r.descricao,
@@ -580,7 +580,7 @@ async function main() {
   await enviarEmLotes(cliente, {
     tabela: 'referencias',
     linhas: linhasReferencias,
-    onConflict: 'versiculo_id,tipo,rotulo',
+    onConflict: 'versiculo_origem_id,tipo,rotulo',
     lote: opts.lote,
     verboso: opts.verboso,
   });
@@ -593,7 +593,7 @@ async function main() {
   await enviarEmLotes(cliente, {
     tabela: 'textus_receptus',
     linhas: linhasTextus,
-    onConflict: 'livro_id,capitulo,numero',
+    onConflict: 'livro_id,capitulo,versiculo',
     lote: opts.lote,
     verboso: opts.verboso,
   });

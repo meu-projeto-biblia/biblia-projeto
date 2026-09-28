@@ -173,7 +173,7 @@ export function criarBottomSheet({ onAbrirVersiculo } = {}) {
           corpo.append(
             el('div', { class: 'painel', style: { marginBottom: '12px' } },
               el('p', { class: 'painel__titulo' }, 'Textus Receptus'),
-              el('p', { class: 'grego' }, textus.textus.grego),
+              el('p', { class: 'grego' }, textus.textus.texto_grego),
               textus.textus.transliteracao
                 ? el('p', { class: 'item-lista__meta' }, textus.textus.transliteracao)
                 : null,
@@ -217,7 +217,7 @@ export function criarBottomSheet({ onAbrirVersiculo } = {}) {
               },
             },
               el('span', { class: 'item-lista__ref' },
-                `${r.livro || r.abrev || ''} ${r.capitulo}:${r.numero}`.trim()),
+                `${r.livro || r.abreviacao || ''} ${r.capitulo}:${r.versiculo}`.trim()),
               el('span', { class: 'item-lista__texto' }, r.texto),
               el('span', { class: 'item-lista__meta' },
                 `similaridade ${Math.round((r.similaridade || 0) * 100)}%`),

@@ -14,6 +14,7 @@
     "icons": "node scripts/generate-icons.mjs",
     "data:build": "node scripts/build-arc-data.mjs",
     "db:apply": "node scripts/apply-schema.mjs",
+    "db:migrar": "node scripts/aplicar-migration.mjs",
     "db:seed": "node scripts/seed-arc.mjs",
     "db:seed:completo": "node scripts/seed-completo.mjs",
     "data:import": "node scripts/importar-biblia.mjs",

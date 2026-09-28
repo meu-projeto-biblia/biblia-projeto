@@ -100,7 +100,7 @@ function carregarCatalogo(caminho) {
   const porSlug = new Map();
   for (const l of livros) {
     porSlug.set(l.slug, l);
-    for (const chave of [l.slug, l.nome, l.abrev]) {
+    for (const chave of [l.slug, l.nome, l.abreviacao ?? l.abrev]) {
       // A chave exata vence: resolve "Jo" (João) contra "Jó" (Jó).
       if (chave && !porChave.has(String(chave))) porChave.set(String(chave), l);
     }

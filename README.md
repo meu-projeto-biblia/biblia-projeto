@@ -37,19 +37,26 @@
 | Barra de fonte visível **fora da leitura** | elemento `position: fixed` global | `render()` esconde `#font-rail` fora da rota do leitor |
 | Sem forma de **pular capítulos** | faltava UI (o CSS `.grade-capitulos` existia sem uso) | o contador “12 / 150” virou botão que abre a **grade de capítulos** |
 
-### 0.2 Nomenclatura: diretriz × implementação
+### 0.2 Nomenclatura: **unificada com a diretriz** (migração de 28/09/2026)
 
-| Nome na diretriz | Nome implementado | Observação |
-|---|---|---|
-| `livros.abreviacao` · `livros.total_capitulos` | `abrev` · `capitulos` | usados em todas as consultas do app |
-| `versiculos.versiculo` | `numero` | evita ambiguidade com `versiculos.id` |
-| `referencias.versiculo_origem_id` · `versiculo_destino_id` | `versiculo_id` · `destino_versiculo_id` | idem |
-| `textus_receptus.texto_grego` | `grego` | idem |
+| Tabela | Colunas (idênticas ao documento) |
+|---|---|
+| `livros` | `id, slug, nome, testamento, abreviacao, total_capitulos, ordem` |
+| `versiculos` | `id, livro_id, capitulo, versiculo, texto, titulo_subtitulo, paragrafo` |
+| `favoritos` | `id, user_id, versiculo_id, nota, cor, tags, criado_em` |
+| `referencias` | `id, versiculo_origem_id, tipo, rotulo, versiculo_destino_id, descricao, peso` |
+| `textus_receptus` | `id, versiculo_id, livro_id, capitulo, versiculo, texto_grego, transliteracao, traducao_literal, strong_codes, variante, fonte` |
+| `progresso_leitura` | `user_id, livro_id, capitulo, versiculo, porcentagem, capitulos_lidos` |
 
-As **views** `v_livros`, `v_versiculos`, `v_favoritos`, `v_referencias` e `v_textus_receptus`
-(`schema.sql` §12, com `security_invoker` → RLS preservado) expõem **exatamente** os nomes da
-diretriz para consultas manuais/BI. Renomear as colunas de verdade é possível (1 migration +
-ajuste em `bibliaService`/`seed-*`/RPCs) e fica **à sua decisão**.
+**Como foi feito:** `npm run db:migrar` aplica `data/migrations/20260928_01_renomear_colunas_diretriz.sql`
+(idempotente — confere `information_schema` antes de cada `alter table … rename column`) e, em seguida,
+`npm run db:apply` recria as RPCs. Mudar **nome de parâmetro ou de coluna de saída** não é aceito por
+`CREATE OR REPLACE`, por isso o `schema.sql` faz `drop function if exists …` antes das três RPCs.
+As views de compatibilidade `v_*` foram **removidas** (deixaram de fazer sentido).
+
+> **Cache local:** o IndexedDB/JSON do aparelho continua usando `numero` para o número do versículo
+> (evita migrar os ~31 mil registros já baixados no celular). A conversão acontece em **um único ponto**:
+> `localDb.prepararVersiculo()` — `versiculo` (banco/REST) ⇄ `numero` (cache local).
 
 ---
 
@@ -136,7 +143,8 @@ Projeto Biblia/
 ├── .env.example                 # modelo de variáveis (.env e .env.local são ignorados)
 ├── data/
 │   ├── livros.json              # metadados dos 66 livros (1.189 capítulos)
-│   └── amostra-arc.json         # amostra ARC + referências + Textus Receptus
+│   ├── amostra-arc.json         # amostra ARC + referências + Textus Receptus
+│   └── migrations/              # SQL de migração (renomeações de coluna etc.)
 ├── public/
 │   ├── manifest.json            # manifest Material 3 (standalone, maskable)
 │   ├── service-worker.js        # SW próprio: Cache-First de assets estáticos
@@ -179,6 +187,7 @@ Projeto Biblia/
 | `npm run data:import:ccb` | importa a **ARC direto do SQLite dos apps da CCB** (`--db=/caminho/biblia_arc.db`) |
 | `npm run db:seed:completo` | envia os 66 livros (31.105 versículos) ao Supabase em lotes de 500 |
 | `npm run db:apply` | aplica `schema.sql` no Supabase (PAT `sbp_` ou `DATABASE_URL`) |
+| `npm run db:migrar` | aplica as migrations de `data/migrations/` (renomeações, etc.) |
 | `npm run db:seed` | popula livros/versículos/perícopes/referências/TR |
 | `npm run deploy:render` | cria/atualiza o Static Site no Render e dispara o deploy |
 | `bash scripts/sincronizar.sh build` | espelha o projeto no home, instala deps, compila e devolve o `dist` |

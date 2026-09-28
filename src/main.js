@@ -238,7 +238,7 @@ function ultimaLeitura() {
 // ---------------------------------------------------------------------------
 async function abrirLivro(livro, capitulo = 1) {
   estado.livro = livro;
-  estado.capitulo = Math.max(1, Math.min(Number(livro.capitulos), Number(capitulo) || 1));
+  estado.capitulo = Math.max(1, Math.min(Number(livro.total_capitulos), Number(capitulo) || 1));
   // Empilha no histórico: permite voltar do leitor para a tela anterior.
   empilhar(`#/livro/${livro.id}/${estado.capitulo}`);
   await renderLeitor();
@@ -279,7 +279,7 @@ async function renderLeitor() {
 
   definirTitulo({
     titulo: `${livro.nome} ${estado.capitulo}`,
-    subtitulo: `${livro.abrev} · ${estado.capitulo}/${livro.capitulos} · ${estado.versiculos.length} versículos`,
+    subtitulo: `${livro.abreviacao} · ${estado.capitulo}/${livro.total_capitulos} · ${estado.versiculos.length} versículos`,
     voltar: true,
     onVoltar: voltarNoApp,
   });
@@ -301,9 +301,9 @@ async function renderLeitor() {
   registrarProgresso({
     livro_id: livro.id,
     nome: livro.nome,
-    abrev: livro.abrev,
+    abreviacao: livro.abreviacao,
     capitulo: estado.capitulo,
-    totalCapitulos: livro.capitulos,
+    totalCapitulos: livro.total_capitulos,
   })
     .then((reg) => {
       estado.progresso.set(Number(livro.id), { ...reg, atualizado_em: Date.now() });
@@ -319,7 +319,7 @@ async function irCapitulo(delta) {
   if (!livro) return;
   const destino = Number(estado.capitulo) + Number(delta);
 
-  if (destino < 1 || destino > Number(livro.capitulos)) {
+  if (destino < 1 || destino > Number(livro.total_capitulos)) {
     toast(delta > 0 ? 'Fim do livro' : 'Início do livro', 'info');
     const palco = leitorAtual.ref?.elemento;
     if (palco) {
@@ -340,7 +340,7 @@ async function irCapitulo(delta) {
 async function irParaCapituloNumero(numero) {
   const livro = estado.livro;
   if (!livro) return;
-  const destino = Math.max(1, Math.min(Number(livro.capitulos), Number(numero) || 1));
+  const destino = Math.max(1, Math.min(Number(livro.total_capitulos), Number(numero) || 1));
   if (destino === Number(estado.capitulo)) return;
   estado.capitulo = destino;
   empilhar(`#/livro/${livro.id}/${destino}`);
@@ -515,7 +515,7 @@ function render() {
     const livro = estado.livros.find((l) => Number(l.id) === Number(rota.livroId));
     if (livro) {
       estado.livro = livro;
-      estado.capitulo = Math.max(1, Math.min(Number(livro.capitulos), rota.capitulo || 1));
+      estado.capitulo = Math.max(1, Math.min(Number(livro.total_capitulos), rota.capitulo || 1));
       renderLeitor();
       return;
     }

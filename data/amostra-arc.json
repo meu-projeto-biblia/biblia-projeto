@@ -1182,235 +1182,233 @@
     {
       "livro_id": 1,
       "capitulo": 1,
-      "numero": 1,
       "tipo": "cruzada",
       "rotulo": "Jo 1:1",
       "descricao": "No princípio era o Verbo — o mesmo princípio da criação.",
-      "peso": 200
+      "peso": 200,
+      "versiculo": 1
     },
     {
       "livro_id": 1,
       "capitulo": 1,
-      "numero": 1,
       "tipo": "cruzada",
       "rotulo": "Hb 11:3",
       "descricao": "Pela fé, entendemos que os mundos foram criados pela palavra de Deus.",
-      "peso": 150
+      "peso": 150,
+      "versiculo": 1
     },
     {
       "livro_id": 1,
       "capitulo": 1,
-      "numero": 26,
       "tipo": "nota",
       "rotulo": "Gn 9:6",
       "descricao": "O homem foi feito à imagem de Deus — fundamento da dignidade humana.",
-      "peso": 120
+      "peso": 120,
+      "versiculo": 26
     },
     {
       "livro_id": 1,
       "capitulo": 1,
-      "numero": 27,
       "tipo": "cruzada",
       "rotulo": "Mt 19:4",
       "descricao": "Jesus confirma Gênesis: macho e fêmea os criou.",
-      "peso": 180
+      "peso": 180,
+      "versiculo": 27
     },
     {
       "livro_id": 1,
       "capitulo": 2,
-      "numero": 7,
       "tipo": "cruzada",
       "rotulo": "1Co 15:45",
       "descricao": "O primeiro homem, Adão, foi feito alma vivente.",
-      "peso": 160
+      "peso": 160,
+      "versiculo": 7
     },
     {
       "livro_id": 1,
       "capitulo": 2,
-      "numero": 24,
       "tipo": "cruzada",
       "rotulo": "Mt 19:5",
       "descricao": "Citação de Gn 2.24 sobre o casamento: serão ambos uma carne.",
-      "peso": 170
+      "peso": 170,
+      "versiculo": 24
     },
     {
       "livro_id": 1,
       "capitulo": 3,
-      "numero": 6,
       "tipo": "cruzada",
       "rotulo": "1Tm 2:14",
       "descricao": "A mulher, sendo enganada, caiu em transgressão.",
-      "peso": 140
+      "peso": 140,
+      "versiculo": 6
     },
     {
       "livro_id": 1,
       "capitulo": 3,
-      "numero": 15,
       "tipo": "profecia",
       "rotulo": "Rm 16:20",
       "descricao": "Protoevangelho: a semente da mulher ferirá a cabeça da serpente.",
-      "peso": 250
+      "peso": 250,
+      "versiculo": 15
     },
     {
       "livro_id": 1,
       "capitulo": 3,
-      "numero": 19,
       "tipo": "cruzada",
       "rotulo": "Ec 12:7",
       "descricao": "O pó volta à terra de onde veio, e o espírito, a Deus.",
-      "peso": 130
+      "peso": 130,
+      "versiculo": 19
     },
     {
       "livro_id": 1,
       "capitulo": 3,
-      "numero": 21,
       "tipo": "nota",
       "rotulo": "Hb 9:22",
       "descricao": "Sem derramamento de sangue não há remissão — as túnicas de peles.",
-      "peso": 100
+      "peso": 100,
+      "versiculo": 21
     },
     {
       "livro_id": 43,
       "capitulo": 1,
-      "numero": 1,
       "tipo": "cruzada",
       "rotulo": "Gn 1:1",
       "descricao": "Eco proposital do primeiro versículo da Bíblia: o Verbo é anterior à criação.",
-      "peso": 220
+      "peso": 220,
+      "versiculo": 1
     },
     {
       "livro_id": 43,
       "capitulo": 1,
-      "numero": 3,
       "tipo": "cruzada",
       "rotulo": "Cl 1:16",
       "descricao": "Todas as coisas foram criadas por ele e para ele.",
-      "peso": 150
+      "peso": 150,
+      "versiculo": 3
     },
     {
       "livro_id": 43,
       "capitulo": 1,
-      "numero": 14,
       "tipo": "profecia",
       "rotulo": "Is 7:14",
       "descricao": "O Emanuel anunciado: Deus conosco, cheio de graça e de verdade.",
-      "peso": 200
+      "peso": 200,
+      "versiculo": 14
     },
     {
       "livro_id": 43,
       "capitulo": 1,
-      "numero": 14,
       "tipo": "cruzada",
       "rotulo": "Hb 2:14",
       "descricao": "Participou da carne e do sangue para destruir o império da morte.",
-      "peso": 140
+      "peso": 140,
+      "versiculo": 14
     },
     {
       "livro_id": 43,
       "capitulo": 1,
-      "numero": 23,
       "tipo": "profecia",
       "rotulo": "Is 40:3",
       "descricao": "Voz do que clama no deserto — João aplica Isaías a si mesmo.",
-      "peso": 190
+      "peso": 190,
+      "versiculo": 23
     },
     {
       "livro_id": 43,
       "capitulo": 1,
-      "numero": 29,
       "tipo": "profecia",
       "rotulo": "Is 53:7",
       "descricao": "Como cordeiro levado ao matadouro, ele tira o pecado do mundo.",
-      "peso": 230
+      "peso": 230,
+      "versiculo": 29
     },
     {
       "livro_id": 43,
       "capitulo": 1,
-      "numero": 29,
       "tipo": "paralelo",
       "rotulo": "Êx 12:3",
       "descricao": "O cordeiro da Páscoa no Egito: figura do Cordeiro de Deus.",
-      "peso": 120
+      "peso": 120,
+      "versiculo": 29
     },
     {
       "livro_id": 43,
       "capitulo": 3,
-      "numero": 14,
       "tipo": "cruzada",
       "rotulo": "Nm 21:9",
       "descricao": "A serpente de bronze levantada no deserto: tipo da crucificação.",
-      "peso": 170
+      "peso": 170,
+      "versiculo": 14
     },
     {
       "livro_id": 43,
       "capitulo": 3,
-      "numero": 16,
       "tipo": "cruzada",
       "rotulo": "Rm 5:8",
       "descricao": "Deus prova o seu amor: Cristo morreu por nós sendo nós ainda pecadores.",
-      "peso": 210
+      "peso": 210,
+      "versiculo": 16
     },
     {
       "livro_id": 43,
       "capitulo": 3,
-      "numero": 16,
       "tipo": "nota",
       "rotulo": "1Jo 4:9",
       "descricao": "Nisto se manifestou o amor de Deus: enviou o seu Filho unigênito.",
-      "peso": 180
+      "peso": 180,
+      "versiculo": 16
     },
     {
       "livro_id": 43,
       "capitulo": 3,
-      "numero": 17,
       "tipo": "cruzada",
       "rotulo": "Lc 19:10",
       "descricao": "O Filho do Homem veio buscar e salvar o que se havia perdido.",
-      "peso": 160
+      "peso": 160,
+      "versiculo": 17
     },
     {
       "livro_id": 43,
       "capitulo": 3,
-      "numero": 36,
       "tipo": "cruzada",
       "rotulo": "Rm 1:18",
       "descricao": "A ira de Deus se revela sobre os que retêm a verdade.",
-      "peso": 110
+      "peso": 110,
+      "versiculo": 36
     },
     {
       "livro_id": 43,
       "capitulo": 21,
-      "numero": 15,
       "tipo": "cruzada",
       "rotulo": "At 20:28",
       "descricao": "Apascentai a igreja de Deus, que ele adquiriu com o seu próprio sangue.",
-      "peso": 150
+      "peso": 150,
+      "versiculo": 15
     },
     {
       "livro_id": 43,
       "capitulo": 21,
-      "numero": 18,
       "tipo": "profecia",
       "rotulo": "2Pe 1:14",
       "descricao": "A morte de Pedro anunciada: a breve partida do tabernáculo.",
-      "peso": 130
+      "peso": 130,
+      "versiculo": 18
     },
     {
       "livro_id": 43,
       "capitulo": 21,
-      "numero": 25,
       "tipo": "nota",
       "rotulo": "Jo 20:30",
       "descricao": "Outros sinais não foram escritos, mas estes para que creiais.",
-      "peso": 100
+      "peso": 100,
+      "versiculo": 25
     }
   ],
   "textus": [
     {
       "livro_id": 43,
       "capitulo": 1,
-      "numero": 1,
-      "grego": "Ἐν ἀρχῇ ἦν ὁ λόγος, καὶ ὁ λόγος ἦν πρὸς τὸν θεόν, καὶ θεὸς ἦν ὁ λόγος.",
       "transliteracao": "En archē ēn ho logos, kai ho logos ēn pros ton theon, kai theos ēn ho logos.",
       "traducao_literal": "No princípio era o Verbo, e o Verbo era com o Deus, e Deus era o Verbo.",
       "strong_codes": [
@@ -1424,13 +1422,13 @@
         "G2316"
       ],
       "variante": "O TR mantém θεὸς sem artigo antes do verbo (predicado nominal), leitura preservada pela ARC.",
-      "fonte": "Textus Receptus (Scrivener 1894)"
+      "fonte": "Textus Receptus (Scrivener 1894)",
+      "versiculo": 1,
+      "texto_grego": "Ἐν ἀρχῇ ἦν ὁ λόγος, καὶ ὁ λόγος ἦν πρὸς τὸν θεόν, καὶ θεὸς ἦν ὁ λόγος."
     },
     {
       "livro_id": 43,
       "capitulo": 1,
-      "numero": 14,
-      "grego": "Καὶ ὁ λόγος σὰρξ ἐγένετο καὶ ἐσκήνωσεν ἐν ἡμῖν, καὶ ἐθεασάμεθα τὴν δόξαν αὐτοῦ, δόξαν ὡς μονογενοῦς παρὰ πατρός, πλήρης χάριτος καὶ ἀληθείας.",
       "transliteracao": "Kai ho logos sarx egeneto kai eskēnōsen en hēmin, kai etheasametha tēn doxan autou, doxan hōs monogenous para patros, plērēs charitos kai alētheias.",
       "traducao_literal": "E o Verbo carne se fez e tabernaculou entre nós, e vimos a glória dele, glória como de unigênito do Pai, cheio de graça e de verdade.",
       "strong_codes": [
@@ -1450,13 +1448,13 @@
         "G225"
       ],
       "variante": "TR traz μονογενοῦς (genitivo); parte da tradição manuscrita traz μονογενής, sem alterar o sentido da ARC.",
-      "fonte": "Textus Receptus (Scrivener 1894)"
+      "fonte": "Textus Receptus (Scrivener 1894)",
+      "versiculo": 14,
+      "texto_grego": "Καὶ ὁ λόγος σὰρξ ἐγένετο καὶ ἐσκήνωσεν ἐν ἡμῖν, καὶ ἐθεασάμεθα τὴν δόξαν αὐτοῦ, δόξαν ὡς μονογενοῦς παρὰ πατρός, πλήρης χάριτος καὶ ἀληθείας."
     },
     {
       "livro_id": 43,
       "capitulo": 3,
-      "numero": 16,
-      "grego": "Οὕτως γὰρ ἠγάπησεν ὁ θεὸς τὸν κόσμον, ὥστε τὸν υἱὸν αὐτοῦ τὸν μονογενῆ ἔδωκεν, ἵνα πᾶς ὁ πιστεύων εἰς αὐτὸν μὴ ἀπόληται ἀλλ’ ἔχῃ ζωὴν αἰώνιον.",
       "transliteracao": "Houtōs gar ēgapēsen ho theos ton kosmon, hōste ton huion autou ton monogenē edōken, hina pas ho pisteuōn eis auton mē apolētai all’ echē zōēn aiōnion.",
       "traducao_literal": "Assim pois amou o Deus o mundo, de tal modo que o Filho dele o unigênito deu, para que todo o que crê nele não pereça, mas tenha vida eterna.",
       "strong_codes": [
@@ -1480,13 +1478,13 @@
         "G166"
       ],
       "variante": null,
-      "fonte": "Textus Receptus (Scrivener 1894)"
+      "fonte": "Textus Receptus (Scrivener 1894)",
+      "versiculo": 16,
+      "texto_grego": "Οὕτως γὰρ ἠγάπησεν ὁ θεὸς τὸν κόσμον, ὥστε τὸν υἱὸν αὐτοῦ τὸν μονογενῆ ἔδωκεν, ἵνα πᾶς ὁ πιστεύων εἰς αὐτὸν μὴ ἀπόληται ἀλλ’ ἔχῃ ζωὴν αἰώνιον."
     },
     {
       "livro_id": 43,
       "capitulo": 3,
-      "numero": 17,
-      "grego": "Οὐ γὰρ ἀπέστειλεν ὁ θεὸς τὸν υἱὸν αὐτοῦ εἰς τὸν κόσμον ἵνα κρίνῃ τὸν κόσμον, ἀλλ’ ἵνα σωθῇ ὁ κόσμος δι’ αὐτοῦ.",
       "transliteracao": "Ou gar apesteilen ho theos ton huion autou eis ton kosmon hina krinē ton kosmon, all’ hina sōthē ho kosmos di’ autou.",
       "traducao_literal": "Não pois enviou o Deus o Filho dele ao mundo para que julgue o mundo, mas para que seja salvo o mundo por meio dele.",
       "strong_codes": [
@@ -1503,13 +1501,13 @@
         "G1223"
       ],
       "variante": null,
-      "fonte": "Textus Receptus (Scrivener 1894)"
+      "fonte": "Textus Receptus (Scrivener 1894)",
+      "versiculo": 17,
+      "texto_grego": "Οὐ γὰρ ἀπέστειλεν ὁ θεὸς τὸν υἱὸν αὐτοῦ εἰς τὸν κόσμον ἵνα κρίνῃ τὸν κόσμον, ἀλλ’ ἵνα σωθῇ ὁ κόσμος δι’ αὐτοῦ."
     },
     {
       "livro_id": 1,
       "capitulo": 1,
-      "numero": 1,
-      "grego": "Ἐν ἀρχῇ ἐποίησεν ὁ θεὸς τὸν οὐρανὸν καὶ τὴν γῆν.",
       "transliteracao": "En archē epoiēsen ho theos ton ouranon kai tēn gēn.",
       "traducao_literal": "No princípio fez o Deus o céu e a terra.",
       "strong_codes": [
@@ -1522,13 +1520,13 @@
         "G1093"
       ],
       "variante": "Não há Textus Receptus para o AT; usa-se a Septuaginta, que traduz o hebraico בָּרָא (bara, “criar”) por ἐποίησεν.",
-      "fonte": "Septuaginta (Rahlfs / LXX) — AT grego"
+      "fonte": "Septuaginta (Rahlfs / LXX) — AT grego",
+      "versiculo": 1,
+      "texto_grego": "Ἐν ἀρχῇ ἐποίησεν ὁ θεὸς τὸν οὐρανὸν καὶ τὴν γῆν."
     },
     {
       "livro_id": 1,
       "capitulo": 3,
-      "numero": 15,
-      "grego": "καὶ ἔχθραν θήσω ἀνὰ μέσον σου καὶ ἀνὰ μέσον τῆς γυναικὸς καὶ ἀνὰ μέσον τοῦ σπέρματός σου καὶ ἀνὰ μέσον τοῦ σπέρματος αὐτῆς· αὐτός σου τηρήσει κεφαλήν, καὶ σὺ τηρήσεις αὐτοῦ πτέρναν.",
       "transliteracao": "Kai echthran thēsō ana meson sou kai ana meson tēs gynaikos kai ana meson tou spermatos sou kai ana meson tou spermatos autēs; autos sou tērēsei kephalēn, kai sy tērēseis autou pternan.",
       "traducao_literal": "E inimizade porei entre ti e entre a mulher e entre a semente tua e entre a semente dela; ele te guardará a cabeça, e tu guardarás o calcanhar dele.",
       "strong_codes": [
@@ -1545,7 +1543,9 @@
         "G4418"
       ],
       "variante": "A LXX usa αὐτός (masculino, “ele”), leitura messiânica seguida pela ARC; o hebraico הוּא admite também o sentido neutro.",
-      "fonte": "Septuaginta (Rahlfs / LXX) — AT grego"
+      "fonte": "Septuaginta (Rahlfs / LXX) — AT grego",
+      "versiculo": 15,
+      "texto_grego": "καὶ ἔχθραν θήσω ἀνὰ μέσον σου καὶ ἀνὰ μέσον τῆς γυναικὸς καὶ ἀνὰ μέσον τοῦ σπέρματός σου καὶ ἀνὰ μέσον τοῦ σπέρματος αὐτῆς· αὐτός σου τηρήσει κεφαλήν, καὶ σὺ τηρήσεις αὐτοῦ πτέρναν."
     }
   ]
 }

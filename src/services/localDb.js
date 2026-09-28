@@ -228,13 +228,15 @@ export function normalizar(texto) {
     .toLowerCase();
 }
 
-/** Prepara o versículo remoto para o formato local (com índice de busca). */
+/** Prepara o versículo remoto para o formato local (com índice de busca).
+ *  Fronteira de nomes: o banco usa `versiculo` (diretriz) e o cache local usa
+ *  `numero` — este é o único ponto de conversão. Aceita ambos na entrada. */
 export function prepararVersiculo(v) {
   return {
     id: Number(v.id),
     livro_id: Number(v.livro_id),
     capitulo: Number(v.capitulo),
-    numero: Number(v.numero),
+    numero: Number(v.versiculo ?? v.numero),
     texto: v.texto,
     titulo_subtitulo: v.titulo_subtitulo ?? null,
     paragrafo: Boolean(v.paragrafo),

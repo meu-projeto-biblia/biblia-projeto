@@ -151,9 +151,9 @@ CATALOGO.forEach((meta, indice) => {
   const capitulos = fonte.capitulos;
 
   // ---- validação de integridade estrutural (contagem de capítulos) --------
-  if (capitulos.length !== Number(meta.capitulos)) {
+  if (capitulos.length !== Number(meta.total_capitulos)) {
     alertas.push(
-      `${meta.nome}: ${capitulos.length} capítulos na fonte × ${meta.capitulos} no catálogo`,
+      `${meta.nome}: ${capitulos.length} capítulos na fonte × ${meta.total_capitulos} no catálogo`,
     );
   }
 

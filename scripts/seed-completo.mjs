@@ -4,7 +4,7 @@
  *
  *  Lê os 66 arquivos de public/data/livros/*.json (gerados por
  *  scripts/importar-biblia.mjs) e faz upsert em `versiculos` livro por livro,
- *  em lotes de 500 registros — idempotente por (livro_id, capitulo, numero).
+ *  em lotes de 500 registros — idempotente por (livro_id, capitulo, versiculo).
  *
  *  Uso:
  *    SUPABASE_URL=https://<ref>.supabase.co \
@@ -136,7 +136,7 @@ for (const registro of livros) {
       linhas.push({
         livro_id: registro.livro_id,
         capitulo: Number(capitulo),
-        numero: Number(v.numero),
+        versiculo: Number(v.numero), // nome da coluna na diretriz
         texto: v.texto,
         titulo_subtitulo: v.titulo_subtitulo ?? null,
         paragrafo: Boolean(v.paragrafo),
@@ -160,7 +160,7 @@ for (const registro of livros) {
     for (let i = 0; i < linhas.length; i += lote) {
       const fatia = linhas.slice(i, i + lote);
       // eslint-disable-next-line no-await-in-loop
-      await upsert('versiculos', fatia, 'livro_id,capitulo,numero');
+      await upsert('versiculos', fatia, 'livro_id,capitulo,versiculo');
       enviados += fatia.length;
     }
     const pct = Math.round((enviados / totalAlvo) * 100);

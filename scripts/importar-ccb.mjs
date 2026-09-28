@@ -166,8 +166,8 @@ CATALOGO.forEach((meta, indice) => {
     capitulo.set(numero, melhor);
   });
 
-  if (porCapitulo.size !== Number(meta.capitulos)) {
-    alertas.push(`${meta.nome}: ${porCapitulo.size} capítulos na base × ${meta.capitulos} no catálogo`);
+  if (porCapitulo.size !== Number(meta.total_capitulos)) {
+    alertas.push(`${meta.nome}: ${porCapitulo.size} capítulos na base × ${meta.total_capitulos} no catálogo`);
   }
 
   // -------- preserva perícopes antigas quando a fonte não trouxer -----------

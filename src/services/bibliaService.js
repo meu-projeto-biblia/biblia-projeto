@@ -58,7 +58,7 @@ export async function listarLivros({ forceRemote = false } = {}) {
   if (supabaseConfigurado && navigator.onLine) {
     const { data, error } = await query(
       (sb) =>
-        sb.from('livros').select('id,slug,nome,abrev,testamento,capitulos,ordem').order('ordem'),
+        sb.from('livros').select('id,slug,nome,abreviacao,testamento,total_capitulos,ordem').order('ordem'),
       { contexto: 'livros' },
     );
     // Só aceita o remoto se vier o catálogo completo (senão usa o bundle local).
@@ -83,10 +83,10 @@ async function baixarCapituloRemoto(livroId, capitulo) {
   const { data, error } = await query((sb) =>
     sb
       .from('versiculos')
-      .select('id,livro_id,capitulo,numero,texto,titulo_subtitulo,paragrafo')
+      .select('id,livro_id,capitulo,versiculo,texto,titulo_subtitulo,paragrafo')
       .eq('livro_id', livroId)
       .eq('capitulo', capitulo)
-      .order('numero'),
+      .order('versiculo'),
   );
   if (error || !data?.length) return null;
   await putEmLotes(STORES.versiculos, data.map(prepararVersiculo), { tamanhoLote: 200 });
@@ -150,7 +150,7 @@ export function prefetchVizinhos(livro, capitulo, janela = 1) {
   const alvos = [];
   for (let d = 1; d <= janela; d += 1) {
     if (capitulo - d >= 1) alvos.push(capitulo - d);
-    if (capitulo + d <= Number(livro.capitulos)) alvos.push(capitulo + d);
+    if (capitulo + d <= Number(livro.total_capitulos)) alvos.push(capitulo + d);
   }
   alvos.forEach((cap) => {
     carregarCapitulo(livro.id, cap).catch(() => null); // background, sem bloquear
@@ -169,7 +169,7 @@ export function prefetchVizinhos(livro, capitulo, janela = 1) {
  * @returns {Promise<{inseridos:number, origem:string, capitulos:number}>}
  */
 export async function baixarLivroCompleto(livro, { onProgresso, sinal } = {}) {
-  const totalCapitulos = Number(livro.capitulos || 0);
+  const totalCapitulos = Number(livro.total_capitulos || 0);
   let inseridosLivro = 0;
 
   // 1) Supabase: páginas de 1000 versículos (≈1 request por capítulo grande).
@@ -185,10 +185,10 @@ export async function baixarLivroCompleto(livro, { onProgresso, sinal } = {}) {
       const { data, error } = await query((sb) =>
         sb
           .from('versiculos')
-          .select('id,livro_id,capitulo,numero,texto,titulo_subtitulo,paragrafo')
+          .select('id,livro_id,capitulo,versiculo,texto,titulo_subtitulo,paragrafo')
           .eq('livro_id', livro.id)
           .order('capitulo', { ascending: true })
-          .order('numero', { ascending: true })
+          .order('versiculo', { ascending: true })
           .range(pagina * tamanho, pagina * tamanho + tamanho - 1),
       );
       if (error || !data?.length) break;
@@ -349,7 +349,7 @@ export async function sincronizarFavoritos() {
     sb
       .from('favoritos')
       .select(
-        'versiculo_id,nota,cor,tags,criado_em,versiculos(livro_id,capitulo,numero,texto,livros(nome,abrev))',
+        'versiculo_id,nota,cor,tags,criado_em,versiculos(livro_id,capitulo,versiculo,texto,livros(nome,abreviacao))',
       )
       .eq('user_id', userId),
   );
@@ -360,10 +360,10 @@ export async function sincronizarFavoritos() {
       versiculo_id: f.versiculo_id,
       livro_id: f.versiculos?.livro_id,
       capitulo: f.versiculos?.capitulo,
-      numero: f.versiculos?.numero,
+      numero: f.versiculos?.versiculo, // cache local usa `numero`
       texto: f.versiculos?.texto,
-      referencia: `${f.versiculos?.livros?.abrev || ''} ${f.versiculos?.capitulo || ''}:${
-        f.versiculos?.numero || ''
+      referencia: `${f.versiculos?.livros?.abreviacao || ''} ${f.versiculos?.capitulo || ''}:${
+        f.versiculos?.versiculo || ''
       }`.trim(),
       nota: f.nota,
       cor: f.cor,
@@ -384,7 +384,7 @@ export { listarFavoritos };
 export async function registrarProgresso({
   livro_id,
   nome,
-  abrev,
+  abreviacao,
   capitulo,
   totalCapitulos,
   versiculo = 1,
@@ -394,7 +394,7 @@ export async function registrarProgresso({
   const registro = {
     livro_id: Number(livro_id),
     nome,
-    abrev,
+    abreviacao,
     capitulo: Number(capitulo),
     versiculo: Number(versiculo),
     totalCapitulos: Number(totalCapitulos),
@@ -469,7 +469,7 @@ export async function buscarSimilares(versiculo, { limite = 10 } = {}) {
 export async function buscarTextus({ livro_id, capitulo, numero }) {
   if (supabaseConfigurado && navigator.onLine) {
     const { data } = await query((sb) =>
-      sb.rpc('rpc_textus', { p_livro: livro_id, p_capitulo: capitulo, p_numero: numero }),
+      sb.rpc('rpc_textus', { p_livro: livro_id, p_capitulo: capitulo, p_versiculo: numero }),
     );
     if (data?.length) {
       await put(STORES.textus, { ...data[0], livro_id, capitulo, numero });

@@ -83,7 +83,7 @@ export function iniciarDownload({ onProgresso, onLivro, livrosAlvo, pularProntos
       estado.status = 'baixando';
       emitir();
 
-      const totalCapitulos = alvos.reduce((soma, l) => soma + Number(l.capitulos || 0), 0) || 1;
+      const totalCapitulos = alvos.reduce((soma, l) => soma + Number(l.total_capitulos || 0), 0) || 1;
       let capitulosFeitos = 0;
       const t0 = performance.now();
 
@@ -104,7 +104,7 @@ export function iniciarDownload({ onProgresso, onLivro, livrosAlvo, pularProntos
           const prontoAntes = pularProntos ? await getMeta(`livro_pronto_${livro.id}`, false) : false;
           if (prontoAntes) {
             marcar(livro, 'pronto', { origem: 'cache', ms: 0 });
-            capitulosFeitos += Number(livro.capitulos || 0);
+            capitulosFeitos += Number(livro.total_capitulos || 0);
             estado.livrosProntos += 1;
             estado.progresso = capitulosFeitos / totalCapitulos;
             emitir();
@@ -116,7 +116,7 @@ export function iniciarDownload({ onProgresso, onLivro, livrosAlvo, pularProntos
             onProgresso: ({ inseridos, progresso }) => {
               estado.versiculosInseridos += inseridos;
               const dentro = Math.min(
-                Number(livro.capitulos || 0) * (progresso || 0),
+                Number(livro.total_capitulos || 0) * (progresso || 0),
                 Number(livro.capitulos || 0),
               );
               estado.progresso = Math.min(0.999, (capitulosFeitos + dentro) / totalCapitulos);
@@ -143,7 +143,7 @@ export function iniciarDownload({ onProgresso, onLivro, livrosAlvo, pularProntos
             });
             estado.livrosProntos += 1;
           }
-          capitulosFeitos += Number(livro.capitulos || 0);
+          capitulosFeitos += Number(livro.total_capitulos || 0);
         } catch (erro) {
           if (erro?.name === 'AbortError') {
             estado.cancelado = true;
@@ -154,7 +154,7 @@ export function iniciarDownload({ onProgresso, onLivro, livrosAlvo, pularProntos
           // Um erro de rede em um livro não derruba o download inteiro.
           marcar(livro, 'erro', { erro: erro?.message || String(erro) });
           console.warn(`[downloader] falha no livro ${livro.nome}:`, erro);
-          capitulosFeitos += Number(livro.capitulos || 0);
+          capitulosFeitos += Number(livro.total_capitulos || 0);
         }
 
         estado.progresso = Math.min(0.999, capitulosFeitos / totalCapitulos);

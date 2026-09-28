@@ -54,7 +54,7 @@ export function renderReader(container, props) {
         el('span', { class: `tag ${origem === 'supabase' ? 'tag--rede' : 'tag--offline'}` }, siglaOrigem),
         el('span', { class: 'tag' }, `${versiculos.length} versículos`),
         el('span', { class: 'tag' }, `${Math.round(porcentagem)}% do livro`),
-        el('span', { class: 'tag' }, `${livro.abrev} ${capitulo}/${livro.capitulos}`),
+        el('span', { class: 'tag' }, `${livro.abreviacao} ${capitulo}/${livro.total_capitulos}`),
       ),
     ),
   );
@@ -99,11 +99,11 @@ export function renderReader(container, props) {
 
   // ------------------------------------------------------------ navegação
   const temAnterior = capitulo > 1;
-  const temProximo = capitulo < Number(livro.capitulos);
+  const temProximo = capitulo < Number(livro.total_capitulos);
 
   // Grade de capítulos (abre pelo botão do meio: “12 / 150”)
   const grade = el('div', { class: 'grade-capitulos', hidden: true });
-  for (let n = 1; n <= Number(livro.capitulos); n += 1) {
+  for (let n = 1; n <= Number(livro.total_capitulos); n += 1) {
     grade.append(
       el('button', {
         type: 'button',
@@ -124,12 +124,12 @@ export function renderReader(container, props) {
     title: 'Escolher capítulo',
     'aria-expanded': 'false',
     'aria-controls': 'grade-capitulos',
-  }, `${capitulo} / ${livro.capitulos}`);
+  }, `${capitulo} / ${livro.total_capitulos}`);
   botaoPosicao.addEventListener('click', () => {
     const abrindo = grade.hidden;
     grade.hidden = !abrindo;
     botaoPosicao.setAttribute('aria-expanded', String(abrindo));
-    botaoPosicao.textContent = abrindo ? 'fechar ✕' : `${capitulo} / ${livro.capitulos}`;
+    botaoPosicao.textContent = abrindo ? 'fechar ✕' : `${capitulo} / ${livro.total_capitulos}`;
     if (abrindo) grade.querySelector('[data-atual="true"]')?.scrollIntoView({ block: 'nearest' });
   });
   grade.id = 'grade-capitulos';
