@@ -29,6 +29,7 @@ import {
   descreverEstado,
 } from './utils/downloader.js';
 import { registrarServiceWorker, onSwEvent, aplicarAtualizacao, swPronto } from './utils/registerSw.js';
+import { criarNavegacao } from './utils/historico.js';
 import { getPrefs, setPref, getLastPosition, setLastPosition, getUserId } from './utils/device.js';
 import { el, limpar, definirTitulo, toast, numeroBr, formatarData } from './utils/dom.js';
 
@@ -152,11 +153,34 @@ function rotaAtual() {
   return { nome: 'home' };
 }
 
-function navegar(hash, { replace = false } = {}) {
-  if (replace) history.replaceState(null, '', hash);
-  else location.hash = hash;
-  render();
-}
+// ---------------------------------------------------------------------------
+// Navegação com histórico REAL (src/utils/historico.js) — corrige o “voltar
+// sem retorno”: cada tela/capítulo empilha uma entrada e o botão “‹” volta de
+// verdade (gaveta → trilha → Home), inclusive com o botão físico do Android.
+// ---------------------------------------------------------------------------
+const nav = criarNavegacao({
+  janela: window,
+  aoRenderizar: () => render(),
+  aoVoltarSemTrilha: () => toast('Você já está na tela inicial', 'info', 1600),
+});
+
+// A gaveta inferior participa do “voltar”: fecha primeiro, sem sair da tela.
+nav.registrarCamada({
+  fechar: () => {
+    if (!sheet.estaAberto()) return false;
+    sheet.fechar(); // a própria gaveta desfaz sua entrada no histórico
+    return true;
+  },
+  fecharViaHistorico: () => {
+    if (!sheet.estaAberto()) return false;
+    sheet.fechar({ viaHistorico: true });
+    return true;
+  },
+});
+
+const navegar = (hash, opcoes) => nav.ir(hash, opcoes);
+const empilhar = (hash) => nav.empilhar(hash);
+const voltarNoApp = () => nav.voltar();
 
 // ---------------------------------------------------------------------------
 // Tela: Home
@@ -215,9 +239,8 @@ function ultimaLeitura() {
 async function abrirLivro(livro, capitulo = 1) {
   estado.livro = livro;
   estado.capitulo = Math.max(1, Math.min(Number(livro.capitulos), Number(capitulo) || 1));
-  if (!location.hash.startsWith('#/livro')) {
-    history.replaceState(null, '', `#/livro/${livro.id}/${estado.capitulo}`);
-  }
+  // Empilha no histórico: permite voltar do leitor para a tela anterior.
+  empilhar(`#/livro/${livro.id}/${estado.capitulo}`);
   await renderLeitor();
 }
 
@@ -258,7 +281,7 @@ async function renderLeitor() {
     titulo: `${livro.nome} ${estado.capitulo}`,
     subtitulo: `${livro.abrev} · ${estado.capitulo}/${livro.capitulos} · ${estado.versiculos.length} versículos`,
     voltar: true,
-    onVoltar: () => navegar('#/'),
+    onVoltar: voltarNoApp,
   });
 
   const progresso = estado.progresso.get(Number(livro.id));
@@ -271,6 +294,7 @@ async function renderLeitor() {
     porcentagem: progresso?.porcentagem || 0,
     onTapVersiculo: (versiculo, referencia) => sheet.abrir({ versiculo, referencia }),
     onMudarCapitulo: (delta) => irCapitulo(delta),
+    onIrCapitulo: (numero) => irParaCapituloNumero(numero),
   });
 
   // Progresso (barra dos cards da Home) + pré-carrega vizinhos do swipe.
@@ -307,7 +331,19 @@ async function irCapitulo(delta) {
   }
 
   estado.capitulo = destino;
-  history.replaceState(null, '', `#/livro/${livro.id}/${destino}`);
+  empilhar(`#/livro/${livro.id}/${destino}`); // voltar = capítulo anterior
+  await renderLeitor();
+  window.scrollTo({ top: 0 });
+}
+
+/** Vai direto para um capítulo específico (seletor de capítulos). */
+async function irParaCapituloNumero(numero) {
+  const livro = estado.livro;
+  if (!livro) return;
+  const destino = Math.max(1, Math.min(Number(livro.capitulos), Number(numero) || 1));
+  if (destino === Number(estado.capitulo)) return;
+  estado.capitulo = destino;
+  empilhar(`#/livro/${livro.id}/${destino}`);
   await renderLeitor();
   window.scrollTo({ top: 0 });
 }
@@ -340,7 +376,7 @@ async function renderFavoritosView() {
     titulo: 'Meus favoritos',
     subtitulo: `UUID anônimo ${getUserId().slice(0, 8)}…`,
     voltar: true,
-    onVoltar: () => navegar('#/'),
+    onVoltar: voltarNoApp,
   });
 
   view.replaceChildren(el('p', { class: 'vazio' }, 'Carregando favoritos…'));
@@ -411,7 +447,7 @@ function renderAjustesView() {
     titulo: 'Ajustes',
     subtitulo: 'Offline · IA · armazenamento',
     voltar: true,
-    onVoltar: () => navegar('#/'),
+    onVoltar: voltarNoApp,
   });
 
   renderAjustes(view, {
@@ -471,6 +507,10 @@ function render() {
   leitorAtual.ref?.destruir?.();
   leitorAtual.ref = null;
 
+  // A barra lateral de fonte pertence à tela de leitura (spec §3).
+  const rail = document.getElementById('font-rail');
+  if (rail) rail.hidden = rota.nome !== 'leitor';
+
   if (rota.nome === 'leitor' && rota.livroId) {
     const livro = estado.livros.find((l) => Number(l.id) === Number(rota.livroId));
     if (livro) {
@@ -508,7 +548,10 @@ function render() {
 // Eventos globais
 // ---------------------------------------------------------------------------
 function ligarEventos() {
-  window.addEventListener('hashchange', render);
+  // Rotas: `hashchange` (link direto/URL editada) e `popstate` (voltar do sistema).
+  window.addEventListener('hashchange', () => render());
+  window.addEventListener('popstate', (evento) => nav.aoPop(evento));
+  document.addEventListener('biblia:voltar', voltarNoApp);
 
   document.getElementById('btn-kindle')?.addEventListener('click', () => {
     aplicarKindle(!estado.kindle);
@@ -574,6 +617,10 @@ function ligarEventos() {
 async function iniciar() {
   carregarPreferencias();
   ligarEventos();
+
+  // Marca esta entrada do histórico como raiz do app: garante que o botão “‹”
+  // e o botão físico do Android nunca saiam do PWA por engano.
+  nav.marcarRaiz();
 
   // PWA: Service Worker (Cache-First para assets estáticos)
   registrarServiceWorker().then((reg) => {

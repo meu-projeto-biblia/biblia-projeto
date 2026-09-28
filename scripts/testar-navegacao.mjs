@@ -1,0 +1,186 @@
+/**
+ * ============================================================================
+ *  testar-navegacao.mjs — testes do `src/utils/historico.js`
+ *  (npm run test:navegacao)  ·  roda em Node puro, sem DOM
+ *
+ *  Cobre o bug relatado “botão de voltar sem retorno”:
+ *    • abrir livro/capítulo EMPILHA entrada (o Android volta de verdade);
+ *    • “‹” fecha a gaveta → volta na trilha → vai para a Home → avisa;
+ *    • popstate do sistema fecha camada sem repintar a rota;
+ *    • navegação com replace não cresce a trilha.
+ * ============================================================================
+ */
+import { criarNavegacao } from '../src/utils/historico.js';
+
+let ok = 0;
+let falhas = 0;
+const verificar = (nome, condicao, extra = '') => {
+  if (condicao) {
+    ok += 1;
+    console.log(`  ✅ ${nome}`);
+  } else {
+    falhas += 1;
+    console.log(`  ❌ ${nome} ${extra}`);
+  }
+};
+
+/** Histórico/location falsos o suficiente para exercitar o módulo. */
+function fakeJanela(hashInicial = '#/') {
+  const pilha = [{ state: null, hash: hashInicial }];
+  let indice = 0;
+  const janela = {
+    location: {
+      get hash() {
+        return pilha[indice].hash;
+      },
+    },
+    history: {
+      pushState(state, _titulo, url) {
+        pilha.splice(indice + 1);
+        pilha.push({ state, hash: url });
+        indice += 1;
+      },
+      replaceState(state, _titulo, url) {
+        pilha[indice] = { state, hash: url };
+      },
+      back() {
+        if (indice > 0) indice -= 1;
+      },
+      get state() {
+        return pilha[indice].state;
+      },
+      get length() {
+        return indice + 1;
+      },
+    },
+  };
+  return {
+    janela,
+    hash: () => pilha[indice].hash,
+    estado: () => pilha[indice].state,
+    tamanho: () => indice + 1,
+    /** Evento popstate do estado ATUAL (uso após nav.voltar(), que já voltou). */
+    eventoAtual: () => ({ state: pilha[indice].state }),
+    /** Simula o botão físico do Android: volta 1 posição e devolve o popstate. */
+    voltarSistema() {
+      if (indice > 0) indice -= 1;
+      return { state: pilha[indice].state };
+    },
+  };
+}
+
+function criarFake(hashInicial = '#/', { marcarRaiz = true } = {}) {
+  const f = fakeJanela(hashInicial);
+  const renders = [];
+  const avisos = [];
+  const nav = criarNavegacao({
+    janela: f.janela,
+    aoRenderizar: () => renders.push(f.hash()),
+    aoVoltarSemTrilha: () => avisos.push('aviso'),
+  });
+  if (marcarRaiz) nav.marcarRaiz(); // simula o bootstrap do app
+  return { ...f, nav, renders, avisos };
+}
+
+console.log('--- 1) abrir livro/capítulo empilha histórico (Android volta) ---');
+{
+  const t = criarFake('#/');
+  t.nav.ir('#/livro/19/23');
+  verificar('rota do livro aplicada', t.hash() === '#/livro/19/23', t.hash());
+  verificar('trilha interna = 1', t.nav.profundidade() === 1, String(t.nav.profundidade()));
+  verificar('renderizou uma vez', t.renders.length === 1);
+
+  t.nav.empilhar('#/livro/19/24');
+  t.nav.ir('#/livro/19/25');
+  verificar('capítulos seguintes empilham (Home + 3 capítulos)', t.tamanho() === 4, String(t.tamanho()));
+
+  const acao = t.nav.voltar();
+  verificar('“‹” usa o histórico (volta ao capítulo anterior)', acao === 'historico', acao);
+  verificar('rota restaurada para o capítulo anterior', t.hash() === '#/livro/19/24', t.hash());
+  verificar('aoPop manda renderizar', t.nav.aoPop(t.eventoAtual()) === 'rota-restaurada');
+}
+
+console.log('--- 2) deep link direto no capítulo (sem trilha) ---');
+{
+  const t = criarFake('#/livro/43/3');
+  verificar('trilha interna = 0', t.nav.profundidade() === 0);
+  const acao = t.nav.voltar();
+  verificar('“‹” leva para a Home quando não há trilha', acao === 'home' && t.hash() === '#/', `${acao} ${t.hash()}`);
+}
+
+console.log('--- 3) já na Home: avisa em vez de ficar mudo ---');
+{
+  const t = criarFake('#/');
+  const acao = t.nav.voltar();
+  verificar('retorna “aviso”', acao === 'aviso', acao);
+  verificar('callback de aviso disparado', t.avisos.length === 1);
+}
+
+console.log('--- 4) gaveta inferior participa do voltar ---');
+{
+  const t = criarFake('#/livro/19/23');
+  let aberta = true;
+  let fechamentos = 0;
+  let fechamentosViaHistorico = 0;
+  t.nav.registrarCamada({
+    fechar: () => {
+      if (!aberta) return false;
+      fechamentos += 1;
+      aberta = false;
+      return true;
+    },
+    fecharViaHistorico: () => {
+      if (!aberta) return false;
+      fechamentosViaHistorico += 1;
+      aberta = false;
+      return true;
+    },
+  });
+  const acao = t.nav.voltar();
+  verificar('“‹” fecha a gaveta primeiro', acao === 'gaveta' && fechamentos === 1, acao);
+
+  // Agora o cenário do botão físico do Android com a gaveta aberta:
+  const t2 = criarFake('#/livro/19/23');
+  let aberta2 = true;
+  let viaHist = 0;
+  t2.nav.registrarCamada({
+    fechar: () => false,
+    fecharViaHistorico: () => {
+      if (!aberta2) return false;
+      viaHist += 1;
+      aberta2 = false;
+      return true;
+    },
+  });
+  const retorno = t2.nav.aoPop({ state: { app: true, rota: '#/livro/19/23' } });
+  verificar('popstate fecha a gaveta sem repintar a rota', retorno === 'camada-fechada' && viaHist === 1, retorno);
+  verificar('nenhum render extra foi disparado', t2.renders.length === 0, String(t2.renders.length));
+}
+
+console.log('--- 5) replace não cresce a trilha ---');
+{
+  const t = criarFake('#/livro/19/23');
+  t.nav.ir('#/', { replace: true });
+  verificar('rota trocada para a Home', t.hash() === '#/');
+  verificar('trilha permanece 0', t.nav.profundidade() === 0);
+  verificar('tamanho do histórico não cresceu', t.tamanho() === 1, String(t.tamanho()));
+}
+
+console.log('--- 6) abas (Ajustes/Favoritos) empilham e voltam ---');
+{
+  const t = criarFake('#/');
+  t.nav.ir('#/ajustes');
+  t.nav.ir('#/favoritos');
+  verificar('duas abas empilhadas', t.nav.profundidade() === 2, String(t.nav.profundidade()));
+  t.nav.voltar();
+  verificar('volta para #/ajustes', t.hash() === '#/ajustes', t.hash());
+  t.nav.aoPop(t.eventoAtual());
+  t.nav.voltar();
+  verificar('volta para a Home', t.hash() === '#/', t.hash());
+  verificar('entrada atual é a raiz do app', t.nav.estaNaRaiz() === true);
+  verificar('na raiz a Home, o “‹” avisa (não sai do app)', t.nav.voltar() === 'aviso');
+  verificar('não houve back() extra na raiz', t.hash() === '#/', t.hash());
+}
+
+console.log(`\n════════ ${ok} verificações OK · ${falhas} falhas ════════`);
+process.exit(falhas ? 1 : 0);

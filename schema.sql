@@ -342,10 +342,62 @@ grant select, insert, update, delete on public.favoritos, public.progresso_leitu
 grant usage, select on all sequences in schema public to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
--- 11) Verificação rápida (rode depois do seed para conferir)
+-- 12) COMPATIBILIDADE COM A NOMENCLATURA DA DIRETRIZ DO PROJETO
+--     A diretriz original pede: livros(abreviacao,total_capitulos),
+--     versiculos(versiculo), referencias(versiculo_origem_id,versiculo_destino_id),
+--     textus_receptus(texto_grego). A implementação usa nomes curtos
+--     (abrev, capitulos, numero, versiculo_id/destino_versiculo_id, grego) em
+--     TODAS as consultas do app. Estas views expõem a nomenclatura do documento
+--     sem quebrar o código (SELECT com security_invoker → RLS preservado).
+-- ---------------------------------------------------------------------------
+create or replace view public.v_livros
+  with (security_invoker = true) as
+  select id, nome, testamento, abrev as abreviacao, capitulos as total_capitulos
+    from public.livros;
+
+create or replace view public.v_versiculos
+  with (security_invoker = true) as
+  select id, livro_id, capitulo, numero as versiculo, texto, titulo_subtitulo
+    from public.versiculos;
+
+create or replace view public.v_favoritos
+  with (security_invoker = true) as
+  select id, user_id, versiculo_id, criado_em
+    from public.favoritos;
+
+create or replace view public.v_referencias
+  with (security_invoker = true) as
+  select id,
+         versiculo_id as versiculo_origem_id,
+         destino_versiculo_id as versiculo_destino_id,
+         tipo,
+         rotulo,
+         descricao,
+         peso
+    from public.referencias;
+
+create or replace view public.v_textus_receptus
+  with (security_invoker = true) as
+  select id, versiculo_id, grego as texto_grego, transliteracao,
+         traducao_literal, strong_codes, variante, fonte
+    from public.textus_receptus;
+
+grant select on public.v_livros, public.v_versiculos, public.v_favoritos,
+  public.v_referencias, public.v_textus_receptus to anon, authenticated;
+
+comment on view public.v_livros is
+  'Compatibilidade com a diretriz: abreviacao = livros.abrev, total_capitulos = livros.capitulos';
+comment on view public.v_versiculos is
+  'Compatibilidade com a diretriz: versiculo = versiculos.numero';
+comment on view public.v_referencias is
+  'Compatibilidade com a diretriz: versiculo_origem_id/destino_id = versiculo_id/destino_versiculo_id';
+
+-- ---------------------------------------------------------------------------
+-- 13) Verificação rápida (rode depois do seed para conferir)
 -- ---------------------------------------------------------------------------
 -- select count(*) as livros from public.livros;                       -- 66
--- select count(*) as versiculos from public.versiculos;               -- ~31102
+-- select count(*) as versiculos from public.versiculos;               -- 31.105 (ARC/CCB)
 -- select count(*) as pericopes from public.versiculos
---   where titulo_subtitulo is not null;
+--   where titulo_subtitulo is not null;                               -- 2.078
+-- select * from public.v_livros limit 3;                              -- nomenclatura da diretriz
 -- select * from public.rpc_progresso_livro('00000000-0000-4000-8000-000000000000') limit 5;

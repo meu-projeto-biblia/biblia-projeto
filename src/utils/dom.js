@@ -111,7 +111,10 @@ export function definirTitulo({ titulo, subtitulo, voltar = false, onVoltar } = 
   if (titulo) elTitulo.textContent = titulo;
   if (subtitulo !== undefined) elSub.textContent = subtitulo;
   btnVoltar.hidden = !voltar;
-  btnVoltar.onclick = voltar ? onVoltar : null;
+  // Nunca deixa o botão “mudo”: sem handler próprio, avisa o app para voltar.
+  btnVoltar.onclick = voltar
+    ? onVoltar || (() => document.dispatchEvent(new CustomEvent('biblia:voltar')))
+    : null;
 }
 
 /** Debounce simples para campos de busca. */

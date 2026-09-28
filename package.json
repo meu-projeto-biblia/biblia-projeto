@@ -19,6 +19,7 @@
     "data:import": "node scripts/importar-biblia.mjs",
     "data:import:ccb": "node scripts/importar-ccb.mjs",
     "check": "node scripts/check-sintaxe.mjs",
+    "test:navegacao": "node scripts/testar-navegacao.mjs",
     "deploy:render": "node scripts/render-deploy.mjs"
   },
   "keywords": [

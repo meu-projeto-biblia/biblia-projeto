@@ -33,6 +33,7 @@ export function criarBottomSheet({ onAbrirVersiculo } = {}) {
 
   let contexto = null; // { versiculo, referencia }
   let acoesExtras = [];
+  let entradaNoHistorico = false; // gaveta empilha 1 entrada para o "voltar" do sistema
 
   // ------------------------------------------------------------ abrir / fechar
   function abrir({ versiculo, referencia }) {
@@ -47,10 +48,31 @@ export function criarBottomSheet({ onAbrirVersiculo } = {}) {
       sheet.dataset.aberto = 'true';
     });
     document.body.style.overflow = 'hidden';
+
+    // Empilha uma entrada: o botão físico do Android fecha a gaveta.
+    if (!entradaNoHistorico) {
+      try {
+        history.pushState({ biblia: 'gaveta' }, '', location.hash || '#/');
+        entradaNoHistorico = true;
+      } catch {
+        entradaNoHistorico = false;
+      }
+    }
     renderizarConteudo();
   }
 
-  function fechar() {
+  /**
+   * Fecha a gaveta.
+   * @param {{ viaHistorico?: boolean }} opcoes  viaHistorico=true quando o
+   *   fechamento veio do popstate (não mexe no histórico de novo).
+   */
+  function fechar({ viaHistorico = false } = {}) {
+    if (!viaHistorico && entradaNoHistorico) {
+      // Deixa o popstate concluir o fechamento: mantém o histórico limpo.
+      history.back();
+      return;
+    }
+    entradaNoHistorico = false;
     backdrop.dataset.aberto = 'false';
     sheet.dataset.aberto = 'false';
     document.body.style.overflow = '';

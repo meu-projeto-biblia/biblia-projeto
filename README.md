@@ -7,7 +7,54 @@
 
 ---
 
+## 0. Recapitulação — conformidade com a diretriz do projeto
+
+> Leia este quadro primeiro em qualquer sessão nova. Atualizado em 28/09/2026.
+
+| # | Item da diretriz | Situação | Onde / evidência |
+|---|---|---|---|
+| 1 | Mapeamento de ambiente: tokens, `package.json`, árvore de pastas | ✅ | `.env` (ignorado pelo Git) com **`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `RENDER_API_KEY`, `GITHUB_TOKEN`** + espelhos `VITE_*`; `public/` e `src/{components,services,styles,utils}`; scripts `build`/`preview`/`dev` |
+| 2 | README como bússola do projeto | ✅ | este arquivo (arquitetura, modelo de dados, deploy, troubleshooting, licenças) |
+| 3 | Painel inicial com Cards Material 3 + barra fina e **% exata** por livro | ✅ | `src/components/Home.js` + `.card-livro`/`.progress` em `main.css`; % vem de `progresso_leitura` (IndexedDB/Supabase) |
+| 3 | Navegação por **swipe** com animação acelerada por hardware | ✅ | `src/utils/swipe.js` (ângulo ≤ 30°, ≥ 55 px, ≤ 700 ms) + `.leitor--saindo-*` (`transform`/`opacity`) |
+| 3 | **Modo Kindle** (sépia `#F5F1E6`, serifada, `line-height 1.5`) | ✅ | `[data-kindle="true"]` em `main.css`/`reader.css`, persistido em preferências |
+| 3 | Barra lateral flutuante **“+ / −”** só na leitura | ✅ | `#font-rail` (14–30 px em tempo real) — agora **oculta fora do leitor** |
+| 4 | `manifest.json` standalone + SW **Cache-First** | ✅ | `public/manifest.json`; `public/service-worker.js` (17 entradas de precache no build) |
+| 4 | Botão **“Descarregar Aplicativo”** em lotes → IndexedDB | ✅ | `src/utils/downloader.js` (livro por livro, lotes de 400, progresso/ETA, retomável) |
+| 4 | Leitura **100% offline** do IndexedDB | ✅ | `bibliaService.carregarCapitulo()` = IndexedDB → Supabase → bundle estático |
+| 5 | `schema.sql` com as 5 tabelas e **`titulo_subtitulo`** (perícopes ARC) | ✅ (com alias) | `schema.sql` §1–§5 · **2.078 perícopes** · views de compatibilidade §12 |
+| 6 | Gaveta inferior com **exatamente 5 ações** | ✅ | `src/components/BottomSheet.js`: ★ Favorito · ✨ Estudo · ⚖ Similaridade (TR) · 🔗 Referências · ⧉ Copiar |
+| 7 | Cadastro de **múltiplas chaves**, failover e semáforo | ✅ | `src/services/aiService.js` (401/429/5xx → próxima chave em ms; cooldown 60 s) + `components/HealthChecker.js` (🟢🟡🔴 com log) |
+| 8 | `render.yaml` (build `npm run build` · publish `dist`) e `.gitignore` com `.env` | ✅ | `render.yaml` · `.gitignore` linhas 2 e 16 · deploy `live` em <https://biblia-projeto.onrender.com> |
+
+### 0.1 Correções desta rodada (bugs relatados)
+
+| Bug | Causa raiz | Correção |
+|---|---|---|
+| **Botão de voltar “sem retorno”** | `abrirLivro()`/`irCapitulo()` usavam `history.replaceState` → **nenhuma entrada no histórico**. O botão físico do Android saía do app e o “‹” da App Bar sempre pulava para a Home | navegação com **histórico real**: `empilhar()` (pushState) por livro/capítulo, `voltarNoApp()` no “‹” (gaveta → Home → histórico) e `popstate` renderizando a rota restaurada |
+| Botão “‹” **mudo** (sem handler em alguma tela) | `definirTitulo()` gravava `null` no `onclick` quando `onVoltar` faltava | agora emite o evento `biblia:voltar` (tratado no `main.js`) — **nunca fica sem resposta** |
+| **Voltar do Android não fechava a gaveta** | a gaveta não entrava no histórico | `BottomSheet.abrir()` empilha `{ biblia: 'gaveta' }`; `fechar()` desfaz pelo histórico (gaveta fecha, rota intacta) |
+| Barra de fonte visível **fora da leitura** | elemento `position: fixed` global | `render()` esconde `#font-rail` fora da rota do leitor |
+| Sem forma de **pular capítulos** | faltava UI (o CSS `.grade-capitulos` existia sem uso) | o contador “12 / 150” virou botão que abre a **grade de capítulos** |
+
+### 0.2 Nomenclatura: diretriz × implementação
+
+| Nome na diretriz | Nome implementado | Observação |
+|---|---|---|
+| `livros.abreviacao` · `livros.total_capitulos` | `abrev` · `capitulos` | usados em todas as consultas do app |
+| `versiculos.versiculo` | `numero` | evita ambiguidade com `versiculos.id` |
+| `referencias.versiculo_origem_id` · `versiculo_destino_id` | `versiculo_id` · `destino_versiculo_id` | idem |
+| `textus_receptus.texto_grego` | `grego` | idem |
+
+As **views** `v_livros`, `v_versiculos`, `v_favoritos`, `v_referencias` e `v_textus_receptus`
+(`schema.sql` §12, com `security_invoker` → RLS preservado) expõem **exatamente** os nomes da
+diretriz para consultas manuais/BI. Renomear as colunas de verdade é possível (1 migration +
+ajuste em `bibliaService`/`seed-*`/RPCs) e fica **à sua decisão**.
+
+---
+
 ## 1. Objetivo
+
 
 | Item | Descrição |
 |---|---|
@@ -105,6 +152,7 @@ Projeto Biblia/
 │   ├── seed-completo.mjs        # sobe os 66 livros para o Supabase em lotes de 500
 │   ├── generate-icons.mjs       # PNGs do PWA (sem dependências)
 │   ├── check-sintaxe.mjs        # `node --check` em todo o código
+│   ├── testar-navegacao.mjs     # testes do histórico/“voltar” (roda em Node puro)
 │   ├── render-deploy.mjs        # cria/atualiza serviço no Render via API
 │   └── sincronizar.sh           # ponte /sdcard ⇄ ~/projeto-biblia (Termux)
 └── src/
@@ -113,6 +161,7 @@ Projeto Biblia/
     ├── services/                # bibliaService, localDb, supabaseClient, aiService
     ├── styles/                  # main.css (M3 Dark), reader.css (leitura/Kindle)
     └── utils/                   # downloader, swipe, device, dom, clipboard, registerSw
+                                 # e historico.js (navegação com histórico real)
 ```
 
 ### Scripts npm
@@ -123,6 +172,7 @@ Projeto Biblia/
 | `npm run build` | build de produção em `dist/` (assets + precache do SW) |
 | `npm run preview` | serve o `dist/` localmente para conferir o PWA |
 | `npm run check` | valida a sintaxe de todos os `.js/.mjs` do projeto |
+| `npm run test:navegacao` | testa o histórico/“voltar” (23 verificações, sem DOM) |
 | `npm run icons` | gera os PNGs do manifesto (192/512/maskable/180/64) |
 | `npm run data:build` | converte um JSON grande da ARC em `public/data/livros/*.json` (legado) |
 | `npm run data:import` | converte uma Bíblia completa em JSON (`chapters`/`verses`) para `public/data/livros/*.json` |

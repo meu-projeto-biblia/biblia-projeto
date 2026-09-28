@@ -110,6 +110,23 @@
   text-align: center;
   width: 92px;
 }
+/* O “12 / 150” é clicável: abre a grade de capítulos */
+button.capitulo__posicao {
+  width: auto;
+  min-width: 92px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-full);
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.16s ease;
+}
+button.capitulo__posicao:active { background: #ffffff14; }
+button.capitulo__posicao[aria-expanded="true"] {
+  border-color: var(--md-primary);
+  color: var(--md-primary);
+}
 
 /* ---------- Dica de swipe ---------- */
 .dica-swipe {

@@ -31,6 +31,7 @@ export function renderReader(container, props) {
     porcentagem = 0,
     onTapVersiculo,
     onMudarCapitulo,
+    onIrCapitulo,
   } = props;
 
   limpar(container);
@@ -100,6 +101,39 @@ export function renderReader(container, props) {
   const temAnterior = capitulo > 1;
   const temProximo = capitulo < Number(livro.capitulos);
 
+  // Grade de capítulos (abre pelo botão do meio: “12 / 150”)
+  const grade = el('div', { class: 'grade-capitulos', hidden: true });
+  for (let n = 1; n <= Number(livro.capitulos); n += 1) {
+    grade.append(
+      el('button', {
+        type: 'button',
+        dataset: { atual: String(n === Number(capitulo)) },
+        'aria-label': `Ir para o capítulo ${n}`,
+        onclick: () => {
+          grade.hidden = true;
+          botaoPosicao.setAttribute('aria-expanded', 'false');
+          if (n !== Number(capitulo)) onIrCapitulo?.(n);
+        },
+      }, String(n)),
+    );
+  }
+
+  const botaoPosicao = el('button', {
+    class: 'capitulo__posicao',
+    type: 'button',
+    title: 'Escolher capítulo',
+    'aria-expanded': 'false',
+    'aria-controls': 'grade-capitulos',
+  }, `${capitulo} / ${livro.capitulos}`);
+  botaoPosicao.addEventListener('click', () => {
+    const abrindo = grade.hidden;
+    grade.hidden = !abrindo;
+    botaoPosicao.setAttribute('aria-expanded', String(abrindo));
+    botaoPosicao.textContent = abrindo ? 'fechar ✕' : `${capitulo} / ${livro.capitulos}`;
+    if (abrindo) grade.querySelector('[data-atual="true"]')?.scrollIntoView({ block: 'nearest' });
+  });
+  grade.id = 'grade-capitulos';
+
   palco.append(
     el('nav', { class: 'capitulo__nav', 'aria-label': 'Navegação de capítulos' },
       el('button', {
@@ -108,7 +142,7 @@ export function renderReader(container, props) {
         disabled: !temAnterior,
         onclick: () => onMudarCapitulo?.(-1),
       }, '‹ Anterior'),
-      el('span', { class: 'capitulo__posicao' }, `${capitulo} / ${livro.capitulos}`),
+      botaoPosicao,
       el('button', {
         class: 'btn btn--outline',
         type: 'button',
@@ -116,6 +150,7 @@ export function renderReader(container, props) {
         onclick: () => onMudarCapitulo?.(1),
       }, 'Próximo ›'),
     ),
+    grade,
   );
 
   palco.append(
