@@ -166,23 +166,30 @@ async function buscarComBackoff(slug, capitulo, tentativas = 4) {
   throw new Error(ultimoErro);
 }
 
-/** Contagem de versículos por capítulo na edição de referência (2009), se disponível. */
-async function carregarReferencia(caminho, catalogo, slugs) {
+/**
+ * Gabarito de contagem por capítulo — `data/gabarito-versoes.json` (9,5 KB).
+ *
+ * Substitui a antiga dependência de uma base de terceiros (edição 2009, hoje
+ * descartada): o gabarito é derivado dos próprios dados JÁ AUDITADOS e serve
+ * para detectar capítulo truncado (ex.: o leitor devolveu só parte do texto).
+ * Regerar quando os dados mudarem de forma legítima:
+ *   node scripts/verificar-dados.mjs --atualizar-gabarito
+ */
+async function carregarReferencia(caminho, catalogo) {
   if (!caminho || !existsSync(caminho)) return null;
   try {
-    const { DatabaseSync } = await import('node:sqlite');
-    const db = new DatabaseSync(caminho);
-    const stmt = db.prepare('select count(*) as c from verses where book = ? and chapter = ?');
+    const dados = JSON.parse(readFileSync(caminho, 'utf8').replace(/^\uFEFF/, ''));
+    const livros = dados.livros || {};
     const mapa = new Map();
-    catalogo.forEach((meta, i) => {
-      for (let cap = 1; cap <= Number(meta.total_capitulos); cap += 1) {
-        const linha = stmt.get(slugs[i], cap);
-        if (linha?.c) mapa.set(`${meta.id}:${cap}`, Number(linha.c));
-      }
+    catalogo.forEach((meta) => {
+      const capitulos = livros[String(meta.id)] || {};
+      Object.entries(capitulos).forEach(([cap, quantidade]) => {
+        mapa.set(`${meta.id}:${cap}`, Number(quantidade));
+      });
     });
-    return mapa;
+    return mapa.size ? mapa : null;
   } catch (erro) {
-    console.warn(`   (aviso) referência ignorada: ${erro.message}`);
+    console.warn(`   (aviso) gabarito ignorado: ${erro.message}`);
     return null;
   }
 }
@@ -230,11 +237,16 @@ const pendentes = [];
 // apenas como gabarito de CONTAGEM — o texto continua vindo do leitor da CCB.
 if (args.lacunas) {
   const referencia = await carregarReferencia(
-    args.referencia ? resolve(RAIZ, String(args.referencia)) : null,
+    args.referencia
+      ? resolve(RAIZ, String(args.referencia))
+      : join(RAIZ, 'data', 'gabarito-versoes.json'),
     CATALOGO,
-    SLUGS,
   );
-  console.log(referencia ? ` Referência: ${args.referencia} (${referencia.size} capítulos)\n` : ' Sem arquivo de referência (só capítulos ausentes/vazios)\n');
+  console.log(
+    referencia
+      ? ` Gabarito: ${referencia.size} capítulos (para detectar capítulo truncado)\n`
+      : ' Sem gabarito (só capítulos ausentes/vazios serão corrigidos)\n',
+  );
 
   let preenchidos = 0;
   let falhas = 0;

@@ -11,7 +11,7 @@
  *   • total de versículos e de perícopes.
  * ============================================================================
  */
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -41,6 +41,20 @@ const fonteVista = new Set();
 
 const alvos = limite ? catalogo.slice(0, limite) : catalogo;
 
+// Gabarito de contagem (data/gabarito-versoes.json): detecta capítulo TRUNCADO
+// (ex.: o leitor devolveu só parte do texto) e é regerado com --atualizar-gabarito.
+const caminhoGabarito = join(RAIZ, 'data', 'gabarito-versoes.json');
+const atualizarGabarito = Boolean(args['atualizar-gabarito']);
+let gabarito = null;
+if (!atualizarGabarito && existsSync(caminhoGabarito)) {
+  try {
+    gabarito = JSON.parse(readFileSync(caminhoGabarito, 'utf8').replace(/^\uFEFF/, '')).livros || null;
+  } catch {
+    gabarito = null;
+  }
+}
+const novoGabarito = {};
+
 for (const meta of alvos) {
   const caminho = join(PASTA, `${meta.slug}.json`);
   if (!existsSync(caminho)) {
@@ -67,6 +81,20 @@ for (const meta of alvos) {
     if (JSON.stringify(numeros) !== JSON.stringify(esperado)) {
       problemas.push(`${meta.nome} ${cap}: numeração fora de ordem (${numeros.slice(0, 6).join(',')}…)`);
     }
+
+    // Confere contra o gabarito (se houver) — pega capítulo incompleto.
+    const chaveCap = String(Number(cap));
+    novoGabarito[String(meta.id)] = novoGabarito[String(meta.id)] || {};
+    novoGabarito[String(meta.id)][chaveCap] = lista.length;
+    const doGabarito = gabarito?.[String(meta.id)]?.[chaveCap];
+    if (doGabarito != null && lista.length !== doGabarito) {
+      problemas.push(
+        `${meta.nome} ${cap}: ${lista.length} versículos (gabarito ${doGabarito}, ${
+          lista.length - doGabarito > 0 ? '+' : ''
+        }${lista.length - doGabarito}) — possível truncamento`,
+      );
+    }
+
     for (const v of lista) {
       if (!v.texto || !String(v.texto).trim()) {
         problemas.push(`${meta.nome} ${cap}:${v.numero}: texto vazio`);
@@ -91,6 +119,24 @@ console.log('\n─────────────────────�
 console.log(` Versículos : ${totalVersiculos.toLocaleString('pt-BR')}`);
 console.log(` Perícopes  : ${totalPericopes.toLocaleString('pt-BR')}`);
 fonteVista.forEach((f) => console.log(` Fonte      : ${f}`));
+
+if (atualizarGabarito) {
+  writeFileSync(
+    caminhoGabarito,
+    `${JSON.stringify({
+      descricao:
+        'Quantidade esperada de versículos por capítulo (66 livros, 1.189 capítulos). Gerado a partir dos dados auditados da ARC 1948 (edição da CCB) — use para detectar capítulo truncado.',
+      fonte: 'public/data/livros (auditado por scripts/verificar-dados.mjs)',
+      total_versiculos: totalVersiculos,
+      total_capitulos: Object.values(novoGabarito).reduce((s, c) => s + Object.keys(c).length, 0),
+      livros: novoGabarito,
+    })}\n`,
+    'utf8',
+  );
+  console.log(`\n✔ Gabarito regravado em data/gabarito-versoes.json (${totalVersiculos} versículos).`);
+  process.exit(0);
+}
+
 if (problemas.length) {
   console.log(`\n⚠️  ${problemas.length} problema(s):`);
   problemas.slice(0, 12).forEach((p) => console.log(`   • ${p}`));

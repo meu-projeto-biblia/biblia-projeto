@@ -143,7 +143,8 @@ Projeto Biblia/
 ├── .env.example                 # modelo de variáveis (.env e .env.local são ignorados)
 ├── data/
 │   ├── livros.json              # metadados dos 66 livros (1.189 capítulos)
-│   ├── amostra-arc.json         # amostra ARC + referências + Textus Receptus
+│   ├── gabarito-versoes.json    # quantos versículos cada capítulo deve ter (auditoria/lacunas)
+│   ├── amostra-arc.json         # referências cruzadas + Textus Receptus (o seed usa só isso)
 │   └── migrations/              # SQL de migração (renomeações de coluna etc.)
 ├── public/
 │   ├── manifest.json            # manifest Material 3 (standalone, maskable)
@@ -154,9 +155,7 @@ Projeto Biblia/
 ├── scripts/
 │   ├── apply-schema.mjs         # aplica schema.sql no Supabase remoto
 │   ├── seed-arc.mjs             # popula versículos/perícopes/refs/TR (lotes de 500)
-│   ├── build-arc-data.mjs       # (legado) conversor de JSON da ARC
 │   ├── importar-biblia.mjs      # JSON completo (chapters/verses) → public/data/livros
-│   ├── importar-ccb.mjs         # SQLite dos apps da CCB (ARC) → public/data/livros + perícopes
 │   ├── baixar-ccb-1948.mjs      # ARC 1948 (edição da CCB) do leitor oficial → public/data/livros
 │   ├── seed-completo.mjs        # sobe os 66 livros para o Supabase em lotes de 500
 │   ├── generate-icons.mjs       # PNGs do PWA (sem dependências)
@@ -185,9 +184,7 @@ Projeto Biblia/
 | `npm run test:navegacao` | testa o histórico/“voltar” (23 verificações, sem DOM) |
 | `npm run test:importador` | testa o parser da ARC 1948 (17 verificações, sem internet) |
 | `npm run icons` | gera os PNGs do manifesto (192/512/maskable/180/64) |
-| `npm run data:build` | converte um JSON grande da ARC em `public/data/livros/*.json` (legado) |
 | `npm run data:import` | converte uma Bíblia completa em JSON (`chapters`/`verses`) para `public/data/livros/*.json` |
-| `npm run data:import:ccb` | importa a **ARC do SQLite dos apps da CCB** (`--db=/caminho/biblia_arc.db`) |
 | `npm run data:baixar:ccb1948` | **raspa a ARC 1948** do leitor oficial da CCB (`--pagina=`, `--lacunas`, `--limite=`) |
 | `npm run db:seed:completo` | envia os 66 livros (31.105 versículos) ao Supabase em lotes de 500 |
 | `npm run db:apply` | aplica `schema.sql` no Supabase (PAT `sbp_` ou `DATABASE_URL`) |
@@ -330,6 +327,12 @@ antes de recriar, evitando *overloads* ambíguos.
 > (ou obtenha licença da SBB antes de distribuir publicamente). Para trocar de edição sem
 > mexer no código: `npm run data:import -- --entrada=/caminho/outra-versao.json`.
 
+> 🗑️ **Descartado:** a **ARC 2009** (que eu havia importado de um app *terceiro*: SQLite
+> `biblia_arc.db`, script `importar-ccb.mjs`) **não é a edição da CCB** — foi testada, reprovada
+> na comparação acima e **removida do projeto e do disco**. Não procure por ela: o texto oficial
+> vem do leitor da CCB (`data:baixar:ccb1948`) e a única referência que ficou é o gabarito
+> `data/gabarito-versoes.json`, gerado dos próprios dados auditados.
+
 ---
 
 ## 5. Como cada etapa foi implementada
@@ -449,9 +452,13 @@ DATABASE_URL="postgresql://postgres.<ref>:SENHA@aws-0-<região>.pooler.supabase.
 SUPABASE_URL=https://<ref>.supabase.co SUPABASE_SECRET_KEY=sb_secret_xxx npm run db:seed
 #   (aceita --dry-run)
 
-# 3) Bíblia completa: converta um JSON da ARC para o formato do app
-npm run data:build -- --entrada=/caminho/arc-completa.json --saida=public/data/livros
-npm run db:seed -- --arquivo=data/amarc-completa.json      # se quiser subir para o Supabase
+# 3) Bíblia completa — dois caminhos:
+#    a) ler do leitor oficial da CCB (ARC 1948) e gravar em public/data/livros/
+npm run data:baixar:ccb1948 -- --lacunas
+#    b) converter outro JSON (chapters/verses) para o formato do app
+npm run data:import -- --entrada=/caminho/biblia.json
+# 4) enviar para o Supabase (upsert em lotes)
+npm run db:seed:completo
 ```
 
 > ⚠️ **Sobre as credenciais do arquivo `Tokens-biblia.md`:**
@@ -469,7 +476,7 @@ npm run db:seed -- --arquivo=data/amarc-completa.json      # se quiser subir par
 
 1. Crie o projeto em <https://supabase.com/dashboard> e copie **Project URL** + **anon public key**.
 2. Aplique o schema: `npm run db:apply` (PAT/conexão direta) **ou** cole o `schema.sql` no SQL Editor.
-3. Popule o conteúdo: `npm run db:seed` (amostra) e/ou `npm run data:build` para a Bíblia completa.
+3. Popule o conteúdo: `npm run data:baixar:ccb1948` (ARC 1948 do leitor da CCB) → `npm run db:seed:completo`. Alternativa: `npm run data:import -- --entrada=…`.
 4. Confira em *Table Editor*: `livros` (66), `versiculos`, `referencias`, `textus_receptus`.
 
 ### 7.2 GitHub (código)
@@ -630,7 +637,7 @@ npm run deploy:render -- --dry-run # mostra o payload do Render sem chamar a API
 | **Projeto canônico** (todos os arquivos) | `/sdcard/Download/Projeto Biblia/` |
 | Workspace de build (`node_modules` + `dist`) | `~/projeto-biblia/` (no proot: `/root/projeto-biblia`) |
 | Segredos (fora do repositório) | `/root/.secrets/biblia.env` (chmod 600) · `.env` e `.env.local` no projeto (no `.gitignore`) |
-| Base da CCB usada como referência de contagem | `/tmp/ccb_db/biblia_arc.db` (ARC 2009) |
+| Gabarito de contagem (do projeto) | `data/gabarito-versoes.json` (9,5 KB · regenerável com `verificar:dados --atualizar-gabarito`) |
 | Logs de diagnóstico | `/tmp/baixar1948.log`, `/tmp/pipeline-final.log`, `/tmp/pos-*.log` |
 | Repositório privado | `github.com/meu-projeto-biblia/biblia-projeto` (branch `main`) |
 | App publicado | <https://biblia-projeto.onrender.com> — Render Static Site `srv-dat578rncjis73d5hbjg` |
@@ -656,7 +663,7 @@ npm run check && npm run verificar:dados  # sintaxe + integridade dos dados
 npm run test:importador && npm run test:navegacao
 
 npm run data:baixar:ccb1948 -- --pagina=apoc/3            # espia 1 capítulo do leitor oficial
-npm run data:baixar:ccb1948 -- --lacunas --referencia=/tmp/ccb_db/biblia_arc.db
+npm run data:baixar:ccb1948 -- --lacunas   # usa data/gabarito-versoes.json por padrão
 npm run db:seed:completo                  # reenvia a Bíblia ao Supabase (upsert idempotente)
 npm run deploy:render                     # cria/atualiza o serviço no Render e dispara o deploy
 ```
@@ -675,6 +682,7 @@ npm run deploy:render                     # cria/atualiza o serviço no Render e
 | 8 | Texto ARC é © SBB | mantenha o repositório **privado** / uso pessoal (ou licencie) |
 | 9 | Git no `/sdcard` reclama de *dubious ownership* | `git config --global --add safe.directory '/sdcard/Download/Projeto Biblia'` |
 | 10 | `pkill -f 'nome.sh'` mata o próprio shell | use `pgrep -af '[n]ome.sh'` / `kill <pid>` |
+| 11 | Procurar a base de terceiros (SQLite `biblia_arc.db` / ARC 2009) ou o script `importar-ccb.mjs` | foram **removidos de propósito** (outra edição, não é a da CCB). O texto oficial vem do leitor da CCB; a contagem de referência é `data/gabarito-versoes.json` |
 
 ### 12.5 Receitas para tarefas comuns
 
