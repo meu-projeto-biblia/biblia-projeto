@@ -19,7 +19,9 @@
  */
 
 const DB_NAME = 'biblia-arc';
-const DB_VERSION = 1;
+// v2 (2026-09-28): o texto bíblico foi trocado (ARC 2009 → ARC 1948, a edição da
+// CCB). A migração limpa os stores de conteúdo para o app recarregar tudo novo.
+const DB_VERSION = 2;
 
 export const STORES = {
   livros: 'livros',
@@ -76,6 +78,24 @@ export function abrirDb() {
         db.createObjectStore(STORES.meta, { keyPath: 'chave' });
         db.createObjectStore(STORES.capitulos, { keyPath: 'chave' });
         void tx;
+      }
+
+      // ---------------------------------------------------------------------
+      // v1 → v2: o texto bíblico mudou (ARC 2009 → ARC 1948, edição da CCB).
+      // Limpa o conteúdo baixado e deixa um sinalizador para o app também
+      // limpar os caches do Service Worker (assets + /data/livros/*.json).
+      // ---------------------------------------------------------------------
+      if (antigo >= 1 && antigo < 2) {
+        [STORES.livros, STORES.versiculos, STORES.capitulos, STORES.textus, STORES.referencias]
+          .forEach((nome) => {
+            if (db.objectStoreNames.contains(nome)) tx.objectStore(nome).clear();
+          });
+        tx.objectStore(STORES.meta).clear();
+        tx.objectStore(STORES.meta).put({
+          chave: 'texto_revalidar',
+          valor: true,
+          atualizado_em: Date.now(),
+        });
       }
     };
 
@@ -338,4 +358,17 @@ export async function salvarProgresso(reg) {
 
 export async function resetarProgresso() {
   return limparStore(STORES.progresso);
+}
+
+// ---------------------------------------------------------------------------
+// Revalidação de texto (troca de edição da Bíblia)
+// ---------------------------------------------------------------------------
+/** true quando o conteúdo baixado é de uma edição antiga e deve ser recarregado. */
+export async function textoPrecisaRevalidar() {
+  return Boolean(await getMeta('texto_revalidar', false));
+}
+
+/** Marca a revalidação como concluída (após limpar os caches do Service Worker). */
+export async function marcarTextoRevalidado() {
+  return setMeta('texto_revalidar', false);
 }

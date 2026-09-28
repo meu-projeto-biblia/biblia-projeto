@@ -20,7 +20,7 @@ import {
   registrarProgresso,
   listarFavoritos,
 } from './services/bibliaService.js';
-import { listarProgresso, getMeta } from './services/localDb.js';
+import { listarProgresso, getMeta, textoPrecisaRevalidar, marcarTextoRevalidado } from './services/localDb.js';
 import {
   iniciarDownload,
   apagarConteudoLocal,
@@ -28,7 +28,7 @@ import {
   verificarDownload,
   descreverEstado,
 } from './utils/downloader.js';
-import { registrarServiceWorker, onSwEvent, aplicarAtualizacao, swPronto } from './utils/registerSw.js';
+import { registrarServiceWorker, onSwEvent, aplicarAtualizacao, swPronto, falarComSw } from './utils/registerSw.js';
 import { criarNavegacao } from './utils/historico.js';
 import { getPrefs, setPref, getLastPosition, setLastPosition, getUserId } from './utils/device.js';
 import { el, limpar, definirTitulo, toast, numeroBr, formatarData } from './utils/dom.js';
@@ -628,6 +628,15 @@ async function iniciar() {
   });
 
   atualizarChipConexao();
+
+  // Troca de edição do texto (ex.: ARC 2009 → ARC 1948): o IndexedDB já migrou ao
+  // abrir o banco (v1→v2); aqui limpamos também os caches do Service Worker para
+  // o app não continuar servindo capítulos da edição antiga.
+  if (await textoPrecisaRevalidar().catch(() => false)) {
+    await falarComSw({ type: 'CLEAR_ALL' }, { timeout: 4000 }).catch(() => null);
+    await marcarTextoRevalidado().catch(() => null);
+    toast('Texto atualizado para a edição 1948 (CCB) — recarregando o conteúdo', 'info', 5000);
+  }
 
   try {
     estado.livros = await listarLivros();

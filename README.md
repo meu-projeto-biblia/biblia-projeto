@@ -310,6 +310,7 @@ antes de recriar, evitando *overloads* ambíguos.
 | Perícopes | cabeçalhos centralizados do leitor → `titulo_subtitulo` |
 | Higienização | remove HTML, entidades e selos de similaridade `(57%)`; 1ª palavra em CAIXA ALTA (marca de parágrafo) → Capitalizada, **preservando o nome divino** (SENHOR/DEUS…) |
 | Tipografia | as **MAIÚSCULAS internas** (“E **ACONTECEU**”, “E **SUCEDEU**”, “veio a **PALAVRA** do **SENHOR**”) reproduzem os **versaletes** da edição impressa e são mantidas por fidelidade |
+| Invalidação | trocar de edição exige limpar o que já foi baixado no aparelho: o IndexedDB é migrado para **v2** (limpa `livros`, `versiculos`, `capitulos`, `textus`, `referencias`) e o app limpa os **caches do Service Worker**, avisando “Texto atualizado para a edição 1948” |
 
 **Como distinguir a 1948 da 2009 (provado nos dados importados):**
 
