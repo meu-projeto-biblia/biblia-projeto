@@ -181,11 +181,14 @@ Projeto Biblia/
 | `npm run build` | build de produção em `dist/` (assets + precache do SW) |
 | `npm run preview` | serve o `dist/` localmente para conferir o PWA |
 | `npm run check` | valida a sintaxe de todos os `.js/.mjs` do projeto |
+| `npm run verificar:dados` | **auditoria** dos 66 JSONs (capítulos, numeração, HTML, selos, perícopes) |
 | `npm run test:navegacao` | testa o histórico/“voltar” (23 verificações, sem DOM) |
+| `npm run test:importador` | testa o parser da ARC 1948 (17 verificações, sem internet) |
 | `npm run icons` | gera os PNGs do manifesto (192/512/maskable/180/64) |
 | `npm run data:build` | converte um JSON grande da ARC em `public/data/livros/*.json` (legado) |
 | `npm run data:import` | converte uma Bíblia completa em JSON (`chapters`/`verses`) para `public/data/livros/*.json` |
-| `npm run data:import:ccb` | importa a **ARC direto do SQLite dos apps da CCB** (`--db=/caminho/biblia_arc.db`) |
+| `npm run data:import:ccb` | importa a **ARC do SQLite dos apps da CCB** (`--db=/caminho/biblia_arc.db`) |
+| `npm run data:baixar:ccb1948` | **raspa a ARC 1948** do leitor oficial da CCB (`--pagina=`, `--lacunas`, `--limite=`) |
 | `npm run db:seed:completo` | envia os 66 livros (31.105 versículos) ao Supabase em lotes de 500 |
 | `npm run db:apply` | aplica `schema.sql` no Supabase (PAT `sbp_` ou `DATABASE_URL`) |
 | `npm run db:migrar` | aplica as migrations de `data/migrations/` (renomeações, etc.) |
@@ -581,6 +584,9 @@ Sem isso, o Service Worker antigo continuaria servindo o app velho.
 
 ```bash
 npm run check                      # sintaxe de todos os arquivos
+npm run verificar:dados            # integridade dos 66 JSONs (auditoria completa)
+npm run test:importador            # parser da ARC 1948 (17 verificações, offline)
+npm run test:navegacao             # histórico/“voltar” (23 verificações, offline)
 npm run db:apply -- --dry-run      # lista tabelas/funções/policies e mostra as credenciais presentes
 npm run db:seed -- --dry-run       # valida e conta a amostra sem enviar nada
 npm run deploy:render -- --dry-run # mostra o payload do Render sem chamar a API
@@ -590,12 +596,14 @@ npm run deploy:render -- --dry-run # mostra o payload do Render sem chamar a API
 
 ## 10. Roadmap sugerido
 
-* **Dados**: importar a ARC completa (31.102 versículos) via `data:build` + `db:seed` e gerar as perícopes de todos os capítulos.
+* ~~**Dados**: importar a ARC completa e gerar as perícopes de todos os capítulos.~~
+  ✅ **Concluído**: ARC **1948** (edição da CCB) — 31.105 versículos e 1.935 perícopes (`data:baixar:ccb1948`).
 * **Auth real**: Supabase Auth anônimo → policies `auth.uid()`; migração do `user_id` local.
 * **Estudo**: histórico de conversas no IndexedDB, exportação em Markdown/PDF e notas por versículo.
 * **Busca**: índice invertido (`texto_norm`) em Web Worker para busca instantânea nos 31 mil versículos.
 * **Sync inteligente**: *background sync* + resolução de conflitos em favoritos/progresso.
 * **Textus Receptus completo**: importar o TR (Scrivener 1894) com *Strong* e paralelos de variantes.
+* **Perícopes faltantes**: a ARC impressa traz alguns cabeçalhos que o leitor online não expõe — dá para complementar via `titulo_subtitulo` (edição manual assistida).
 * **Acessibilidade**: leitura por voz (Web Speech API) e ajuste de contraste dinâmico.
 
 ---
@@ -607,3 +615,89 @@ npm run deploy:render -- --dry-run # mostra o payload do Render sem chamar a API
   comercialmente; para produção, use uma fonte autorizada (Sociedade Bíblica) ou uma tradução de domínio público.
 * **Textus Receptus**: Scrivener 1894 (domínio público).
 * Feito para rodar bem em celular modesto, com rede ruim e à luz de velas digitais. 📖
+
+---
+
+## 12. Handoff — como continuar em outra sessão/IA
+
+> **Leia primeiro:** §0 (conformidade com a diretriz) → §4.6 (versão do texto) → §12 (este).
+> Tudo que uma sessão nova precisa para não repetir erros já resolvidos.
+
+### 12.1 Onde está cada coisa
+
+| O quê | Onde |
+|---|---|
+| **Projeto canônico** (todos os arquivos) | `/sdcard/Download/Projeto Biblia/` |
+| Workspace de build (`node_modules` + `dist`) | `~/projeto-biblia/` (no proot: `/root/projeto-biblia`) |
+| Segredos (fora do repositório) | `/root/.secrets/biblia.env` (chmod 600) · `.env` e `.env.local` no projeto (no `.gitignore`) |
+| Base da CCB usada como referência de contagem | `/tmp/ccb_db/biblia_arc.db` (ARC 2009) |
+| Logs de diagnóstico | `/tmp/baixar1948.log`, `/tmp/pipeline-final.log`, `/tmp/pos-*.log` |
+| Repositório privado | `github.com/meu-projeto-biblia/biblia-projeto` (branch `main`) |
+| App publicado | <https://biblia-projeto.onrender.com> — Render Static Site `srv-dat578rncjis73d5hbjg` |
+| Supabase | projeto `svuviaayzrkaoykzdnly` · DDL via pooler IPv4 `aws-0-us-west-2.pooler.supabase.com:6543` (o host direto `db.<ref>` é IPv6-only) |
+
+### 12.2 Estado atual (verificado)
+
+| Item | Valor |
+|---|---|
+| Texto | **ARC 1948** (a edição usada pela CCB) — 66 livros · **31.105 versículos** · **1.935 perícopes** |
+| Supabase | `livros=66 · versiculos=31105 · pericopes=1935 · referencias=25 · textus_receptus=6` |
+| Nomenclatura | idêntica à diretriz (`abreviacao`, `total_capitulos`, `versiculo`, `versiculo_origem_id`, `versiculo_destino_id`, `texto_grego`) |
+| App | IndexedDB **v2** (invalida cache ao trocar de edição) · SW com 17 precaches · Modo Kindle, swipe, seletor de capítulos, gaveta com 5 ações |
+| Qualidade | `check` 33 arquivos · `test:navegacao` 23 · `test:importador` 17 · `verificar:dados` íntegro · deploy `live` |
+
+### 12.3 Comandos do dia a dia
+
+```bash
+cd "/sdcard/Download/Projeto Biblia"
+
+bash scripts/sincronizar.sh build         # compila (espelha → build → devolve dist)
+npm run check && npm run verificar:dados  # sintaxe + integridade dos dados
+npm run test:importador && npm run test:navegacao
+
+npm run data:baixar:ccb1948 -- --pagina=apoc/3            # espia 1 capítulo do leitor oficial
+npm run data:baixar:ccb1948 -- --lacunas --referencia=/tmp/ccb_db/biblia_arc.db
+npm run db:seed:completo                  # reenvia a Bíblia ao Supabase (upsert idempotente)
+npm run deploy:render                     # cria/atualiza o serviço no Render e dispara o deploy
+```
+
+### 12.4 Armadilhas já mapeadas (não perca tempo de novo)
+
+| # | Armadilha | Regra |
+|---|---|---|
+| 1 | `/sdcard` é FUSE e **não cria symlink** → `npm install` falha | instale/compile sempre no home (`sincronizar.sh build`) |
+| 2 | Cópia do mirror sobrescrevendo dados | **`sincronizar.sh` preserva `public/data`** (só o `dist/` volta) |
+| 3 | Leitor da CCB devolve página “shell” (bloqueio) e o capítulo é perdido em silêncio | use `--lacunas` (detecção + retry com backoff) e sempre rode `npm run verificar:dados` |
+| 4 | CDN do Render guarda HTML/dados ~5 min (`s-maxage=300`) | valide com `?cb=$(date +%s)` |
+| 5 | Trocar de edição do texto sem invalidar cache → aparelho continua com o texto antigo | **suba `DB_VERSION`** (IndexedDB) — o app limpa os caches do SW e avisa na tela |
+| 6 | Alterar nome de parâmetro/coluna de saída de RPC | `CREATE OR REPLACE` **não** aceita: faça `drop function if exists …` antes |
+| 7 | Token `sb_secret_` no frontend | nunca — o `supabaseClient` recusa; a secret key é só para scripts |
+| 8 | Texto ARC é © SBB | mantenha o repositório **privado** / uso pessoal (ou licencie) |
+| 9 | Git no `/sdcard` reclama de *dubious ownership* | `git config --global --add safe.directory '/sdcard/Download/Projeto Biblia'` |
+| 10 | `pkill -f 'nome.sh'` mata o próprio shell | use `pgrep -af '[n]ome.sh'` / `kill <pid>` |
+
+### 12.5 Receitas para tarefas comuns
+
+| Quero… | Faça |
+|---|---|
+| **Conferir um versículo** contra a fonte | `npm run data:baixar:ccb1948 -- --pagina=<slug>/<cap>` |
+| **Corrigir um capítulo** | rode o comando acima; se o dado local estiver diferente, apague a chave do capítulo no JSON e rode `--lacunas` |
+| **Trocar de versão/edição** | `npm run data:import -- --entrada=…` (ou `data:baixar:ccb1948`) → **subir `DB_VERSION`** → `npm run db:seed:completo` → build/commit |
+| **Testar o app localmente** | `npm run dev` (SW ativo) ou `bash scripts/sincronizar.sh build && npm run preview` |
+| **Mexer na UI** | `src/components/*` + `src/styles/*`; valide com `npm run check` e um build |
+| **Publicar** | commit + `git push` → o Render builda sozinho; confira em *Deploys* (`live`) |
+| **Debug de rota/“voltar”** | `npm run test:navegacao` e o módulo `src/utils/historico.js` |
+| **Backup dos dados** | copie `public/data/` (é a fonte) e/ou `pg_dump` do Supabase |
+
+### 12.6 Checklist para encerrar a sessão
+
+```bash
+cd "/sdcard/Download/Projeto Biblia"
+npm run check && npm run verificar:dados            # 1) código e dados íntegros
+npm run test:importador && npm run test:navegacao   # 2) testes verdes
+bash scripts/sincronizar.sh build                   # 3) build passa
+git status --short                                  # 4) nada pendente de commit
+git log --oneline -3                                # 5) histórico coerente
+```
+Depois: `git push` (se houver commits) e confirme o deploy `live` no Render.
+Atualize **§0/§4.5/§12** deste README com qualquer mudança de estado — é o contrato de passagem.
