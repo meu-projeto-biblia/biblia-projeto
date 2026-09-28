@@ -61,12 +61,16 @@ export async function listarLivros({ forceRemote = false } = {}) {
         sb.from('livros').select('id,slug,nome,abrev,testamento,capitulos,ordem').order('ordem'),
       { contexto: 'livros' },
     );
-    if (data?.length) {
+    // Só aceita o remoto se vier o catálogo completo (senão usa o bundle local).
+    if (data?.length >= 66) {
       await salvarLivros(data);
       await setMeta('livros_versao', Date.now());
       return data;
     }
     if (error) console.warn('[biblia] Supabase indisponível, usando bundle:', error.message);
+    else if (data?.length) {
+      console.warn(`[biblia] Supabase tem ${data.length} livros (esperado 66) — usando o bundle.`);
+    }
   }
 
   const embutidos = await metadadosEmbutidos();

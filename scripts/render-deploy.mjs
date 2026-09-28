@@ -31,7 +31,8 @@ function lerEnvArquivo(texto) {
 async function carregarEnv() {
   const { readFileSync, existsSync } = await import('node:fs');
   const path = await import('node:path');
-  const raiz = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+  const { fileURLToPath } = await import('node:url');
+  const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const acumulado = {};
   for (const arquivo of ['.env.example', '.env', '.env.local']) {
     const caminho = path.join(raiz, arquivo);

@@ -8,9 +8,10 @@ import { readdirSync, statSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const executar = promisify(execFile);
-const RAIZ = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const IGNORAR = new Set(['node_modules', 'dist', '.git', '.vite']);
 const EXTENSOES = new Set(['.js', '.mjs']);
 

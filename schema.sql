@@ -200,7 +200,7 @@ as $$
 $$;
 
 -- Similaridade textual (Etapa 6: ação "Similaridade" da gaveta).
--- Usa trigramas do pg_trgm; funciona com o texto ARC ou com o grego do TR.
+-- Usa trigramas do pg_trgm; `p_fonte` alterna entre o texto ARC e o grego do TR.
 create or replace function public.rpc_similaridade(
   p_texto text,
   p_limite int default 10,
@@ -220,21 +220,42 @@ returns table (
 language sql
 stable
 as $$
-  select v.id, l.id, l.nome, l.abrev, v.capitulo, v.numero, v.texto,
-         similarity(v.texto, p_texto) as similaridade
-    from public.versiculos v
-    join public.livros l on l.id = v.livro_id
-   where v.id is distinct from p_excluir
-     and v.texto % p_texto
-   order by similaridade desc, v.id
-   limit greatest(1, least(p_limite, 50));
+  select * from (
+    select v.id as versiculo_id, l.id as livro_id, l.nome as livro, l.abrev as abrev,
+           v.capitulo, v.numero, v.texto,
+           similarity(v.texto, p_texto) as similaridade
+      from public.versiculos v
+      join public.livros l on l.id = v.livro_id
+     where coalesce(p_fonte, 'arc') <> 'textus'
+       and v.id is distinct from p_excluir
+       and v.texto % p_texto
+    union all
+    select t.versiculo_id, t.livro_id, l.nome, l.abrev,
+           t.capitulo, t.numero, coalesce(t.grego, ''),
+           greatest(
+             similarity(coalesce(t.grego, ''), p_texto),
+             similarity(coalesce(t.transliteracao, ''), p_texto),
+             similarity(coalesce(t.traducao_literal, ''), p_texto)
+           )
+      from public.textus_receptus t
+      join public.livros l on l.id = t.livro_id
+     where p_fonte = 'textus'
+       and (coalesce(t.grego, '') % p_texto
+            or coalesce(t.transliteracao, '') % p_texto
+            or coalesce(t.traducao_literal, '') % p_texto)
+  ) r
+  order by r.similaridade desc, r.versiculo_id
+  limit greatest(1, least(p_limite, 50));
 $$;
 
--- Consulta ao Textus Receptus de um versículo (com fallback por posição).
+-- Consulta ao Textus Receptus de um versículo (fallback por posição).
+-- Parâmetros em `integer` para casar com os números enviados pelo PostgREST
+-- (JSON number → int4). A assinatura antiga (smallint) é removida abaixo.
+drop function if exists public.rpc_textus(smallint, smallint, smallint);
 create or replace function public.rpc_textus(
-  p_livro smallint,
-  p_capitulo smallint,
-  p_numero smallint
+  p_livro integer,
+  p_capitulo integer,
+  p_numero integer
 )
 returns table (
   id bigint,
@@ -256,7 +277,7 @@ $$;
 
 grant execute on function public.rpc_progresso_livro(uuid) to anon, authenticated;
 grant execute on function public.rpc_similaridade(text, int, bigint, text) to anon, authenticated;
-grant execute on function public.rpc_textus(smallint, smallint, smallint) to anon, authenticated;
+grant execute on function public.rpc_textus(integer, integer, integer) to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 9) SEGURANÇA — Row Level Security

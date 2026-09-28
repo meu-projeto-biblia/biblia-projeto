@@ -186,6 +186,38 @@ idx_textus_livro_capitulo            (livro_id, capitulo)
 ⚠️ **Tradeoff documentado:** sem autenticação real, o isolamento é por um UUID v4 não sequencial.
 Migração recomendada (README §8) é ativar Supabase Auth e trocar as policies por `user_id = auth.uid()`.
 
+### 4.5 Estado aplicado no Supabase (verificado em 28/09/2026)
+
+| Item | Valor |
+|---|---|
+| Projeto | `svuviaayzrkaoykzdnly` → `https://svuviaayzrkaoykzdnly.supabase.co` |
+| Conexão usada para DDL | **pooler IPv4** `aws-0-us-west-2.pooler.supabase.com:6543` (usuário `postgres.<ref>`, TLS) — o host direto `db.<ref>.supabase.co` é **IPv6-only** e não tem rota em Termux/proot sem IPv6 |
+| `schema.sql` | ✅ aplicado via `DATABASE_URL=... npm run db:apply` (idempotente; reaplicado após ajuste dos RPCs) |
+| Objetos criados | 6 tabelas · 6 policies RLS · 6 índices · 1 trigger · **3 RPCs** (`rpc_progresso_livro`, `rpc_similaridade`, `rpc_textus`) |
+| Conteúdo | `livros` **66** · `versiculos` **192** (Gn 1-3, Jo 1/3/21) · perícopes **27** · `referencias` **25** · `textus_receptus` **6** |
+
+**Testes executados contra o banco real**
+
+| Teste | Resultado |
+|---|---|
+| RLS como `anon` (psql `set role anon`) | `livros` 66 e `versiculos` 192 visíveis; insert/delete em `favoritos` permitido com `user_id` |
+| `rpc_textus(43,3,16)` via **REST** | ✅ retorna o grego do TR: `Οὕτως γὰρ ἠγάπησεν ὁ θεὸς τὸν κόσμον…` |
+| `rpc_similaridade(…, 'arc')` | ✅ `João 3:16` (51%) e `João 3:17` (36%) |
+| `rpc_similaridade(…, 'textus')` | ✅ retorna o grego (`João 3:17`, 35%) |
+| `GET /rest/v1/livros` | ✅ 66 livros ordenados (Gn 50 cap., Êx 40…) |
+| `GET /rest/v1/versiculos?livro_id=eq.43&capitulo=eq.3` | ✅ `Jo 3:1` com `titulo_subtitulo = "Jesus e Nicodemos"` |
+| Upsert em `favoritos` (`Prefer: resolution=merge-duplicates`) | ✅ idempotente por `(user_id, versiculo_id)` |
+
+**Ajuste técnico necessário:** os RPCs que recebem posição passaram de `smallint` para **`integer`** —
+o PostgREST envia números JSON como `int4`, e `rpc_textus(int2,int2,int2)` não casava com a chamada
+(erro `PGRST202 / function does not exist`). O `schema.sql` já faz `drop function if exists … (smallint…)`
+antes de recriar, evitando *overloads* ambíguos.
+
+> 🔑 **Pendência para o frontend:** o deploy precisa da **chave pública** do projeto
+> (`sb_publishable_...` ou o *legacy* anon JWT) em `VITE_SUPABASE_ANON_KEY`.
+> A chave `sb_secret_...` **não pode** ir para o navegador (dá acesso total, ignorando o RLS).
+> Sem ela, o app roda em modo *bundle estático* (catálogo + amostra ARC) — nada quebra.
+
 ---
 
 ## 5. Como cada etapa foi implementada

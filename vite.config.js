@@ -12,8 +12,9 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = path.dirname(new URL(import.meta.url).pathname);
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const SW_DEST = path.resolve(ROOT, 'dist', 'service-worker.js');
 
 /**

@@ -9,8 +9,9 @@
 import { deflateSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const RAIZ = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DESTINO = path.join(RAIZ, 'public', 'icons');
 
 // ---------------------------------------------------------------- PNG encoder
