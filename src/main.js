@@ -630,6 +630,25 @@ async function verificarVersaoDoServidor({ recarregar = false } = {}) {
   }
 }
 
+/**
+ * Painel de diagnóstico (abrir com `?debug=1`): barrinha fixa com a largura do
+ * viewport, o estado da media query de 720px, a rota atual, o selo da build e
+ * se o Service Worker está controlando a página. Serve para conferir no
+ * aparelho qual build/layout está ativo — sem DevTools.
+ */
+function ativarDebugSePedido() {
+  if (!new URLSearchParams(location.search).has('debug')) return;
+  const texto = () =>
+    `larg ${window.innerWidth}px · vis ${Math.round(window.visualViewport?.width || 0)}px`
+    + ` · mq720 ${window.matchMedia?.('(min-width: 720px)').matches ? 'sim' : 'não'}`
+    + ` · rota ${view.dataset.rota || '?'} · build ${seloDaBuild ?? '—'}`
+    + ` · ${navigator.serviceWorker?.controller ? 'sw ativo' : 'sem sw'}`;
+  const barra = el('div', { class: 'debug-bar' }, texto());
+  document.body.append(barra);
+  setInterval(() => { barra.textContent = texto(); }, 1000);
+  window.addEventListener('resize', () => { barra.textContent = texto(); });
+}
+
 // ---------------------------------------------------------------------------
 // Eventos globais
 // ---------------------------------------------------------------------------
@@ -715,6 +734,7 @@ async function iniciar() {
 
   // Selo inicial da build (detecta publicação nova quando o app voltar à tela).
   verificarVersaoDoServidor();
+  ativarDebugSePedido();
 
   atualizarChipConexao();
 
