@@ -308,7 +308,7 @@ async function renderLeitor() {
 
   definirTitulo({
     titulo: `${livro.nome} ${estado.capitulo}`,
-    subtitulo: `${livro.abreviacao} · ${estado.capitulo}/${livro.total_capitulos} · ${estado.versiculos.length} versículos`,
+    subtitulo: '',
     voltar: true,
     onVoltar: voltarNoApp,
   });
@@ -337,8 +337,6 @@ async function renderLeitor() {
     capitulo: estado.capitulo,
     versiculos: estado.versiculos,
     favoritos: estado.favoritos,
-    origem: estado.origem,
-    porcentagem: progresso?.porcentagem || 0,
     capitulosConcluidos: Array.isArray(progresso?.capitulos_concluidos) ? progresso.capitulos_concluidos : [],
     onTapVersiculo: (versiculo, referencia) => sheet.abrir({ versiculo, referencia }),
     onCapituloConcluido: () => concluirCapitulo(),

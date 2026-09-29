@@ -78,7 +78,8 @@ As views de compatibilidade `v_*` foram **removidas** (deixaram de fazer sentido
 | 12 | **Atualização automática do app** | selo `dist/version.json` (único por build, servido **sempre pela rede**) — o app compara ao voltar ao primeiro plano e se **recarrega sozinho** quando há build nova; o SW (`1.0.1`) também recarrega quando uma atualização assume o controle. A barra “Nova versão disponível” foi removida (virou automático); no modo avançado há “Buscar atualização agora” |
 | 13 | **Diagnóstico rápido no aparelho** | abrir **`?debug=1`** mostra uma barrinha fixa com `largura · vis · mq720 · rota · build · sw` — para conferir qual build/layout está ativo sem DevTools |
 | 14 | **Sem códigos no filtro e instalação sempre acessível** | filtro da Home em palavras: **Todos · Antigo · Novo** (títulos completos em `title`/`aria-label`; seção “Antigo/Novo Testamento”). Ao desinstalar, a seção “Instalar aplicativo” volta a aparecer — se o navegador ainda não reofereceu o prompt, mostra **“Tentar instalar novamente”** (recarrega) e o botão real entra sozinho quando liberado |
-| 15 | **Gesto de passar página confiável** | `.leitor` com `touch-action: pan-y` + `overscroll-behavior-x: none`; toques que começam nas **bordas** são ignorados (lá o gesto é do sistema = voltar); limites tolerantes (≥ 50 px, ≤ 35°, ≤ 900 ms). A tag de origem do leitor perdeu o jargão: “Salvo no aparelho · Da internet · Incluído no app” |
+| 15 | **Gesto de passar página confiável** | `.leitor` com `touch-action: pan-y` + `overscroll-behavior-x: none`; toques que começam nas **bordas** são ignorados (lá o gesto é do sistema = voltar); limites tolerantes (≥ 50 px, ≤ 35°, ≤ 900 ms) |
+| 16 | **Leitor sem ruído** | removida a fileira de etiquetas do capítulo (“Salvo no aparelho · N versículos · X% do livro · Jl 2/3”) e o subtítulo repetido da App Bar no leitor (o título já mostra o capítulo) |
 
 ---
 

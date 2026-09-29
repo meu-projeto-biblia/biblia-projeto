@@ -16,7 +16,7 @@ import { anexarSwipe } from '../utils/swipe.js';
  * @param {HTMLElement} container
  * @param {{
  *   livro: object, capitulo: number, versiculos: Array<object>,
- *   favoritos?: Set<number>, origem?: string, porcentagem?: number,
+ *   favoritos?: Set<number>,
  *   capitulosConcluidos?: number[],
  *   onTapVersiculo?: Function, onMudarCapitulo?: Function, onIrCapitulo?: Function,
  *   onCapituloConcluido?: Function
@@ -29,8 +29,6 @@ export function renderReader(container, props) {
     capitulo,
     versiculos = [],
     favoritos = new Set(),
-    origem = 'local',
-    porcentagem = 0,
     capitulosConcluidos = [],
     onTapVersiculo,
     onMudarCapitulo,
@@ -41,11 +39,6 @@ export function renderReader(container, props) {
   limpar(container);
 
   const referencia = `${livro.nome} ${capitulo}`;
-  const siglaOrigem = {
-    local: 'Salvo no aparelho',
-    supabase: 'Da internet',
-    estatico: 'Incluído no app',
-  }[origem] || origem;
 
   // Capítulos já marcados como lidos (marcação manual no botão central).
   const concluidos = new Set((capitulosConcluidos || []).map(Number));
@@ -58,12 +51,6 @@ export function renderReader(container, props) {
   palco.append(
     el('header', { class: 'capitulo__topo' },
       el('h2', { class: 'capitulo__referencia' }, referencia),
-      el('div', { class: 'capitulo__resumo' },
-        el('span', { class: `tag ${origem === 'supabase' ? 'tag--rede' : 'tag--offline'}` }, siglaOrigem),
-        el('span', { class: 'tag' }, `${versiculos.length} versículos`),
-        el('span', { class: 'tag' }, `${Math.round(porcentagem)}% do livro`),
-        el('span', { class: 'tag' }, `${livro.abreviacao} ${capitulo}/${livro.total_capitulos}`),
-      ),
     ),
   );
 

@@ -28,24 +28,6 @@
   color: var(--reading-fg);
   font-family: var(--reading-font);
 }
-.capitulo__resumo {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 8px 0 16px;
-  font-size: 0.7rem;
-  color: var(--md-on-surface-variant);
-}
-.tag {
-  padding: 3px 10px;
-  border-radius: var(--md-shape-full);
-  background: #ffffff12;
-  border: 1px solid #ffffff14;
-}
-.tag--offline { background: color-mix(in srgb, var(--md-success) 26%, transparent); }
-.tag--rede { background: color-mix(in srgb, var(--md-primary) 22%, transparent); }
-
 /* ---------- Texto bíblico ---------- */
 .texto {
   background: transparent;
@@ -182,10 +164,8 @@ body[data-kindle="true"] {
   border-bottom-color: #d9d1c0;
   color: #2b2620;
 }
-[data-kindle="true"] .app-bar__subtitle,
-[data-kindle="true"] .capitulo__resumo { color: #6b6152; }
+[data-kindle="true"] .app-bar__subtitle { color: #6b6152; }
 [data-kindle="true"] .chip { border-color: #c9bfa9; color: #6b6152; }
-[data-kindle="true"] .tag { background: #e6dfcd; border-color: #d5cbb5; color: #5c5344; }
 [data-kindle="true"] .versiculo--ativo { background: #e8dfc4; }
 [data-kindle="true"] .capitulo__nav .btn {
   background: #e9e2d0;
