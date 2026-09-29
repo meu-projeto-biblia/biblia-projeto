@@ -1,10 +1,10 @@
 /**
  * ============================================================================
- *  Home.js — tela inicial: cards dos 66 livros com barra de progresso
- *  (Etapa 5.1) + continuar leitura + busca no texto + filtros VT/NT.
+ *  Home.js — tela inicial: lista dos 66 livros (grade OU lista) com barra de
+ *  progresso + continuar leitura + busca no texto + filtro VT/NT segmentado.
  * ============================================================================
  */
-import { el, limpar, numeroBr, debounce } from '../utils/dom.js';
+import { el, limpar, debounce } from '../utils/dom.js';
 
 /**
  * @param {HTMLElement} container
@@ -12,8 +12,9 @@ import { el, limpar, numeroBr, debounce } from '../utils/dom.js';
  *   livros: Array<object>, progressoPorLivro: Map<number, object>,
  *   prontos: Set<number>, busca: string, testamento: 'TODOS'|'VT'|'NT',
  *   resultadosBusca: Array<object>|null, continuar: object|null,
+ *   visualizacao: 'grade'|'lista',
  *   onAbrirLivro: Function, onAbrirVersiculo: Function, onBuscar: Function,
- *   onFiltrar: Function, onIrParaDownload: Function
+ *   onFiltrar: Function, onMudarVisualizacao: Function
  * }} estado
  */
 export function renderHome(container, estado) {
@@ -25,11 +26,12 @@ export function renderHome(container, estado) {
     testamento = 'TODOS',
     resultadosBusca = null,
     continuar = null,
+    visualizacao = 'grade',
     onAbrirLivro,
     onAbrirVersiculo,
     onBuscar,
     onFiltrar,
-    onIrParaDownload,
+    onMudarVisualizacao,
   } = estado;
 
   limpar(container);
@@ -66,20 +68,20 @@ export function renderHome(container, estado) {
   campoBusca.addEventListener('input', debounce((evento) => onBuscar?.(evento.target.value), 300));
   frag.append(el('div', { class: 'campo', style: { marginBottom: '8px' } }, campoBusca));
 
-  // ---------------- Filtros ----------------
+  // ---------------- Filtros (segmentado, sempre em uma linha) ----------------
   const filtros = [
-    ['TODOS', 'Todos'],
-    ['VT', 'Velho Testamento'],
-    ['NT', 'Novo Testamento'],
+    ['TODOS', 'Todos', 'Todos os livros'],
+    ['VT', 'VT', 'Velho Testamento'],
+    ['NT', 'NT', 'Novo Testamento'],
   ];
-  const linhaFiltros = el('div', {
-    style: { display: 'flex', gap: '8px', flexWrap: 'wrap', margin: '4px 0 14px' },
-  });
-  filtros.forEach(([valor, rotulo]) => {
+  const linhaFiltros = el('div', { class: 'segmentado', role: 'group', 'aria-label': 'Filtrar por testamento' });
+  filtros.forEach(([valor, rotulo, titulo]) => {
     linhaFiltros.append(
       el('button', {
-        class: `btn btn--small ${testamento === valor ? 'btn--tonal' : 'btn--outline'}`,
+        class: 'segmentado__op',
         type: 'button',
+        title: titulo,
+        'aria-label': titulo,
         'aria-pressed': testamento === valor,
         onclick: () => onFiltrar?.(valor),
       }, rotulo),
@@ -115,29 +117,74 @@ export function renderHome(container, estado) {
     }
   }
 
-  // ---------------- Grid de livros (cards com progresso) ----------------
+  // ---------------- Livros (grade ou lista) ----------------
   const visiveis =
     testamento === 'TODOS' ? livros : livros.filter((l) => l.testamento === testamento);
   const totalBaixados = visiveis.filter((l) => prontos.has(Number(l.id))).length;
+  const emLista = visualizacao === 'lista';
+
+  // Botão único que alterna grade ⇄ lista (preferência fica salva no aparelho).
+  const iconeLista = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h2v2H4V6zm4 1h12v1H8V7zM4 11h2v2H4v-2zm4 1h12v1H8v-1zM4 16h2v2H4v-2zm4 1h12v1H8v-1z"/></svg>';
+  const iconeGrade = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 0h7v7h-7v-7z"/></svg>';
+  const botaoVisualizacao = el('button', {
+    class: 'icon-btn icon-btn--small',
+    type: 'button',
+    'aria-label': emLista ? 'Ver como grade' : 'Ver como lista',
+    title: emLista ? 'Ver como grade' : 'Ver como lista',
+    html: emLista ? iconeGrade : iconeLista,
+    onclick: () => onMudarVisualizacao?.(emLista ? 'grade' : 'lista'),
+  });
 
   frag.append(el('div', { class: 'section-title' },
     el('h2', {},
       testamento === 'NT' ? 'Novo Testamento' : testamento === 'VT' ? 'Velho Testamento' : 'Livros'),
-    el('span', {}, `${totalBaixados}/${visiveis.length} offline`),
+    el('span', { class: 'section-title__acoes' },
+      el('span', {}, `${totalBaixados}/${visiveis.length} offline`),
+      botaoVisualizacao,
+    ),
   ));
 
-  const grid = el('div', { class: 'grid-livros' });
+  const bloco = el('div', { class: emLista ? 'lista-livros' : 'grid-livros' });
   visiveis.forEach((livro) => {
     const progresso = progressoPorLivro.get(Number(livro.id)) || null;
     const porcentagem = Math.round(progresso?.porcentagem || 0);
     const offline = prontos.has(Number(livro.id));
+    const rotuloAcessivel = `${livro.nome}, ${livro.total_capitulos} capítulos, ${porcentagem}% lido`;
 
-    grid.append(
+    if (emLista) {
+      bloco.append(
+        el('button', {
+          class: 'item-livro',
+          type: 'button',
+          dataset: { offline: String(offline) },
+          'aria-label': rotuloAcessivel,
+          onclick: () => onAbrirLivro?.(livro, progresso?.capitulo || 1),
+        },
+          el('span', { class: 'item-livro__sigla' }, livro.abreviacao),
+          el('span', { class: 'item-livro__info' },
+            el('span', { class: 'item-livro__nome' }, livro.nome),
+            el('span', { class: 'item-livro__meta' },
+              progresso
+                ? `Cap. ${progresso.capitulo} de ${livro.total_capitulos} · ${porcentagem}% lido`
+                : `${livro.total_capitulos} capítulos · não iniciado`),
+            el('div', { class: 'progress' },
+              el('div', { class: 'progress__bar', style: { width: `${porcentagem}%` } })),
+          ),
+          el('span', { class: 'item-livro__fim' },
+            offline ? el('span', { class: 'tag-mini' }, 'offline') : null,
+            el('span', { class: 'item-livro__chevron', 'aria-hidden': 'true' }, '›'),
+          ),
+        ),
+      );
+      return;
+    }
+
+    bloco.append(
       el('button', {
         class: 'card-livro',
         type: 'button',
         dataset: { offline: String(offline) },
-        'aria-label': `${livro.nome}, ${livro.total_capitulos} capítulos, ${porcentagem}% lido`,
+        'aria-label': rotuloAcessivel,
         onclick: () => onAbrirLivro?.(livro, progresso?.capitulo || 1),
       },
         el('span', { class: 'card-livro__badge' }, offline ? 'offline' : `${livro.total_capitulos} cap.`),
@@ -150,24 +197,7 @@ export function renderHome(container, estado) {
       ),
     );
   });
-  frag.append(grid);
-
-  // ---------------- Convite ao download ----------------
-  if (prontos.size === 0) {
-    frag.append(
-      el('div', { class: 'painel', style: { marginTop: '16px' } },
-        el('p', { class: 'painel__titulo' }, 'Leve a Bíblia no bolso'),
-        el('p', { class: 'painel__texto' },
-          'Toque em “Descarregar Aplicativo” para gravar os 66 livros no armazenamento local ' +
-          '(IndexedDB) e ler sem internet. O download é feito livro por livro, sem travar o app.'),
-        el('button', {
-          class: 'btn btn--tonal btn--full',
-          type: 'button',
-          onclick: () => onIrParaDownload?.(),
-        }, `Descarregar Aplicativo · ${numeroBr(31102)} versículos`),
-      ),
-    );
-  }
+  frag.append(bloco);
 
   container.append(frag);
   return { destruir: () => limpar(container), campoBusca };

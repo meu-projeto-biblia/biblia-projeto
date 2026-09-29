@@ -10,7 +10,9 @@
  *  Regras implementadas
  *    • ir(hash)            → pushState + render  (trilha interna cresce)
  *    • ir(hash, {replace}) → replaceState + render (sem crescer a trilha)
- *    • empilhar(hash)      → pushState sem render (usado pelo leitor)
+ *    • empilhar(hash)      → pushState sem render (entrar por uma tela)
+ *    • substituir(hash)    → replaceState sem render (trocar de capítulo dentro
+ *                            do leitor NÃO empilha: o “voltar” cai na tela anterior)
  *    • voltar()            → fecha gaveta → history.back() → Home → aviso
  *    • aoPop(evento)       → conta a volta e informa quem precisa fechar algo
  * ============================================================================
@@ -51,11 +53,12 @@ export function criarNavegacao({
     return true;
   }
 
-  /** Substitui a rota atual (não cresce a trilha). */
+  /** Substitui a rota atual (não cresce a trilha). Preserva a marca de raiz. */
   function substituir(hash) {
     const alvo = normalizar(hash);
     if (!historico || hashAtual() === alvo) return false;
-    historico.replaceState({ app: true, rota: alvo }, '', alvo);
+    const raiz = Boolean((historico.state || {}).raiz);
+    historico.replaceState({ app: true, rota: alvo, ...(raiz ? { raiz: true } : {}) }, '', alvo);
     return true;
   }
 

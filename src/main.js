@@ -30,6 +30,7 @@ import {
 } from './utils/downloader.js';
 import { registrarServiceWorker, onSwEvent, aplicarAtualizacao, swPronto, falarComSw } from './utils/registerSw.js';
 import { criarNavegacao } from './utils/historico.js';
+import { aoMudarInstalacao } from './utils/install.js';
 import { getPrefs, setPref, getLastPosition, setLastPosition, getUserId } from './utils/device.js';
 import { el, limpar, definirTitulo, toast, numeroBr, formatarData } from './utils/dom.js';
 
@@ -52,6 +53,7 @@ const estado = {
   busca: '',
   resultadosBusca: null,
   testamento: 'TODOS',
+  visualizacao: 'grade',
   fonte: 18,
   kindle: false,
   download: null,
@@ -73,6 +75,7 @@ function carregarPreferencias() {
   estado.fonte = Number(prefs.fonte || 18);
   estado.kindle = Boolean(prefs.kindle);
   estado.testamento = prefs.testamento || 'TODOS';
+  estado.visualizacao = prefs.visualizacao === 'lista' ? 'lista' : 'grade';
   aplicarFonte(estado.fonte, { salvar: false });
   aplicarKindle(estado.kindle, { salvar: false });
 }
@@ -155,8 +158,10 @@ function rotaAtual() {
 
 // ---------------------------------------------------------------------------
 // Navegação com histórico REAL (src/utils/historico.js) — corrige o “voltar
-// sem retorno”: cada tela/capítulo empilha uma entrada e o botão “‹” volta de
-// verdade (gaveta → trilha → Home), inclusive com o botão físico do Android.
+// sem retorno”. Cada TELA empilha UMA entrada; dentro do leitor, trocar de
+// capítulo SUBSTITUI a entrada (o “voltar” cai direto na tela anterior — a
+// Home tem o “Continuar leitura” para retomar de onde parou), inclusive com
+// o botão físico do Android.
 // ---------------------------------------------------------------------------
 const nav = criarNavegacao({
   janela: window,
@@ -180,6 +185,7 @@ nav.registrarCamada({
 
 const navegar = (hash, opcoes) => nav.ir(hash, opcoes);
 const empilhar = (hash) => nav.empilhar(hash);
+const substituir = (hash) => nav.substituir(hash);
 const voltarNoApp = () => nav.voltar();
 
 // ---------------------------------------------------------------------------
@@ -212,7 +218,12 @@ function renderHomeView() {
       setPref('testamento', valor);
       renderHomeView();
     },
-    onIrParaDownload: () => navegar('#/download'),
+    visualizacao: estado.visualizacao,
+    onMudarVisualizacao: (modo) => {
+      estado.visualizacao = modo === 'lista' ? 'lista' : 'grade';
+      setPref('visualizacao', estado.visualizacao);
+      renderHomeView();
+    },
   });
 }
 
@@ -239,8 +250,12 @@ function ultimaLeitura() {
 async function abrirLivro(livro, capitulo = 1) {
   estado.livro = livro;
   estado.capitulo = Math.max(1, Math.min(Number(livro.total_capitulos), Number(capitulo) || 1));
-  // Empilha no histórico: permite voltar do leitor para a tela anterior.
-  empilhar(`#/livro/${livro.id}/${estado.capitulo}`);
+  // Primeira entrada do leitor empilha (voltar = tela anterior). Se já estamos
+  // lendo (ex.: pulo por referência dentro da gaveta), substitui — nunca
+  // empilha leitor sobre leitor.
+  const hash = `#/livro/${livro.id}/${estado.capitulo}`;
+  if (rotaAtual().nome === 'leitor') substituir(hash);
+  else empilhar(hash);
   await renderLeitor();
 }
 
@@ -284,7 +299,25 @@ async function renderLeitor() {
     onVoltar: voltarNoApp,
   });
 
-  const progresso = estado.progresso.get(Number(livro.id));
+  // Progresso ANTES de pintar: a % do cabeçalho já sai atualizada. Grava no
+  // IndexedDB (rápido) e sincroniza com o Supabase em segundo plano.
+  let progresso = estado.progresso.get(Number(livro.id)) || null;
+  try {
+    progresso = {
+      ...(await registrarProgresso({
+        livro_id: livro.id,
+        nome: livro.nome,
+        abreviacao: livro.abreviacao,
+        capitulo: estado.capitulo,
+        totalCapitulos: livro.total_capitulos,
+      })),
+      atualizado_em: Date.now(),
+    };
+    estado.progresso.set(Number(livro.id), progresso);
+  } catch (erro) {
+    console.warn('[app] falha ao registrar progresso:', erro);
+  }
+
   leitorAtual.ref = renderReader(view, {
     livro,
     capitulo: estado.capitulo,
@@ -297,19 +330,7 @@ async function renderLeitor() {
     onIrCapitulo: (numero) => irParaCapituloNumero(numero),
   });
 
-  // Progresso (barra dos cards da Home) + pré-carrega vizinhos do swipe.
-  registrarProgresso({
-    livro_id: livro.id,
-    nome: livro.nome,
-    abreviacao: livro.abreviacao,
-    capitulo: estado.capitulo,
-    totalCapitulos: livro.total_capitulos,
-  })
-    .then((reg) => {
-      estado.progresso.set(Number(livro.id), { ...reg, atualizado_em: Date.now() });
-    })
-    .catch(() => null);
-
+  // Pré-carrega vizinhos do swipe.
   prefetchVizinhos(livro, estado.capitulo, 1);
 }
 
@@ -331,7 +352,9 @@ async function irCapitulo(delta) {
   }
 
   estado.capitulo = destino;
-  empilhar(`#/livro/${livro.id}/${destino}`); // voltar = capítulo anterior
+  // Substitui a entrada do leitor: o “voltar” cai na tela anterior (Home…),
+  // em vez de ficar andando capítulo por capítulo.
+  substituir(`#/livro/${livro.id}/${destino}`);
   await renderLeitor();
   window.scrollTo({ top: 0 });
 }
@@ -343,7 +366,7 @@ async function irParaCapituloNumero(numero) {
   const destino = Math.max(1, Math.min(Number(livro.total_capitulos), Number(numero) || 1));
   if (destino === Number(estado.capitulo)) return;
   estado.capitulo = destino;
-  empilhar(`#/livro/${livro.id}/${destino}`);
+  substituir(`#/livro/${livro.id}/${destino}`);
   await renderLeitor();
   window.scrollTo({ top: 0 });
 }
@@ -552,6 +575,12 @@ function ligarEventos() {
   window.addEventListener('hashchange', () => render());
   window.addEventListener('popstate', (evento) => nav.aoPop(evento));
   document.addEventListener('biblia:voltar', voltarNoApp);
+
+  // Instalação do PWA (src/utils/install.js): re-renderiza os Ajustes quando o
+  // prompt fica disponível ou o app é instalado (libera o download de dados).
+  aoMudarInstalacao(() => {
+    if (rotaAtual().nome === 'ajustes') renderAjustesView();
+  });
 
   document.getElementById('btn-kindle')?.addEventListener('click', () => {
     aplicarKindle(!estado.kindle);

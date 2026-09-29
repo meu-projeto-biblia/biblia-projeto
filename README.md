@@ -31,7 +31,7 @@
 
 | Bug | Causa raiz | Correção |
 |---|---|---|
-| **Botão de voltar “sem retorno”** | `abrirLivro()`/`irCapitulo()` usavam `history.replaceState` → **nenhuma entrada no histórico**. O botão físico do Android saía do app e o “‹” da App Bar sempre pulava para a Home | navegação com **histórico real**: `empilhar()` (pushState) por livro/capítulo, `voltarNoApp()` no “‹” (gaveta → Home → histórico) e `popstate` renderizando a rota restaurada |
+| **Botão de voltar “sem retorno”** | `abrirLivro()`/`irCapitulo()` usavam `history.replaceState` → **nenhuma entrada no histórico**. O botão físico do Android saía do app e o “‹” da App Bar sempre pulava para a Home | navegação com **histórico real**: abrir o leitor **empilha uma** entrada (`empilhar`); dentro do leitor, trocar de capítulo **substitui** a entrada (`substituir` — preserva a raiz em deep link) — o “voltar” (botão físico ou “‹” via `voltarNoApp()`: gaveta → histórico → aviso) cai **direto na tela anterior** (Home tem o “Continuar leitura” para retomar); `popstate` renderiza a rota restaurada |
 | Botão “‹” **mudo** (sem handler em alguma tela) | `definirTitulo()` gravava `null` no `onclick` quando `onVoltar` faltava | agora emite o evento `biblia:voltar` (tratado no `main.js`) — **nunca fica sem resposta** |
 | **Voltar do Android não fechava a gaveta** | a gaveta não entrava no histórico | `BottomSheet.abrir()` empilha `{ biblia: 'gaveta' }`; `fechar()` desfaz pelo histórico (gaveta fecha, rota intacta) |
 | Barra de fonte visível **fora da leitura** | elemento `position: fixed` global | `render()` esconde `#font-rail` fora da rota do leitor |
@@ -57,6 +57,20 @@ As views de compatibilidade `v_*` foram **removidas** (deixaram de fazer sentido
 > **Cache local:** o IndexedDB/JSON do aparelho continua usando `numero` para o número do versículo
 > (evita migrar os ~31 mil registros já baixados no celular). A conversão acontece em **um único ponto**:
 > `localDb.prepararVersiculo()` — `versiculo` (banco/REST) ⇄ `numero` (cache local).
+
+---
+
+### 0.3 Ajustes de UX desta rodada (29/09/2026)
+
+| # | O que mudou | Onde / como está agora |
+|---|---|---|
+| 1 | **Voltar do leitor cai na tela anterior** (não anda mais capítulo por capítulo) | troca de capítulo usa `substituir` (replaceState preservando a raiz); o “Continuar leitura” da Home retoma de onde parou |
+| 2 | **Seta de voltar “fantasma” na Home corrigida** | o CSS `.icon-btn` sobrescrevia o atributo `hidden`; `main.css` agora tem `[hidden] { display: none !important; }` |
+| 3 | **Home organizada** | filtro VT/NT virou **segmentado** (uma linha só) e há **alternância grade ⇄ lista** (preferência salva no aparelho); o convite de download saiu da Home |
+| 4 | **Instalação real do PWA** | Ajustes §1 “Aplicativo” → botão “Instalar aplicativo” (prompt nativo; iOS recebe as instruções manuais) — `src/utils/install.js` |
+| 5 | **Conteúdo offline depois de instalar** | Ajustes §2 “Bíblia offline (conteúdo)” — download em lotes; **bloqueado enquanto o app não estiver instalado** (quando o navegador oferece a instalação) |
+| 6 | **Configuração técnica escondida** | “Conexão Supabase” e diagnósticos (SW/UUID/dispositivo) só aparecem no **modo avançado** — 7 toques na “Versão”, em Sobre |
+| 7 | **Sobre simplificado** | versão, edição do texto, último download e licenças — sem jargão técnico no modo padrão |
 
 ---
 
@@ -168,8 +182,8 @@ Projeto Biblia/
     ├── components/              # Home, Reader, BottomSheet, Settings, HealthChecker
     ├── services/                # bibliaService, localDb, supabaseClient, aiService
     ├── styles/                  # main.css (M3 Dark), reader.css (leitura/Kindle)
-    └── utils/                   # downloader, swipe, device, dom, clipboard, registerSw
-                                 # e historico.js (navegação com histórico real)
+    └── utils/                   # downloader, swipe, device, dom, clipboard, registerSw,
+                                 # historico.js (histórico real) e install.js (instalar PWA)
 ```
 
 ### Scripts npm
@@ -218,6 +232,11 @@ idx_versiculos_texto_trgm            gin (texto gin_trgm_ops)          -- simila
 idx_favoritos_user                   (user_id, criado_em desc)
 idx_textus_livro_capitulo            (livro_id, capitulo)
 ```
+
+> 📊 **Como a porcentagem de leitura sobe:** `porcentagem = (capítulo mais distante já alcançado) ÷ (total de capítulos)`.
+> Ex.: cap. 1 de 50 ⇒ **2%**; cap. 50 de 50 ⇒ **100%**. Revisitar um capítulo anterior **não** regride a barra;
+> o campo `capitulo` guarda a posição atual (usada pelo “Continuar leitura” e pelo upsert no Supabase).
+> Gravado primeiro no IndexedDB (offline) e sincronizado quando há rede — `src/services/bibliaService.js`.
 
 ### 4.2 Identidade anônima (sem tela de login)
 
@@ -650,8 +669,8 @@ npm run deploy:render -- --dry-run # mostra o payload do Render sem chamar a API
 | Texto | **ARC 1948** (a edição usada pela CCB) — 66 livros · **31.105 versículos** · **1.935 perícopes** |
 | Supabase | `livros=66 · versiculos=31105 · pericopes=1935 · referencias=25 · textus_receptus=6` |
 | Nomenclatura | idêntica à diretriz (`abreviacao`, `total_capitulos`, `versiculo`, `versiculo_origem_id`, `versiculo_destino_id`, `texto_grego`) |
-| App | IndexedDB **v2** (invalida cache ao trocar de edição) · SW com 17 precaches · Modo Kindle, swipe, seletor de capítulos, gaveta com 5 ações |
-| Qualidade | `check` 33 arquivos · `test:navegacao` 23 · `test:importador` 17 · `verificar:dados` íntegro · deploy `live` |
+| App | IndexedDB **v2** (invalida cache ao trocar de edição) · SW com 17 precaches · Modo Kindle, swipe, seletor de capítulos, gaveta com 5 ações · Home em **grade/lista** · **instalar app → conteúdo offline** (Ajustes) |
+| Qualidade | `check` 34 arquivos · `test:navegacao` 23 · `test:importador` 17 · `verificar:dados` íntegro · deploy `live` |
 
 ### 12.3 Comandos do dia a dia
 
@@ -683,6 +702,7 @@ npm run deploy:render                     # cria/atualiza o serviço no Render e
 | 9 | Git no `/sdcard` reclama de *dubious ownership* | `git config --global --add safe.directory '/sdcard/Download/Projeto Biblia'` |
 | 10 | `pkill -f 'nome.sh'` mata o próprio shell | use `pgrep -af '[n]ome.sh'` / `kill <pid>` |
 | 11 | Procurar a base de terceiros (SQLite `biblia_arc.db` / ARC 2009) ou o script `importar-ccb.mjs` | foram **removidos de propósito** (outra edição, não é a da CCB). O texto oficial vem do leitor da CCB; a contagem de referência é `data/gabarito-versoes.json` |
+| 12 | Elemento com `hidden` que continua visível | CSS do autor (`display: flex/grid`, ex.: `.icon-btn`) sobrescreve o `hidden` do navegador | regra global `[hidden] { display: none !important; }` no `main.css` — não remova |
 
 ### 12.5 Receitas para tarefas comuns
 

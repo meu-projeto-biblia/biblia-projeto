@@ -1,7 +1,8 @@
 /**
  * ============================================================================
- *  Settings.js — Ajustes: download offline, chaves de IA, armazenamento
- *  (Etapa 3.3 + 4.1 + 6.2)
+ *  Settings.js — Ajustes: instalar aplicativo (PWA) → conteúdo offline,
+ *  chaves de IA e armazenamento. A configuração técnica (Supabase) e os dados
+ *  de diagnóstico ficam no “modo avançado” (7 toques na versão, em Sobre).
  * ============================================================================
  */
 import { el, limpar, numeroBr, formatarData, toast } from '../utils/dom.js';
@@ -10,8 +11,9 @@ import { adicionarChave, PROVEDORES, listarChaves } from '../services/aiService.
 import { estadoSalvo, medirArmazenamento, verificarDownload, descreverEstado, pedirPersistencia } from '../utils/downloader.js';
 import { sincronizarFavoritos } from '../services/bibliaService.js';
 import { configurarSupabase, configuracaoAtual, desconectarSupabase } from '../services/supabaseClient.js';
-import { getUserId, getDeviceId } from '../utils/device.js';
+import { getUserId, getDeviceId, getPrefs, setPref } from '../utils/device.js';
 import { falarComSw } from '../utils/registerSw.js';
+import { estaInstalado, podeInstalar, instalar, ehIOS } from '../utils/install.js';
 
 /**
  * @param {HTMLElement} container
@@ -32,13 +34,22 @@ export function renderAjustes(container, opts) {
 
   const montar = (extra = {}) => {
     limpar(container);
+    const avancado = Boolean(getPrefs().modoAvancado);
+    // Só libera o download do conteúdo DEPOIS de instalar — quando o navegador
+    // oferece a instalação (Android/desktop Chromium). No iOS ou em navegadores
+    // sem prompt, o download fica liberado (as instruções aparecem na seção 1).
+    const precisaInstalar = !estaInstalado() && podeInstalar();
+
+    container.append(painelInstalar(() => montar()));
     container.append(
-      painelDownload(extra.estadoDownload ?? estadoDownload, onIniciarDownload, onCancelarDownload, (e) => montar({ estadoDownload: e })),
+      painelDownload(extra.estadoDownload ?? estadoDownload, onIniciarDownload, onCancelarDownload, (e) => montar({ estadoDownload: e }), {
+        bloqueado: precisaInstalar,
+      }),
     );
-    container.append(painelSupabase(opts, onAtualizar));
+    if (avancado) container.append(painelSupabase(opts, onAtualizar));
     container.append(painelChavesIA(onAtualizar));
     container.append(painelArmazenamento(onLimparConteudo, onAtualizar));
-    container.append(painelSobre());
+    container.append(painelSobre(avancado, () => montar()));
   };
 
   montar();
@@ -74,16 +85,64 @@ export function renderAjustes(container, opts) {
   return { montar };
 }
 
-/** Painel "Descarregar Aplicativo" — barra de progresso e log por livro. */
-function painelDownload(estado, onIniciar, onCancelar, refletir) {
+/** Painel 1: instalação do PWA — botão REAL de instalar (quando disponível). */
+function painelInstalar(recarregar) {
+  const instalado = estaInstalado();
+  const disponivel = podeInstalar();
+
+  const conteudo = el('div');
+  if (instalado) {
+    conteudo.append(el('p', { class: 'campo__ajuda' },
+      '✅ Instalado — você já está usando o aplicativo em tela cheia.'));
+  } else if (disponivel) {
+    conteudo.append(
+      el('button', {
+        class: 'btn btn--filled btn--full',
+        type: 'button',
+        onclick: async (evento) => {
+          evento.target.disabled = true;
+          evento.target.textContent = 'Abrindo instalação…';
+          const resultado = await instalar();
+          if (resultado === 'instalado') toast('Aplicativo instalado!', 'ok');
+          else if (resultado === 'recusado') toast('Instalação cancelada — dá para instalar depois', 'info');
+          else toast('O navegador não abriu o prompt — use o menu do navegador', 'info', 4000);
+          recarregar?.();
+        },
+      }, 'Instalar aplicativo'),
+    );
+  } else if (ehIOS()) {
+    conteudo.append(
+      el('ol', { class: 'lista-passos' },
+        el('li', {}, 'Toque em Compartilhar (o quadrado com a seta ↑) na barra do Safari.'),
+        el('li', {}, 'Escolha “Adicionar à Tela de Início”.'),
+        el('li', {}, 'Abra a Bíblia pelo ícone criado e volte aqui para baixar o conteúdo.'),
+      ),
+    );
+  } else {
+    conteudo.append(el('p', { class: 'campo__ajuda' },
+      'Abra o menu do navegador (⋮) e escolha “Instalar aplicativo” ou “Adicionar à tela inicial”. ' +
+      'No Chrome/Edge (Android ou computador) o botão aparece aqui automaticamente.'));
+  }
+
+  return el('section', { class: 'painel' },
+    el('p', { class: 'painel__titulo' }, '1 · Aplicativo'),
+    el('p', { class: 'painel__texto' },
+      'Instale a Bíblia na tela de início para abrir em tela cheia, como um app comum. ' +
+      'Depois de instalar, baixe o conteúdo na seção abaixo para ler sem internet.'),
+    conteudo,
+  );
+}
+
+/** Painel 2: conteúdo offline — barra de progresso e log por livro. */
+function painelDownload(estado, onIniciar, onCancelar, refletir, { bloqueado = false } = {}) {
   const descricao = descreverEstado(estado);
   const ativo = Boolean(estado?.ativo);
 
   const painel = el('section', { class: 'painel' },
-    el('p', { class: 'painel__titulo' }, 'Descarregar Aplicativo'),
+    el('p', { class: 'painel__titulo' }, '2 · Bíblia offline (conteúdo)'),
     el('p', { class: 'painel__texto' },
-      'Grava os 66 livros no IndexedDB em lotes, livro por livro, para leitura 100% offline. ' +
-      'A tela continua responsiva durante o download.'),
+      'Grava os 66 livros (31.105 versículos) no aparelho, livro por livro, para leitura 100% ' +
+      'offline. A tela continua responsiva durante o download.'),
     el('div', { class: 'progress progress--grande', role: 'progressbar' },
       el('div', { class: 'progress__bar', style: { width: `${descricao.porcentagem}%` } })),
     el('p', { class: 'progress__label', style: { marginTop: '6px' } },
@@ -91,20 +150,27 @@ function painelDownload(estado, onIniciar, onCancelar, refletir) {
     el('p', { class: 'painel__texto', style: { marginTop: '6px' } }, descricao.detalhe),
   );
 
+  if (bloqueado) {
+    painel.append(el('p', { class: 'campo__ajuda', style: { marginTop: '10px', color: 'var(--md-warning)' } },
+      '🔒 Instale o aplicativo primeiro (seção 1 acima) — depois o download do conteúdo fica liberado.'));
+  }
+
   const acoes = el('div', { class: 'painel__linha', style: { marginTop: '12px' } },
     el('button', {
       class: 'btn btn--filled',
       type: 'button',
-      disabled: ativo,
+      disabled: ativo || bloqueado,
       onclick: async (evento) => {
         evento.target.disabled = true;
         evento.target.textContent = 'Baixando…';
         const controle = onIniciar?.((novoEstado) => refletir?.(novoEstado));
         if (controle?.promessa) await controle.promessa;
         evento.target.disabled = false;
-        evento.target.textContent = 'Descarregar Aplicativo';
+        evento.target.textContent = 'Baixar Bíblia completa';
       },
-    }, estado?.status === 'concluido' ? 'Verificar novamente' : 'Descarregar Aplicativo'),
+    }, bloqueado
+      ? 'Bloqueado — instale o app primeiro'
+      : estado?.status === 'concluido' ? 'Verificar novamente' : 'Baixar Bíblia completa'),
     el('button', {
       class: 'btn btn--danger',
       type: 'button',
@@ -235,35 +301,64 @@ function painelArmazenamento(onLimparConteudo, onAtualizar) {
   );
 }
 
-/** Painel "Sobre" com diagnóstico do PWA. */
-function painelSobre() {
+/** Painel “Sobre” simplificado (o modo avançado revela os dados técnicos). */
+function painelSobre(avancado = false, aoTrocarModo) {
   const painel = el('section', { class: 'painel' },
     el('p', { class: 'painel__titulo' }, 'Sobre'),
     el('p', { class: 'painel__texto' },
-      'Bíblia ARC — PWA offline-first (Vanilla JS + Vite + IndexedDB + Supabase + Render).'),
-    el('div', { class: 'painel__stats' },
-      el('div', { class: 'stat' },
-        el('span', { class: 'stat__valor', dataset: { swVersao: 'true' } }, '—'),
-        el('span', { class: 'stat__rotulo' }, 'service worker'),
-      ),
-      el('div', { class: 'stat' },
-        el('span', { class: 'stat__valor' }, getUserId().slice(0, 8)),
-        el('span', { class: 'stat__rotulo' }, 'UUID anônimo'),
-      ),
-      el('div', { class: 'stat' },
-        el('span', { class: 'stat__valor' }, getDeviceId().slice(0, 8)),
-        el('span', { class: 'stat__rotulo' }, 'dispositivo'),
-      ),
-      el('div', { class: 'stat' },
-        el('span', { class: 'stat__valor' }, 'ARC 1948'),
-        el('span', { class: 'stat__rotulo' }, 'texto (edição da CCB)'),
-      ),
-    ),
+      'Bíblia ARC — Almeida Revista e Corrigida, edição 1948 (o texto usado pela CCB). ' +
+      '66 livros · 31.105 versículos · 1.935 títulos de seção.'),
     el('p', { class: 'campo__ajuda' },
-      'Chaves de IA cadastradas: ', el('b', {}, String(listarChaves().length)),
-      ' · Último download: ', el('b', { dataset: { ultimoDownload: 'true' } }, '…'),
-    ),
+      'Último download: ', el('b', { dataset: { ultimoDownload: 'true' } }, '…'),
+      ' · Código MIT · texto bíblico © SBB (uso pessoal).'),
   );
+
+  // Versão: 7 toques ligam/desligam o modo avançado (config técnica oculta).
+  const versao = el('p', {
+    class: 'campo__ajuda',
+    style: { marginTop: '8px' },
+    title: 'Toque 7 vezes para o modo avançado',
+  }, `Versão 1.0.0${avancado ? ' · modo avançado' : ''}`);
+  let toques = 0;
+  let timer = null;
+  versao.addEventListener('click', () => {
+    toques += 1;
+    clearTimeout(timer);
+    timer = setTimeout(() => { toques = 0; }, 900);
+    if (toques >= 7) {
+      toques = 0;
+      const novo = !getPrefs().modoAvancado;
+      setPref('modoAvancado', novo);
+      toast(novo ? 'Modo avançado ativado' : 'Modo avançado desativado', 'info');
+      aoTrocarModo?.();
+    }
+  });
+  painel.append(versao);
+
+  if (avancado) {
+    painel.append(
+      el('div', { class: 'painel__stats' },
+        el('div', { class: 'stat' },
+          el('span', { class: 'stat__valor', dataset: { swVersao: 'true' } }, '—'),
+          el('span', { class: 'stat__rotulo' }, 'service worker'),
+        ),
+        el('div', { class: 'stat' },
+          el('span', { class: 'stat__valor' }, getUserId().slice(0, 8)),
+          el('span', { class: 'stat__rotulo' }, 'UUID anônimo'),
+        ),
+        el('div', { class: 'stat' },
+          el('span', { class: 'stat__valor' }, getDeviceId().slice(0, 8)),
+          el('span', { class: 'stat__rotulo' }, 'dispositivo'),
+        ),
+      ),
+      el('p', { class: 'campo__ajuda' },
+        'Chaves de IA cadastradas: ', el('b', {}, String(listarChaves().length))),
+    );
+    falarComSw({ type: 'SW_VERSION' }, { timeout: 2500 }).then((r) => {
+      const alvo = painel.querySelector('[data-sw-versao]');
+      if (alvo) alvo.textContent = r?.version ? `v${r.version}` : 'inativo';
+    });
+  }
 
   // Último download vem do meta do IndexedDB (assíncrono, não bloqueia o render).
   estadoSalvo()
@@ -272,11 +367,6 @@ function painelSobre() {
       if (alvo) alvo.textContent = est?.terminadoEm ? formatarData(est.terminadoEm) : '—';
     })
     .catch(() => null);
-
-  falarComSw({ type: 'SW_VERSION' }, { timeout: 2500 }).then((r) => {
-    const alvo = painel.querySelector('[data-sw-versao]');
-    if (alvo) alvo.textContent = r?.version ? `v${r.version}` : 'inativo';
-  });
 
   return painel;
 }
@@ -312,7 +402,7 @@ function painelSupabase(opts, onAtualizar) {
   }[atual.origem];
 
   return el('section', { class: 'painel' },
-    el('p', { class: 'painel__titulo' }, 'Conexão Supabase'),
+    el('p', { class: 'painel__titulo' }, 'Conexão Supabase (modo avançado)'),
     el('p', { class: 'painel__texto' },
       'Cole a URL do projeto e a chave PÚBLICA (publishable/anon) para habilitar leitura remota, ' +
       'favoritos sincronizados e os RPCs de similaridade/Textus. Nunca use aqui a chave secreta ' +

@@ -64,6 +64,11 @@
 
 * { box-sizing: border-box; }
 
+/* O atributo `hidden` vale SEMPRE: sem isto, um `display: flex/grid` do autor
+   (ex.: .icon-btn, .font-rail, .app) sobrescreve o `display: none` do
+   navegador e o elemento "oculto" continua aparecendo. */
+[hidden] { display: none !important; }
+
 html, body {
   margin: 0;
   padding: 0;
@@ -379,3 +384,87 @@ a { color: var(--md-primary); }
 .semaforo__acoes { display: flex; gap: 4px; }
 .contadores { display: flex; gap: 14px; margin: 10px 0 4px; font-size: 0.72rem; color: var(--md-on-surface-variant); }
 .contadores b { color: var(--md-on-surface); }
+
+/* ==========================================================================
+   Home — filtro segmentado + visualização em lista (grade ⇄ lista)
+   ========================================================================== */
+.segmentado {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin: 4px 0 14px;
+  border: 1px solid #ffffff12;
+  border-radius: var(--md-shape-full);
+  background: var(--md-surface-2);
+}
+.segmentado__op {
+  flex: 1;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--md-shape-full);
+  background: transparent;
+  color: var(--md-on-surface-variant);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+.segmentado__op[aria-pressed="true"] {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+.lista-livros { display: flex; flex-direction: column; gap: 10px; }
+.item-livro {
+  display: grid;
+  grid-template-columns: 52px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #ffffff12;
+  border-radius: var(--md-shape-md);
+  background: var(--md-surface-1);
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.16s ease;
+}
+.item-livro:active { background: var(--md-surface-3); }
+.item-livro__sigla {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--md-shape-md);
+  background: color-mix(in srgb, var(--md-primary-container) 55%, transparent);
+  color: var(--md-on-primary-container);
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+.item-livro__info { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.item-livro__nome { font-size: 0.9rem; font-weight: 600; }
+.item-livro__meta { font-size: 0.7rem; color: var(--md-on-surface-variant); }
+.item-livro__fim { display: flex; align-items: center; gap: 8px; }
+.item-livro__chevron { color: var(--md-on-surface-variant); font-size: 1.25rem; line-height: 1; }
+.tag-mini {
+  font-size: 0.6rem;
+  padding: 2px 8px;
+  border-radius: var(--md-shape-full);
+  background: color-mix(in srgb, var(--md-success) 28%, transparent);
+  white-space: nowrap;
+}
+.section-title__acoes { display: flex; align-items: center; gap: 6px; }
+.icon-btn--small { width: 36px; height: 36px; }
+.icon-btn--small svg { width: 19px; height: 19px; }
+
+/* ==========================================================================
+   Ajustes — instalação do PWA (passos manuais no iOS/navegadores sem prompt)
+   ========================================================================== */
+.lista-passos {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 0.78rem;
+  color: var(--md-on-surface-variant);
+  line-height: 1.5;
+}
+.lista-passos li { margin: 2px 0; }

@@ -3,8 +3,11 @@
  *  testar-navegacao.mjs — testes do `src/utils/historico.js`
  *  (npm run test:navegacao)  ·  roda em Node puro, sem DOM
  *
- *  Cobre o bug relatado “botão de voltar sem retorno”:
- *    • abrir livro/capítulo EMPILHA entrada (o Android volta de verdade);
+ *  Cobre o bug relatado “botão de voltar sem retorno” e o comportamento atual:
+ *    • abrir o leitor EMPILHA UMA entrada (o Android volta de verdade);
+ *    • trocar de capítulo (swipe/botões/seletor) SUBSTITUI a entrada — o “voltar”
+ *      cai direto na tela anterior (a Home tem o “Continuar” para retomar);
+ *    • raiz do app preservada ao substituir (deep link nunca “cai fora”);
  *    • “‹” fecha a gaveta → volta na trilha → vai para a Home → avisa;
  *    • popstate do sistema fecha camada sem repintar a rota;
  *    • navegação com replace não cresce a trilha.
@@ -82,7 +85,7 @@ function criarFake(hashInicial = '#/', { marcarRaiz = true } = {}) {
   return { ...f, nav, renders, avisos };
 }
 
-console.log('--- 1) abrir livro/capítulo empilha histórico (Android volta) ---');
+console.log('--- 1) abrir o leitor empilha 1 entrada; trocar de capítulo SUBSTITUI ---');
 {
   const t = criarFake('#/');
   t.nav.ir('#/livro/19/23');
@@ -90,22 +93,26 @@ console.log('--- 1) abrir livro/capítulo empilha histórico (Android volta) ---
   verificar('trilha interna = 1', t.nav.profundidade() === 1, String(t.nav.profundidade()));
   verificar('renderizou uma vez', t.renders.length === 1);
 
-  t.nav.empilhar('#/livro/19/24');
-  t.nav.ir('#/livro/19/25');
-  verificar('capítulos seguintes empilham (Home + 3 capítulos)', t.tamanho() === 4, String(t.tamanho()));
+  // Troca de capítulo (swipe/botões/seletor) substitui a entrada do leitor.
+  t.nav.substituir('#/livro/19/24');
+  t.nav.substituir('#/livro/19/25');
+  verificar('hash acompanha o último capítulo', t.hash() === '#/livro/19/25', t.hash());
+  verificar('capítulos NÃO empilham (Home + leitor = 2 entradas)', t.tamanho() === 2, String(t.tamanho()));
 
   const acao = t.nav.voltar();
-  verificar('“‹” usa o histórico (volta ao capítulo anterior)', acao === 'historico', acao);
-  verificar('rota restaurada para o capítulo anterior', t.hash() === '#/livro/19/24', t.hash());
+  verificar('“‹” cai direto na tela anterior (Home), sem andar capítulo por capítulo',
+    acao === 'historico' && t.hash() === '#/', `${acao} ${t.hash()}`);
   verificar('aoPop manda renderizar', t.nav.aoPop(t.eventoAtual()) === 'rota-restaurada');
 }
 
-console.log('--- 2) deep link direto no capítulo (sem trilha) ---');
+console.log('--- 2) deep link direto no capítulo (raiz preservada ao trocar capítulo) ---');
 {
   const t = criarFake('#/livro/43/3');
   verificar('trilha interna = 0', t.nav.profundidade() === 0);
+  t.nav.substituir('#/livro/43/4'); // troca de capítulo logo no deep link
   const acao = t.nav.voltar();
-  verificar('“‹” leva para a Home quando não há trilha', acao === 'home' && t.hash() === '#/', `${acao} ${t.hash()}`);
+  verificar('“‹” leva para a Home mesmo após trocar capítulo (raiz preservada)',
+    acao === 'home' && t.hash() === '#/', `${acao} ${t.hash()}`);
 }
 
 console.log('--- 3) já na Home: avisa em vez de ficar mudo ---');

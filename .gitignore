@@ -39,6 +39,23 @@ Thumbs.db
 *.swp
 *~
 
+# ===== AGENTES DE IA (arquivos locais — NÃO versionados) =====
+# As regras de leitura automática (openrules.md e CLAUDE.md) ficam só na máquina/
+# aparelho: o mirror (scripts/sincronizar.sh, via tar) as leva ao workspace de
+# build, mas o Git não as rastreia. Para versioná-las um dia, remova as 2 linhas
+# abaixo (openrules.md / CLAUDE.md) e faça o commit normalmente.
+openrules.md
+CLAUDE.md
+# Estado/cache/segredos locais de cada ferramenta:
+.claude/settings.local.json
+.claude/*.local.json
+.cline/
+.continue/
+.opencode/
+.aider*
+*.agent.log
+.ai-scratch/
+
 # ===== TERMUX / ANDROID =====
 .storage
 *.tmp

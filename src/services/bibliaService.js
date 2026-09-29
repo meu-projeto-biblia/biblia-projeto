@@ -27,6 +27,7 @@ import {
   removerFavoritoLocal,
   listarFavoritos,
   favoritosPendentes,
+  getProgresso,
   salvarProgresso,
   listarProgresso,
 } from './localDb.js';
@@ -381,6 +382,14 @@ export { listarFavoritos };
 // ---------------------------------------------------------------------------
 // Progresso de leitura
 // ---------------------------------------------------------------------------
+/**
+ * Registra o progresso de leitura (chamado a cada capítulo renderizado).
+ *   • `porcentagem` = capítulo MAIS DISTANTE alcançado ÷ total (cap. 1 de 50 = 2%;
+ *     último capítulo = 100%); revisitar capítulo anterior NÃO regride a barra;
+ *   • `capitulo` = posição atual (usada pelo “Continuar leitura”);
+ *   • grava primeiro no IndexedDB (offline-first) e sincroniza com o Supabase
+ *     em segundo plano (não atrasa a abertura do capítulo).
+ */
 export async function registrarProgresso({
   livro_id,
   nome,
@@ -389,22 +398,33 @@ export async function registrarProgresso({
   totalCapitulos,
   versiculo = 1,
 }) {
-  const porcentagem =
-    Math.round(((Number(capitulo) - 1) / Math.max(1, Number(totalCapitulos))) * 10000) / 100;
+  const total = Math.max(1, Number(totalCapitulos));
+  const capituloAtual = Math.max(1, Number(capitulo) || 1);
+
+  // Sem `capitulo_max` (registros antigos), reconstrói a partir da porcentagem.
+  const anterior = await getProgresso(Number(livro_id)).catch(() => null);
+  const maxAnterior =
+    Number(anterior?.capitulo_max) ||
+    Math.round(((Number(anterior?.porcentagem) || 0) / 100) * total);
+  const capituloMax = Math.max(capituloAtual, maxAnterior);
+
+  const porcentagem = Math.round((capituloMax / total) * 10000) / 100;
   const registro = {
     livro_id: Number(livro_id),
     nome,
     abreviacao,
-    capitulo: Number(capitulo),
+    capitulo: capituloAtual,
+    capitulo_max: capituloMax,
     versiculo: Number(versiculo),
-    totalCapitulos: Number(totalCapitulos),
+    totalCapitulos: total,
     porcentagem,
   };
   await salvarProgresso(registro);
 
+  // Sync remoto em segundo plano: falha de rede não afeta a leitura.
   if (supabaseConfigurado && navigator.onLine) {
     const userId = getUserId();
-    await query((sb) =>
+    query((sb) =>
       sb.from('progresso_leitura').upsert(
         {
           user_id: userId,
@@ -415,7 +435,7 @@ export async function registrarProgresso({
         },
         { onConflict: 'user_id,livro_id' },
       ),
-    );
+    ).catch(() => null);
   }
   return registro;
 }
