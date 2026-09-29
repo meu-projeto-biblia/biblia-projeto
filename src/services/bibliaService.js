@@ -363,7 +363,7 @@ export async function sincronizarFavoritos() {
       capitulo: f.versiculos?.capitulo,
       numero: f.versiculos?.versiculo, // cache local usa `numero`
       texto: f.versiculos?.texto,
-      referencia: `${f.versiculos?.livros?.abreviacao || ''} ${f.versiculos?.capitulo || ''}:${
+      referencia: `${f.versiculos?.livros?.nome || ''} ${f.versiculos?.capitulo || ''}:${
         f.versiculos?.versiculo || ''
       }`.trim(),
       nota: f.nota,
@@ -471,6 +471,21 @@ function similaridadeLocal(texto, candidatos, limite) {
     .slice(0, limite);
 }
 
+/**
+ * Enriquece resultados com o NOME COMPLETO do livro (`livro`) — a interface
+ * nunca mostra abreviações (Gn, Sl…). Se o catálogo local faltar, devolve a
+ * lista original sem quebrar.
+ */
+async function comNomeDoLivro(lista) {
+  try {
+    const livros = await getAll(STORES.livros);
+    const mapa = new Map(livros.map((l) => [Number(l.id), l.nome]));
+    return lista.map((r) => ({ ...r, livro: mapa.get(Number(r.livro_id)) || r.livro || '' }));
+  } catch {
+    return lista;
+  }
+}
+
 /** Versículos similares: RPC no Supabase (pg_trgm) → fallback local. */
 export async function buscarSimilares(versiculo, { limite = 10 } = {}) {
   if (supabaseConfigurado && navigator.onLine) {
@@ -482,14 +497,17 @@ export async function buscarSimilares(versiculo, { limite = 10 } = {}) {
         p_fonte: 'arc',
       }),
     );
-    if (data?.length) return { resultados: data, origem: 'supabase' };
+    if (data?.length) return { resultados: await comNomeDoLivro(data), origem: 'supabase' };
   }
   const candidatos = (await getMeta('similaridade_cache', null)) || (await getAll(STORES.versiculos));
   const amostra = candidatos.slice(0, 4000);
   if (amostra.length && !(await getMeta('similaridade_cache', null))) {
     await setMeta('similaridade_cache', amostra);
   }
-  return { resultados: similaridadeLocal(versiculo.texto, amostra, limite), origem: 'local' };
+  return {
+    resultados: await comNomeDoLivro(similaridadeLocal(versiculo.texto, amostra, limite)),
+    origem: 'local',
+  };
 }
 
 /** Textus Receptus de um versículo (RPC → IndexedDB → null). */

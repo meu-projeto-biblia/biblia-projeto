@@ -217,7 +217,7 @@ export function criarBottomSheet({ onAbrirVersiculo } = {}) {
               },
             },
               el('span', { class: 'item-lista__ref' },
-                `${r.livro || r.abreviacao || ''} ${r.capitulo}:${r.versiculo}`.trim()),
+                `${r.livro || ''} ${r.capitulo}:${r.versiculo ?? r.numero}`.trim()),
               el('span', { class: 'item-lista__texto' }, r.texto),
               el('span', { class: 'item-lista__meta' },
                 `similaridade ${Math.round((r.similaridade || 0) * 100)}%`),

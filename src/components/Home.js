@@ -38,6 +38,9 @@ export function renderHome(container, estado) {
   limpar(container);
   const frag = document.createDocumentFragment();
 
+  /** Nome completo do livro (a interface nunca mostra abreviações). */
+  const nomeDoLivro = (id) => livros.find((l) => Number(l.id) === Number(id))?.nome || '';
+
   // ---------------- Continuar leitura ----------------
   if (continuar) {
     frag.append(
@@ -109,7 +112,7 @@ export function renderHome(container, estado) {
             onclick: () => onAbrirVersiculo?.(v),
           },
             el('span', { class: 'item-lista__ref' },
-              `${v.livro_nome || v.abreviacao || ''} ${v.capitulo}:${v.numero}`.trim()),
+              `${v.livro_nome || nomeDoLivro(v.livro_id)} ${v.capitulo}:${v.numero}`.trim()),
             el('span', { class: 'item-lista__texto' }, v.texto),
           ),
         );
@@ -163,7 +166,6 @@ export function renderHome(container, estado) {
           'aria-label': rotuloAcessivel,
           onclick: () => onAbrirLivro?.(livro, progresso?.capitulo || 1),
         },
-          el('span', { class: 'item-livro__sigla' }, livro.abreviacao),
           el('span', { class: 'item-livro__info' },
             el('span', { class: 'item-livro__nome' }, livro.nome),
             el('span', { class: 'item-livro__meta' },
@@ -191,7 +193,6 @@ export function renderHome(container, estado) {
         onclick: () => onAbrirLivro?.(livro, progresso?.capitulo || 1),
       },
         el('span', { class: 'card-livro__badge' }, offline ? 'offline' : `${livro.total_capitulos} cap.`),
-        el('span', { class: 'card-livro__sigla' }, livro.abreviacao),
         el('span', { class: 'card-livro__nome' }, livro.nome),
         el('span', { class: 'card-livro__meta' },
           progresso ? `${lidos} de ${livro.total_capitulos} capítulos · ${porcentagem}%` : 'Não iniciado'),

@@ -251,13 +251,13 @@ a { color: var(--md-primary); }
   transition: transform 0.14s ease, box-shadow 0.16s ease;
 }
 .card-livro:active { transform: scale(0.985); box-shadow: var(--md-elev-3); }
-.card-livro__sigla {
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: var(--md-primary);
-  letter-spacing: -0.02em;
+.card-livro__nome {
+  font-family: var(--font-serif);
+  font-size: 1.02rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--md-on-surface);
 }
-.card-livro__nome { font-size: 0.82rem; color: var(--md-on-surface); line-height: 1.25; }
 .card-livro__meta { font-size: 0.68rem; color: var(--md-on-surface-variant); }
 .card-livro__badge {
   position: absolute;
@@ -431,7 +431,7 @@ a { color: var(--md-primary); }
 .lista-livros { display: flex; flex-direction: column; gap: 10px; }
 .item-livro {
   display: grid;
-  grid-template-columns: 52px 1fr auto;
+  grid-template-columns: 1fr auto;
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
@@ -443,19 +443,12 @@ a { color: var(--md-primary); }
   transition: background 0.16s ease;
 }
 .item-livro:active { background: var(--md-surface-3); }
-.item-livro__sigla {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  border-radius: var(--md-shape-md);
-  background: color-mix(in srgb, var(--md-primary-container) 55%, transparent);
-  color: var(--md-on-primary-container);
-  font-size: 0.92rem;
-  font-weight: 700;
-}
 .item-livro__info { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.item-livro__nome { font-size: 0.9rem; font-weight: 600; }
+.item-livro__nome {
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  font-weight: 600;
+}
 .item-livro__meta { font-size: 0.7rem; color: var(--md-on-surface-variant); }
 .item-livro__fim { display: flex; align-items: center; gap: 8px; }
 .item-livro__chevron { color: var(--md-on-surface-variant); font-size: 1.25rem; line-height: 1; }
@@ -491,8 +484,7 @@ a { color: var(--md-primary); }
 /* ---------- Celulares pequenos (até 359px) ---------- */
 @media (max-width: 359px) {
   .grid-livros { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
-  .item-livro { grid-template-columns: 44px 1fr auto; gap: 10px; padding: 10px 12px; }
-  .item-livro__sigla { width: 44px; height: 44px; font-size: 0.82rem; }
+  .item-livro { gap: 10px; padding: 10px 12px; }
   .segmentado__op { font-size: 0.72rem; }
   .capitulo__nav { gap: 8px; flex-wrap: wrap; }
   .capitulo__nav .btn { padding-inline: 10px; }

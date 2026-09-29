@@ -81,6 +81,7 @@ As views de compatibilidade `v_*` foram **removidas** (deixaram de fazer sentido
 | 15 | **Gesto de passar página confiável** | `.leitor` com `touch-action: pan-y` + `overscroll-behavior-x: none`; toques que começam nas **bordas** são ignorados (lá o gesto é do sistema = voltar); limites tolerantes (≥ 50 px, ≤ 35°, ≤ 900 ms) |
 | 16 | **Leitor sem ruído** | removida a fileira de etiquetas do capítulo (“Salvo no aparelho · N versículos · X% do livro · Jl 2/3”) e o subtítulo repetido da App Bar no leitor (o título já mostra o capítulo) |
 | 17 | **Puxar para atualizar** | gesto próprio: com a página no topo, arrastar do topo para baixo (toque começando na metade de cima da tela) exibe um indicador circular que gira; soltar após ~110 px **recarrega a página**. Funciona também no **app instalado** (onde não existe pull-to-refresh nativo) e não interfere no swipe de capítulos |
+| 18 | **Nomes completos (sem siglas)** | a interface **não mostra mais abreviações** de livro: cards e lista da Home usam o **nome completo** como título (tipografia serifada); busca, favoritos e similaridade resolvem o nome pelo catálogo (`Gn`, `Sl`… saíram da tela) |
 
 ---
 
