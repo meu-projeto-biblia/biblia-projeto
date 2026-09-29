@@ -575,25 +575,6 @@ a { color: var(--md-primary); }
   text-decoration: underline;
 }
 
-/* Selo de pedidos no botão do painel (🛡️) */
-#btn-painel { position: relative; }
-#btn-painel[data-pendentes]:not([data-pendentes="0"])::after {
-  content: attr(data-pendentes);
-  position: absolute;
-  top: 4px;
-  right: 2px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--md-error);
-  color: #3b0a08;
-  font-size: 0.62rem;
-  font-weight: 700;
-  display: grid;
-  place-items: center;
-}
-
 /* Fila do painel: borda por situação */
 .item-lista[data-status="pendente"] { border-color: color-mix(in srgb, var(--md-warning) 45%, transparent); }
 .item-lista[data-status="permitido"] { border-color: color-mix(in srgb, var(--md-success) 40%, transparent); }

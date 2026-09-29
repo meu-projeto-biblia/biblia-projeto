@@ -343,18 +343,23 @@ async function renderLeitor() {
   const dados = await carregarCapitulo(livro.id, estado.capitulo);
 
   if (!dados?.versiculos?.length) {
+    const dono = temPainelLocal();
     view.replaceChildren(
       el('div', { class: 'painel' },
         el('p', { class: 'painel__titulo' }, 'Capítulo indisponível offline'),
         el('p', { class: 'painel__texto' },
           navigator.onLine
             ? 'Este capítulo não está no servidor nem no pacote estático. Confirme o schema e o seed (npm run db:seed).'
-            : 'Conecte-se à internet ou baixe a Bíblia completa em Ajustes → Descarregar Aplicativo.'),
-        el('button', {
-          class: 'btn btn--tonal btn--full',
-          type: 'button',
-          onclick: () => navegar('#/ajustes'),
-        }, 'Ir para Ajustes'),
+            : dono
+              ? 'Conecte-se à internet ou baixe a Bíblia completa em Ajustes → Descarregar Aplicativo.'
+              : 'Conecte-se à internet para abrir este capítulo.'),
+        dono
+          ? el('button', {
+              class: 'btn btn--tonal btn--full',
+              type: 'button',
+              onclick: () => navegar('#/ajustes'),
+            }, 'Ir para Ajustes')
+          : null,
       ),
     );
     return;
@@ -796,8 +801,6 @@ function ligarEventos() {
     );
   });
 
-  document.getElementById('btn-settings')?.addEventListener('click', () => navegar('#/ajustes'));
-
   document.getElementById('btn-font-up')?.addEventListener('click', () => {
     aplicarFonte(estado.fonte + 1);
     document.getElementById('font-rail')?.setAttribute('data-ativo', 'true');
@@ -835,33 +838,15 @@ function ligarEventos() {
 // ---------------------------------------------------------------------------
 // Portaria + painel: helpers de UI (botões da App Bar, sino e splash)
 // ---------------------------------------------------------------------------
-/** Esconde/mostra os botões conforme o acesso: ⚙️ e 🛡️ só para o dono. */
+/** App Bar: o link principal mostra SÓ a Bíblia — nem para o dono existe botão
+ *  de administração aqui. O painel abre pela URL `#/painel` (ou pelo link da
+ *  tela de acesso); Ajustes só pelo painel. Aqui cuidamos apenas do botão de
+ *  favoritos (recurso de leitura) e do sino do dono. */
 function atualizarBotoesDeAdmin() {
-  const admin = temPainelLocal();
-  const btnSettings = document.getElementById('btn-settings');
-  if (btnSettings) btnSettings.hidden = !(admin && gateLiberado);
   const btnFavoritos = document.getElementById('btn-favoritos');
   if (btnFavoritos) btnFavoritos.hidden = !gateLiberado;
 
-  const acoes = document.querySelector('.app-bar__actions');
-  if (acoes) {
-    let botao = document.getElementById('btn-painel');
-    if (admin && !botao) {
-      botao = el('button', {
-        id: 'btn-painel',
-        class: 'icon-btn',
-        type: 'button',
-        title: 'Painel do administrador',
-        'aria-label': 'Painel do administrador',
-        html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z"/></svg>',
-      });
-      botao.addEventListener('click', () => navegar('#/painel'));
-      acoes.prepend(botao);
-    }
-    if (botao) botao.hidden = !admin;
-  }
-
-  if (!admin && sinoTimer) {
+  if (!temPainelLocal() && sinoTimer) {
     clearInterval(sinoTimer);
     sinoTimer = null;
   }
@@ -873,8 +858,6 @@ function iniciarSinoDoPainel() {
   const verificar = async () => {
     try {
       const r = await painelResumo();
-      const botao = document.getElementById('btn-painel');
-      if (botao) botao.dataset.pendentes = String(r.pendentes);
       document.title = r.pendentes > 0 ? `(${r.pendentes}) Bíblia ARC` : 'Bíblia ARC — Leitura Offline';
       if (r.pendentes > 0 && r.pendentes !== sinoUltimoPendentes) {
         sinoUltimoPendentes = r.pendentes;

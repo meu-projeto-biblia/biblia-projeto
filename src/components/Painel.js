@@ -109,8 +109,6 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
         el('span', { class: 'stat__rotulo' }, 'bloqueados'),
       ),
     );
-    const btn = document.getElementById('btn-painel');
-    if (btn) btn.dataset.pendentes = String(r.pendentes);
   };
 
   const acao = (item, status, rotulo, classe) =>
