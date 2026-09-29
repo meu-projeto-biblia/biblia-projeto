@@ -1,7 +1,8 @@
 /**
  * ============================================================================
  *  Home.js — tela inicial: lista dos 66 livros (grade OU lista) com barra de
- *  progresso + continuar leitura + busca no texto + filtro VT/NT segmentado.
+ *  progresso + continuar leitura + busca no texto + filtro por testamento
+ *  (Todos · Antigo · Novo).
  * ============================================================================
  */
 import { el, limpar, debounce } from '../utils/dom.js';
@@ -71,8 +72,8 @@ export function renderHome(container, estado) {
   // ---------------- Filtros (segmentado, sempre em uma linha) ----------------
   const filtros = [
     ['TODOS', 'Todos', 'Todos os livros'],
-    ['VT', 'VT', 'Velho Testamento'],
-    ['NT', 'NT', 'Novo Testamento'],
+    ['VT', 'Antigo', 'Antigo Testamento'],
+    ['NT', 'Novo', 'Novo Testamento'],
   ];
   const linhaFiltros = el('div', { class: 'segmentado', role: 'group', 'aria-label': 'Filtrar por testamento' });
   filtros.forEach(([valor, rotulo, titulo]) => {
@@ -137,7 +138,7 @@ export function renderHome(container, estado) {
 
   frag.append(el('div', { class: 'section-title' },
     el('h2', {},
-      testamento === 'NT' ? 'Novo Testamento' : testamento === 'VT' ? 'Velho Testamento' : 'Livros'),
+      testamento === 'NT' ? 'Novo Testamento' : testamento === 'VT' ? 'Antigo Testamento' : 'Livros'),
     el('span', { class: 'section-title__acoes' },
       el('span', {}, `${totalBaixados}/${visiveis.length} offline`),
       botaoVisualizacao,

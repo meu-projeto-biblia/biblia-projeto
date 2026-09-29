@@ -77,6 +77,7 @@ As views de compatibilidade `v_*` foram **removidas** (deixaram de fazer sentido
 | 11 | **Adaptação de tela (qualquer aparelho)** | `viewport-fit=cover` + `interactive-widget=resizes-content`; safe-area em tokens (`--safe-*`) na barra, sheet, toasts, rail e no `view` (inclusive laterais em paisagem); `clamp()` na tipografia e no padding de página (`--page-pad-*`); `100dvh` com fallback `vh` (app e sheet); Flexbox/Grid fluidos (grade `auto-fill`); **poucos breakpoints** (≤359 · ≥720 · ≥1080 · paisagem curta) centralizados no `main.css`; **largura por rota** (`.view[data-rota]`): **Home/Favoritos em largura total** (lista estica e a grade ganha colunas conforme a tela), leitura em coluna confortável (760→820px) e Ajustes com coluna de formulário (860→1120px); gaveta/barra limitadas a 560px no desktop; `@media (display-mode: standalone)` + `<html data-instalado>`; inputs com 16px |
 | 12 | **Atualização automática do app** | selo `dist/version.json` (único por build, servido **sempre pela rede**) — o app compara ao voltar ao primeiro plano e se **recarrega sozinho** quando há build nova; o SW (`1.0.1`) também recarrega quando uma atualização assume o controle. A barra “Nova versão disponível” foi removida (virou automático); no modo avançado há “Buscar atualização agora” |
 | 13 | **Diagnóstico rápido no aparelho** | abrir **`?debug=1`** mostra uma barrinha fixa com `largura · vis · mq720 · rota · build · sw` — para conferir qual build/layout está ativo sem DevTools |
+| 14 | **Sem códigos no filtro e instalação sempre acessível** | filtro da Home em palavras: **Todos · Antigo · Novo** (títulos completos em `title`/`aria-label`; seção “Antigo/Novo Testamento”). Ao desinstalar, a seção “Instalar aplicativo” volta a aparecer — se o navegador ainda não reofereceu o prompt, mostra **“Tentar instalar novamente”** (recarrega) e o botão real entra sozinho quando liberado |
 
 ---
 
@@ -407,7 +408,7 @@ antes de recriar, evitando *overloads* ambíguos.
 ### ETAPA 5 — Interface de leitura e gestos
 
 * `src/components/Reader.js` + `src/styles/reader.css` com **Material 3 Dark** nativo (tokens `--md-*`).
-* **Home** (`Home.js`): cards dos 66 livros com sigla, nome, capítulos, selo `offline`, **barra de progresso** de leitura, “Continuar leitura”, busca textual local e filtros VT/NT.
+* **Home** (`Home.js`): cards dos 66 livros com nome, capítulos, selo `offline`, **barra de progresso** de leitura, “Continuar leitura”, busca textual local e filtro por testamento em **Todos · Antigo · Novo**.
 * **Modo Kindle**: `data-kindle="true"` no `<html>` ⇒ `--reading-bg:#F5F1E6`, `Georgia/Baskerville`, `line-height:1.5` (persistido em prefs) — inclui ajuste do App Bar, chips e botões para manter contraste.
 * **Swipe** (`src/utils/swipe.js`): `touchstart/touchmove/touchend` com
   `distanciaMinima: 55px`, `distanciaMaximaVertical: 80px`, **`anguloMaximoGraus: 30°`** (calculado por `atan2(|dy|,|dx|)`), `tempoMaximoMs: 700`.

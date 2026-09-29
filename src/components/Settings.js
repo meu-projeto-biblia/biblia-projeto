@@ -118,9 +118,16 @@ function painelInstalar(recarregar) {
       ),
     );
   } else {
-    conteudo.append(el('p', { class: 'campo__ajuda' },
-      'Abra o menu do navegador (⋮) e escolha “Instalar aplicativo” ou “Adicionar à tela inicial”. ' +
-      'No Chrome/Edge (Android ou computador) o botão aparece aqui automaticamente.'));
+    conteudo.append(
+      el('button', {
+        class: 'btn btn--tonal btn--full',
+        type: 'button',
+        onclick: () => window.location.reload(),
+      }, 'Tentar instalar novamente'),
+      el('p', { class: 'campo__ajuda', style: { marginTop: '8px' } },
+        'O botão “Instalar aplicativo” aparece aqui assim que o navegador liberar. ' +
+        'Você também pode usar o menu do navegador (⋮) → “Instalar aplicativo” / “Adicionar à tela inicial”.'),
+    );
   }
 
   return el('section', { class: 'painel' },
