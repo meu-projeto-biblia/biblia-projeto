@@ -67,8 +67,8 @@ As views de compatibilidade `v_*` foram **removidas** (deixaram de fazer sentido
 | 1 | **Voltar do leitor cai na tela anterior** (não anda mais capítulo por capítulo) | troca de capítulo usa `substituir` (replaceState preservando a raiz); o “Continuar leitura” da Home retoma de onde parou |
 | 2 | **Seta de voltar “fantasma” na Home corrigida** | o CSS `.icon-btn` sobrescrevia o atributo `hidden`; `main.css` agora tem `[hidden] { display: none !important; }` |
 | 3 | **Home organizada** | filtro VT/NT virou **segmentado** (uma linha só) e há **alternância grade ⇄ lista** (preferência salva no aparelho); o convite de download saiu da Home |
-| 4 | **Instalação real do PWA** | Ajustes §1 “Aplicativo” → botão “Instalar aplicativo” (prompt nativo; iOS recebe as instruções manuais) — `src/utils/install.js` |
-| 5 | **Conteúdo offline depois de instalar** | Ajustes: enquanto a instalação está disponível, a seção “2 · Bíblia offline (conteúdo)” **só aparece depois de instalar** (fluxo sem avisos/bloqueios); no iOS e em navegadores sem prompt, o download fica disponível |
+| 4 | **Instalação real do PWA** | seção “Instalar aplicativo” nos Ajustes (prompt nativo; iOS recebe as instruções manuais) — `src/utils/install.js`; a seção **some quando o app já está instalado** |
+| 5 | **Conteúdo offline depois de instalar** | a seção “Bíblia offline (conteúdo)” **só aparece depois de instalar** (quando a instalação está disponível); no iOS e em navegadores sem prompt, o download fica disponível — sem avisos/bloqueios |
 | 6 | **Configuração técnica escondida** | “Conexão Supabase” e diagnósticos (SW/UUID/dispositivo) só aparecem no **modo avançado** — 7 toques na “Versão”, em Sobre |
 | 7 | **Sobre simplificado** | versão, edição do texto, último download e licenças — sem jargão técnico no modo padrão |
 | 8 | **Avisos e folgas do leitor** | dica “↔ Arraste na horizontal…” **removida** e fim de página enxuto (folgas de 120 px somadas ⇒ 40 px + 24 px) |

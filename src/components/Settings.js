@@ -41,7 +41,9 @@ export function renderAjustes(container, opts) {
     // prompt de instalação, o conteúdo fica disponível normalmente.
     const mostrarConteudo = estaInstalado() || !podeInstalar();
 
-    container.append(painelInstalar(() => montar()));
+    // Já instalado? A seção de instalação simplesmente não aparece (nada de
+    // status “instalado” na tela — quem está usando o app já sabe disso).
+    if (!estaInstalado()) container.append(painelInstalar(() => montar()));
     if (mostrarConteudo) {
       container.append(
         painelDownload(extra.estadoDownload ?? estadoDownload, onIniciarDownload, onCancelarDownload, (e) => montar({ estadoDownload: e })),
@@ -86,16 +88,12 @@ export function renderAjustes(container, opts) {
   return { montar };
 }
 
-/** Painel 1: instalação do PWA — botão REAL de instalar (quando disponível). */
+/** Painel de instalação do PWA — aparece só enquanto o app não está instalado. */
 function painelInstalar(recarregar) {
-  const instalado = estaInstalado();
   const disponivel = podeInstalar();
 
   const conteudo = el('div');
-  if (instalado) {
-    conteudo.append(el('p', { class: 'campo__ajuda' },
-      '✅ Instalado — você já está usando o aplicativo em tela cheia.'));
-  } else if (disponivel) {
+  if (disponivel) {
     conteudo.append(
       el('button', {
         class: 'btn btn--filled btn--full',
@@ -126,7 +124,7 @@ function painelInstalar(recarregar) {
   }
 
   return el('section', { class: 'painel' },
-    el('p', { class: 'painel__titulo' }, '1 · Aplicativo'),
+    el('p', { class: 'painel__titulo' }, 'Instalar aplicativo'),
     el('p', { class: 'painel__texto' },
       'Instale a Bíblia na tela de início para abrir em tela cheia, como um app comum — ' +
       'e depois baixe o conteúdo para ler sem internet.'),
@@ -140,7 +138,7 @@ function painelDownload(estado, onIniciar, onCancelar, refletir) {
   const ativo = Boolean(estado?.ativo);
 
   const painel = el('section', { class: 'painel' },
-    el('p', { class: 'painel__titulo' }, '2 · Bíblia offline (conteúdo)'),
+    el('p', { class: 'painel__titulo' }, 'Bíblia offline (conteúdo)'),
     el('p', { class: 'painel__texto' },
       'Grava os 66 livros (31.105 versículos) no aparelho, livro por livro, para leitura 100% ' +
       'offline. A tela continua responsiva durante o download.'),
