@@ -4,7 +4,7 @@
  *  O vite-plugin-pwa injeta a lista de precache em `self.__WB_MANIFEST`.
  * ========================================================================== */
 
-const SW_VERSION = '1.0.1';
+const SW_VERSION = '1.0.2';
 const STATIC_CACHE = `biblia-static-${SW_VERSION}`; // app shell precacheado
 const RUNTIME_CACHE = `biblia-runtime-${SW_VERSION}`; // assets pedidos em runtime
 const DATA_CACHE = `biblia-data-${SW_VERSION}`; // capítulos em JSON (/data/**)
@@ -90,9 +90,28 @@ async function cacheFirst(request, cacheName) {
   return response;
 }
 
+/** Rotas limpas do app (sem “#”) — entregues como shell (index.html). */
+const ROTAS_LIMPA = new Set(['/painel', '/painel/']);
+
 /** Network-First para navegação: rede → cache do shell → página offline. */
 async function handleNavigation(request) {
   const cache = await caches.open(PAGE_CACHE);
+
+  // Rota limpa (/painel): serve o shell — o arquivo do caminho pode nem existir.
+  if (ROTAS_LIMPA.has(new URL(request.url).pathname)) {
+    try {
+      const shell = await fetch('/index.html');
+      if (shell && shell.ok) {
+        await cache.put('/index.html', shell.clone());
+        return shell;
+      }
+    } catch {
+      /* offline: cai no cache abaixo */
+    }
+    const guardado = (await cache.match('/index.html')) || (await caches.match('/index.html'));
+    return guardado || (await caches.match(OFFLINE_URL)) || Response.error();
+  }
+
   try {
     const preload = await request.preloadResponse;
     const response = preload || (await fetch(request));

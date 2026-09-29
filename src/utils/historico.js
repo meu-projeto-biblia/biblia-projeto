@@ -29,13 +29,31 @@ export function criarNavegacao({
   let fecharCamadaViaHistorico = null; // idem, quando QUEM voltou foi o sistema
 
   const hashAtual = () => janela?.location?.hash || '';
+  const caminhoAtual = () => janela?.location?.pathname || '';
   const historico = janela?.history;
+
+  /**
+   * Rota limpa (sem “#”): o app pode abrir em /painel. Antes de empilhar um
+   * hash, a URL volta para a base (“/”) — sem isso o endereço viraria
+   * “/painel#/ajustes”.
+   */
+  function lancarBase() {
+    if (hashAtual()) return;
+    const caminho = caminhoAtual();
+    if (!caminho || caminho === '/') return;
+    try {
+      historico?.replaceState?.(historico.state, '', `/${janela.location.search || ''}`);
+    } catch {
+      /* ambiente sem replaceState — segue como está */
+    }
+  }
 
   /** Marca a entrada atual como raiz do app (chamada no bootstrap). */
   function marcarRaiz() {
     if (!historico?.replaceState) return false;
-    // Preserva o hash atual (deep link) e marca esta entrada como a raiz.
-    historico.replaceState({ app: true, raiz: true }, '', hashAtual() || '#/');
+    // Preserva o hash (deep link) ou a rota limpa (/painel) e marca como raiz.
+    const atual = hashAtual() || `${caminhoAtual()}${janela?.location?.search || ''}` || '#/';
+    historico.replaceState({ app: true, raiz: true }, '', atual);
     return true;
   }
 
@@ -46,6 +64,7 @@ export function criarNavegacao({
 
   /** Empilha uma rota. @returns boolean true se realmente empilhou */
   function empilhar(hash) {
+    lancarBase();
     const alvo = normalizar(hash);
     if (!historico || hashAtual() === alvo) return false;
     historico.pushState({ app: true, rota: alvo }, '', alvo); // NÃO dispara hashchange
@@ -55,6 +74,7 @@ export function criarNavegacao({
 
   /** Substitui a rota atual (não cresce a trilha). Preserva a marca de raiz. */
   function substituir(hash) {
+    lancarBase();
     const alvo = normalizar(hash);
     if (!historico || hashAtual() === alvo) return false;
     const raiz = Boolean((historico.state || {}).raiz);
@@ -79,11 +99,13 @@ export function criarNavegacao({
    */
   function voltar() {
     if (typeof fecharCamada === 'function' && fecharCamada() === true) return 'gaveta';
-    const hash = hashAtual() || '#/';
+    const hash = hashAtual();
+    const rotaLimpa = !hash && Boolean(caminhoAtual()) && caminhoAtual() !== '/';
 
     if (estaNaRaiz()) {
-      if (hash !== '#/' && hash !== '') {
-        ir('#/', { replace: true }); // deep link direto num capítulo, por ex.
+      if (rotaLimpa || (hash !== '#/' && hash !== '')) {
+        lancarBase();
+        ir('#/', { replace: true }); // deep link (hash ou rota limpa), por ex.
         return 'home';
       }
       aoVoltarSemTrilha();

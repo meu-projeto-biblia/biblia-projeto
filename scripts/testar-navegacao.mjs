@@ -189,5 +189,73 @@ console.log('--- 6) abas (Ajustes/Favoritos) empilham e voltam ---');
   verificar('não houve back() extra na raiz', t.hash() === '#/', t.hash());
 }
 
+console.log('--- 7) rota limpa /painel (link sem “#”) ---');
+{
+  // URL = pathname + hash, como o navegador resolve replaceState('#/x').
+  const aplicar = (atual, url) => {
+    if (!url) return atual;
+    if (url.startsWith('#')) return { ...atual, hash: url };
+    const [caminho, hash] = url.split('#');
+    return { pathname: caminho || atual.pathname, hash: hash ? `#${hash}` : '' };
+  };
+  const pilha = [{ state: null, url: { pathname: '/painel', hash: '' } }];
+  let indice = 0;
+  const janela = {
+    location: {
+      get hash() { return pilha[indice].url.hash; },
+      get pathname() { return pilha[indice].url.pathname; },
+      get search() { return ''; },
+    },
+    history: {
+      pushState(state, _titulo, url) {
+        pilha.splice(indice + 1);
+        pilha.push({ state, url: aplicar(pilha[indice].url, url) });
+        indice += 1;
+      },
+      replaceState(state, _titulo, url) {
+        pilha[indice] = { state, url: aplicar(pilha[indice].url, url) };
+      },
+      back() {
+        if (indice > 0) indice -= 1;
+      },
+      get state() {
+        return pilha[indice].state;
+      },
+    },
+  };
+  const avisos = [];
+  const nav = criarNavegacao({
+    janela,
+    aoRenderizar: () => {},
+    aoVoltarSemTrilha: () => avisos.push('aviso'),
+  });
+
+  nav.marcarRaiz();
+  verificar('raiz preserva a rota limpa (/painel sem “#”)',
+    janela.location.pathname === '/painel' && janela.location.hash === '',
+    `${janela.location.pathname}${janela.location.hash}`);
+  verificar('entrada marcada como raiz', nav.estaNaRaiz() === true);
+
+  nav.ir('#/ajustes');
+  verificar('sai da rota limpa antes de empilhar (nada de /painel#/ajustes)',
+    janela.location.pathname === '/' && janela.location.hash === '#/ajustes',
+    `${janela.location.pathname}${janela.location.hash}`);
+
+  nav.voltar();
+  nav.aoPop({ state: janela.history.state });
+  verificar('voltar cai na Home (base “/” sem hash)', janela.location.hash === '',
+    `${janela.location.pathname}${janela.location.hash}`);
+
+  pilha.length = 0;
+  pilha.push({ state: { app: true, raiz: true }, url: { pathname: '/painel', hash: '' } });
+  indice = 0;
+  const acao = nav.voltar();
+  verificar('“‹” na raiz da rota limpa leva para a Home',
+    acao === 'home' && janela.location.hash === '#/',
+    `${acao} ${janela.location.pathname}${janela.location.hash}`);
+  verificar('na raiz da rota limpa não dispara aviso de “já está na Home”', avisos.length === 0,
+    String(avisos.length));
+}
+
 console.log(`\n════════ ${ok} verificações OK · ${falhas} falhas ════════`);
 process.exit(falhas ? 1 : 0);

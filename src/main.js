@@ -215,9 +215,14 @@ async function marcarCorNoVersiculo({ versiculo, referencia, cor }) {
 // Rotas (hash): #/ · #/livro/<id>/<cap> · #/favoritos · #/ajustes · #/continuar
 // ---------------------------------------------------------------------------
 function rotaAtual() {
-  const hash = (location.hash || '#/').replace(/^#/, '');
+  const hash = (location.hash || '').replace(/^#/, '');
   const partes = hash.split('/').filter(Boolean);
-  if (!partes.length) return { nome: 'home' };
+  if (!partes.length) {
+    // Rota limpa (sem “#”): /painel — o link curto do painel do dono.
+    const limpa = (location.pathname || '').replace(/\/+$/, '').replace(/^\//, '');
+    if (limpa === 'painel') return { nome: 'painel' };
+    return { nome: 'home' };
+  }
   if (partes[0] === 'livro') {
     return { nome: 'leitor', livroId: Number(partes[1]), capitulo: Number(partes[2] || 1) };
   }
