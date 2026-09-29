@@ -657,6 +657,10 @@ npm run deploy:render -- --dry-run # mostra o payload do Render sem chamar a API
 * **Texto bíblico ARC**: Almeida Revista e Corrigida — verifique a licença da edição antes de redistribuir
   comercialmente; para produção, use uma fonte autorizada (Sociedade Bíblica) ou uma tradução de domínio público.
 * **Textus Receptus**: Scrivener 1894 (domínio público).
+* **Decisão de licenciamento (29/09/2026) — registrada:** este projeto fica em **uso pessoal/privado** com a
+  **ARC 1948**; **não publicar aberto ao público** com esse texto (© SBB/CCB). Se um dia for abrir, trocar a
+  edição por uma de domínio público/licença livre (**Almeida 1911**, **Bíblia Livre/BLIVRE**) ou obter
+  licença — o app já suporta a troca (§12.5, "Trocar de versão/edição").
 * Feito para rodar bem em celular modesto, com rede ruim e à luz de velas digitais. 📖
 
 ---
