@@ -49,7 +49,7 @@ export function renderAjustes(container, opts) {
     }
     if (avancado) container.append(painelSupabase(opts, onAtualizar));
     container.append(painelChavesIA(onAtualizar));
-    container.append(painelArmazenamento(onLimparConteudo, onAtualizar));
+    container.append(painelArmazenamento(onLimparConteudo, onAtualizar, avancado));
     container.append(painelSobre(avancado, () => montar()));
   };
 
@@ -251,7 +251,24 @@ function painelChavesIA(onAtualizar) {
 }
 
 /** Painel de armazenamento e manutenção local. */
-function painelArmazenamento(onLimparConteudo, onAtualizar) {
+function painelArmazenamento(onLimparConteudo, onAtualizar, avancado = false) {
+  // O pedido manual de persistência só existe no modo avançado — no uso normal
+  // ele é feito automaticamente pela própria rotina de download.
+  const botaoPersistencia = avancado
+    ? el('button', {
+      class: 'btn btn--outline btn--small',
+      type: 'button',
+      title: 'Pede armazenamento persistente ao navegador (evita limpeza automática)',
+      onclick: async () => {
+        const ok = await pedirPersistencia();
+        toast(
+          ok ? 'Armazenamento marcado como persistente' : 'O navegador negou a persistência',
+          ok ? 'ok' : 'erro',
+        );
+      },
+    }, 'Pedir persistência')
+    : null;
+
   return el('section', { class: 'painel' },
     el('p', { class: 'painel__titulo' }, 'Armazenamento local'),
     el('div', { class: 'painel__stats', dataset: { statsArmazenamento: 'true' } },
@@ -279,18 +296,7 @@ function painelArmazenamento(onLimparConteudo, onAtualizar) {
           onAtualizar?.();
         },
       }, 'Apagar conteúdo local'),
-      el('button', {
-        class: 'btn btn--outline btn--small',
-        type: 'button',
-        title: 'Pede armazenamento persistente ao navegador (evita limpeza automática)',
-        onclick: async () => {
-          const ok = await pedirPersistencia();
-          toast(
-            ok ? 'Armazenamento marcado como persistente' : 'O navegador negou a persistência',
-            ok ? 'ok' : 'erro',
-          );
-        },
-      }, 'Pedir persistência'),
+      botaoPersistencia,
     ),
   );
 }

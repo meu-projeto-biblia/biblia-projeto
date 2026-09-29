@@ -72,6 +72,7 @@ As views de compatibilidade `v_*` foram **removidas** (deixaram de fazer sentido
 | 6 | **Configuração técnica escondida** | “Conexão Supabase” e diagnósticos (SW/UUID/dispositivo) só aparecem no **modo avançado** — 7 toques na “Versão”, em Sobre |
 | 7 | **Sobre simplificado** | versão, edição do texto, último download e licenças — sem jargão técnico no modo padrão |
 | 8 | **Avisos e folgas do leitor** | dica “↔ Arraste na horizontal…” **removida** e fim de página enxuto (folgas de 120 px somadas ⇒ 40 px + 24 px) |
+| 9 | **Persistência automática** | o pedido de “armazenamento persistente” ao navegador agora é **automático ao iniciar o download** (evita limpeza automática pelo Android); o botão manual ficou só no **modo avançado** |
 
 ---
 

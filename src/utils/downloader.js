@@ -46,6 +46,11 @@ export async function pedirPersistencia() {
 export function iniciarDownload({ onProgresso, onLivro, livrosAlvo, pularProntos = true } = {}) {
   const controlador = new AbortController();
 
+  // Pede “armazenamento persistente” no mesmo gesto do usuário (evita que o
+  // navegador apague os dados baixados quando o celular fica sem espaço).
+  // Silencioso — o estado aparece na estatística do painel de Armazenamento.
+  pedirPersistencia().catch(() => null);
+
   const estado = {
     ativo: true,
     cancelado: false,
