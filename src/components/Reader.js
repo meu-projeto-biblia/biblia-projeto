@@ -153,11 +153,6 @@ export function renderReader(container, props) {
     grade,
   );
 
-  palco.append(
-    el('p', { class: 'dica-swipe' },
-      '↔ Arraste na horizontal para trocar de capítulo · toque no versículo para as ações'),
-  );
-
   container.append(palco);
 
   // -------------------------------------------------- gestos (swipe) + teclado

@@ -173,7 +173,7 @@ a { color: var(--md-primary); }
 
 .view {
   flex: 1;
-  padding: 16px 16px 120px;
+  padding: 16px 16px 40px;
   animation: fade-in 0.22s ease;
 }
 .view:focus { outline: none; }

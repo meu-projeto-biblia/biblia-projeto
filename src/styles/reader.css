@@ -6,7 +6,7 @@
 /* ---------- Palco do leitor (recebe o transform do swipe) ---------- */
 .leitor {
   position: relative;
-  padding-bottom: 120px;
+  padding-bottom: 24px;
   will-change: transform;
   transition: transform 0.22s cubic-bezier(0.2, 0, 0, 1);
 }
@@ -128,19 +128,6 @@ button.capitulo__posicao[aria-expanded="true"] {
   color: var(--md-primary);
 }
 
-/* ---------- Dica de swipe ---------- */
-.dica-swipe {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin: 18px 0 0;
-  font-size: 0.68rem;
-  color: var(--md-on-surface-variant);
-  opacity: 0.9;
-}
-.dica-swipe[hidden] { display: none; }
-
 /* ---------- Seletor de capítulos ---------- */
 .grade-capitulos {
   display: grid;
@@ -185,8 +172,7 @@ body[data-kindle="true"] {
   color: #2b2620;
 }
 [data-kindle="true"] .app-bar__subtitle,
-[data-kindle="true"] .capitulo__resumo,
-[data-kindle="true"] .dica-swipe { color: #6b6152; }
+[data-kindle="true"] .capitulo__resumo { color: #6b6152; }
 [data-kindle="true"] .chip { border-color: #c9bfa9; color: #6b6152; }
 [data-kindle="true"] .tag { background: #e6dfcd; border-color: #d5cbb5; color: #5c5344; }
 [data-kindle="true"] .versiculo--ativo { background: #e8dfc4; }
