@@ -19,6 +19,8 @@ import {
   sincronizarFavoritos,
   registrarProgresso,
   listarFavoritos,
+  alternarFavorito,
+  definirCorDoVersiculo,
 } from './services/bibliaService.js';
 import { listarProgresso, salvarProgresso, getMeta, textoPrecisaRevalidar, marcarTextoRevalidado } from './services/localDb.js';
 import {
@@ -49,6 +51,7 @@ const estado = {
   versiculos: [],
   origem: 'local',
   favoritos: new Set(),
+  cores: new Map(),
   progresso: new Map(),
   prontos: new Set(),
   busca: '',
@@ -66,6 +69,19 @@ const view = document.getElementById('view');
 const leitorAtual = { ref: null };
 const sheet = criarBottomSheet({
   onAbrirVersiculo: (v) => irParaVersiculo(v),
+  corDoVersiculo: (id) => estado.cores.get(Number(id)) || null,
+  onMarcarCor: (dados) => marcarCorNoVersiculo(dados),
+  onFavoritoMudou: ({ versiculoId, favorito, cor }) => {
+    const id = Number(versiculoId);
+    if (favorito) {
+      estado.favoritos.add(id);
+      if (cor) estado.cores.set(id, cor);
+    } else {
+      estado.favoritos.delete(id);
+      estado.cores.delete(id);
+    }
+    pintarMarcaNoVersiculo(id, favorito ? cor || 'amarelo' : null);
+  },
 });
 
 // ---------------------------------------------------------------------------
@@ -151,7 +167,38 @@ async function carregarLivrosProntos() {
 async function carregarFavoritosEmMemoria() {
   const favs = await listarFavoritos();
   estado.favoritos = new Set(favs.map((f) => Number(f.versiculo_id)));
+  // Cor de marcação por versículo (favorito com cor — paleta do schema).
+  estado.cores = new Map(favs.map((f) => [Number(f.versiculo_id), f.cor || 'amarelo']));
   return estado.favoritos;
+}
+
+/** Pinta (ou limpa) a marca de cor do versículo na tela, sem re-render. */
+function pintarMarcaNoVersiculo(versiculoId, cor) {
+  const alvo = view.querySelector(`.versiculo[data-id="${Number(versiculoId)}"]`);
+  if (!alvo) return;
+  if (cor) alvo.dataset.cor = cor;
+  else delete alvo.dataset.cor;
+  alvo.classList.toggle('versiculo--favorito', estado.favoritos.has(Number(versiculoId)));
+}
+
+/** Aplica (ou remove) a cor de marcação do versículo — usado pela gaveta. */
+async function marcarCorNoVersiculo({ versiculo, referencia, cor }) {
+  const id = Number(versiculo.id);
+  if (cor) {
+    await definirCorDoVersiculo(versiculo, referencia, cor);
+    estado.favoritos.add(id);
+    estado.cores.set(id, cor);
+    pintarMarcaNoVersiculo(id, cor);
+    toast(`Versículo marcado com ${cor}`, 'ok', 1400);
+    return;
+  }
+  if (estado.favoritos.has(id)) {
+    await alternarFavorito(versiculo, referencia);
+    estado.favoritos.delete(id);
+    estado.cores.delete(id);
+    pintarMarcaNoVersiculo(id, null);
+    toast('Marcação removida', 'info', 1400);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -338,6 +385,7 @@ async function renderLeitor() {
     capitulo: estado.capitulo,
     versiculos: estado.versiculos,
     favoritos: estado.favoritos,
+    cores: estado.cores,
     capitulosConcluidos: Array.isArray(progresso?.capitulos_concluidos) ? progresso.capitulos_concluidos : [],
     onTapVersiculo: (versiculo, referencia) => sheet.abrir({ versiculo, referencia }),
     onCapituloConcluido: () => concluirCapitulo(),

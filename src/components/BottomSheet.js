@@ -4,6 +4,7 @@
  *
  *  Ações: ★ Favoritar (UUID local) · ✨ Estudar (aiService com failover) ·
  *  ⚖ Similaridade (Textus Receptus / pg_trgm) · 🔗 Referências · ⧉ Copiar
+ *  + linha “Cor”: marca o versículo (favorito com cor — paleta do schema).
  * ============================================================================
  */
 import { el, limpar, markdownSimples, toast } from '../utils/dom.js';
@@ -18,11 +19,20 @@ import {
 import { enviarRequisicaoEstudo } from '../services/aiService.js';
 import { getUserId } from '../utils/device.js';
 
+/** Paleta aceita pelo schema (`favoritos.cor`). */
+const CORES = [
+  ['amarelo', 'Amarelo'],
+  ['verde', 'Verde'],
+  ['azul', 'Azul'],
+  ['rosa', 'Rosa'],
+  ['roxo', 'Roxo'],
+];
+
 /**
  * Cria a gaveta (marcação já existente no index.html) e liga os comportamentos.
  * @returns {{ abrir: Function, fechar: Function, estaAberto: Function, anexarAcoesExtras: Function }}
  */
-export function criarBottomSheet({ onAbrirVersiculo } = {}) {
+export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudou, corDoVersiculo } = {}) {
   const sheet = document.getElementById('bottom-sheet');
   const backdrop = document.getElementById('sheet-backdrop');
   const corpo = document.getElementById('sheet-body');
@@ -137,10 +147,17 @@ export function criarBottomSheet({ onAbrirVersiculo } = {}) {
     grade.append(
       botaoAcao('★', 'Favoritar', async (botao) => {
         try {
-          const { favorito } = await alternarFavorito(versiculo, referencia);
+          const resultado = await alternarFavorito(versiculo, referencia);
+          const favorito = Boolean(resultado.favorito);
           sheet.dataset.favorito = favorito ? '1' : '0';
           botao.dataset.ativo = String(favorito);
           botao.querySelector('.acao__rotulo').textContent = favorito ? 'Favoritado' : 'Favoritar';
+          // Pinta (ou limpa) o versículo na hora, sem re-render da tela.
+          onFavoritoMudou?.({
+            versiculoId: Number(versiculo.id),
+            favorito,
+            cor: favorito ? resultado.registro?.cor || 'amarelo' : null,
+          });
           toast(
             favorito ? `Favorito salvo · ${referencia}` : `Favorito removido · ${referencia}`,
             favorito ? 'ok' : 'info',
@@ -167,7 +184,7 @@ export function criarBottomSheet({ onAbrirVersiculo } = {}) {
           }),
         ]);
         limpar(corpo);
-        corpo.append(grade);
+        corpo.append(base);
 
         if (textus?.textus) {
           corpo.append(
@@ -273,7 +290,10 @@ export function criarBottomSheet({ onAbrirVersiculo } = {}) {
     // Ações extras injetadas pelo app (ex.: “abrir capítulo”, “marcar lido”)
     acoesExtras.forEach((acao) => grade.append(botaoAcao(acao.icone, acao.rotulo, acao.executar)));
 
-    corpo.append(grade);
+    // Grade de ações + linha “Cor” (a cor é gravada no favorito — schema aceita
+    // amarelo/verde/azul/rosa/roxo — e o versículo fica marcado na leitura).
+    const base = el('div', {}, grade, linhaDeCores(versiculo, referencia));
+    corpo.append(base);
 
     // Estado inicial do botão Favoritar (leitura no IndexedDB, sem travar a UI)
     listarFavoritos()
@@ -342,6 +362,42 @@ export function criarBottomSheet({ onAbrirVersiculo } = {}) {
         campoTexto,
         botaoPerguntar,
       ),
+    );
+  }
+
+  // ------------------------------------------------------------- linha “Cor”
+  /** Paleta de marcação: pinta o versículo (favorito com cor). */
+  function linhaDeCores(versiculo, referencia) {
+    const atual = corDoVersiculo?.(Number(versiculo.id)) || null;
+    const aplicar = async (cor) => {
+      try {
+        await onMarcarCor?.({ versiculo, referencia, cor });
+        renderizarConteudo(); // atualiza destaques da linha e o estado do ★
+      } catch (erro) {
+        toast(`Não foi possível aplicar a cor: ${erro?.message || erro}`, 'erro');
+      }
+    };
+
+    return el('div', { class: 'cores-linha', role: 'group', 'aria-label': 'Cor do versículo' },
+      el('span', { class: 'cores-linha__rotulo' }, 'Cor'),
+      ...CORES.map(([chave, nome]) =>
+        el('button', {
+          class: 'cor-op',
+          type: 'button',
+          title: nome,
+          'aria-label': `Marcar com ${nome.toLowerCase()}`,
+          dataset: { cor: chave, ativo: String(atual === chave) },
+          onclick: () => aplicar(chave),
+        }),
+      ),
+      el('button', {
+        class: 'cor-op cor-op--limpar',
+        type: 'button',
+        title: 'Remover marcação',
+        'aria-label': 'Remover marcação',
+        dataset: { ativo: String(!atual) },
+        onclick: () => aplicar(null),
+      }, '✕'),
     );
   }
 

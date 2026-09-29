@@ -17,6 +17,7 @@ import { anexarSwipe } from '../utils/swipe.js';
  * @param {{
  *   livro: object, capitulo: number, versiculos: Array<object>,
  *   favoritos?: Set<number>,
+ *   cores?: Map<number, string>,
  *   capitulosConcluidos?: number[],
  *   onTapVersiculo?: Function, onMudarCapitulo?: Function, onIrCapitulo?: Function,
  *   onCapituloConcluido?: Function
@@ -29,6 +30,7 @@ export function renderReader(container, props) {
     capitulo,
     versiculos = [],
     favoritos = new Set(),
+    cores = new Map(),
     capitulosConcluidos = [],
     onTapVersiculo,
     onMudarCapitulo,
@@ -74,6 +76,10 @@ export function renderReader(container, props) {
       el('span', { class: 'versiculo__numero' }, String(v.numero)),
       el('span', { class: 'versiculo__texto' }, v.texto),
     );
+
+    // Cor de marcação (favorito com cor) — pinta o fundo e a barra lateral.
+    const cor = cores.get(Number(v.id));
+    if (cor) linha.dataset.cor = cor;
 
     const abrir = () => {
       palco.querySelectorAll('.versiculo--ativo').forEach((n) => n.classList.remove('versiculo--ativo'));

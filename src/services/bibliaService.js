@@ -318,6 +318,49 @@ export async function alternarFavorito(versiculo, referencia, extra = {}) {
   return { favorito: true, registro };
 }
 
+/**
+ * Aplica/atualiza a COR de marcação de um versículo (favorito com cor).
+ * Diferente de `alternarFavorito`, NÃO alterna: sempre grava a cor pedida —
+ * é o que a linha “Cor” da gaveta usa.
+ */
+export async function definirCorDoVersiculo(versiculo, referencia, cor) {
+  const userId = getUserId();
+  const chave = `${userId}:${versiculo.id}`;
+  const existente = await get(STORES.favoritos, chave);
+
+  const registro = {
+    chave,
+    user_id: userId,
+    versiculo_id: versiculo.id,
+    livro_id: versiculo.livro_id,
+    capitulo: versiculo.capitulo,
+    numero: versiculo.numero,
+    referencia,
+    texto: versiculo.texto,
+    nota: existente?.nota ?? null,
+    cor,
+    tags: existente?.tags ?? [],
+  };
+  await salvarFavoritoLocal(registro);
+
+  if (supabaseConfigurado && navigator.onLine) {
+    const { error } = await query((sb) =>
+      sb.from('favoritos').upsert(
+        {
+          user_id: userId,
+          versiculo_id: versiculo.id,
+          nota: registro.nota,
+          cor: registro.cor,
+          tags: registro.tags,
+        },
+        { onConflict: 'user_id,versiculo_id' },
+      ),
+    );
+    if (!error) await put(STORES.favoritos, { ...registro, pendente: false });
+  }
+  return { favorito: true, registro };
+}
+
 /** Reenvia favoritos pendentes e puxa os do servidor para o IndexedDB. */
 export async function sincronizarFavoritos() {
   if (!supabaseConfigurado || !navigator.onLine) return { enviados: 0, recebidos: 0 };

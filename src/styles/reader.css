@@ -70,6 +70,20 @@
   font-size: 0.8em;
   vertical-align: 0.1em;
 }
+
+/* ---------- Cor de marcação (favorito com cor) ---------- */
+.versiculo[data-cor="amarelo"] { --cor-marca: #e9c46a; }
+.versiculo[data-cor="verde"] { --cor-marca: #a6d189; }
+.versiculo[data-cor="azul"] { --cor-marca: #8fd3ff; }
+.versiculo[data-cor="rosa"] { --cor-marca: #efb8c8; }
+.versiculo[data-cor="roxo"] { --cor-marca: #d0bcff; }
+.versiculo[data-cor] {
+  background: color-mix(in srgb, var(--cor-marca) 14%, transparent);
+  box-shadow: inset 3px 0 0 var(--cor-marca);
+}
+[data-kindle="true"] .versiculo[data-cor] {
+  background: color-mix(in srgb, var(--cor-marca) 26%, transparent);
+}
 .versiculo__numero {
   font-weight: 700;
   font-size: 0.72em;
@@ -370,4 +384,50 @@ body[data-kindle="true"] {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* ---------- Linha “Cor” da gaveta (marcação do versículo) ---------- */
+.cores-linha {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #ffffff12;
+}
+.cores-linha__rotulo {
+  font-size: 0.72rem;
+  color: var(--md-on-surface-variant);
+  margin-right: 2px;
+}
+.cor-op {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: var(--cor, #8a8a8a);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.cor-op:active { transform: scale(0.92); }
+.cor-op[data-cor="amarelo"] { --cor: #e9c46a; }
+.cor-op[data-cor="verde"] { --cor: #a6d189; }
+.cor-op[data-cor="azul"] { --cor: #8fd3ff; }
+.cor-op[data-cor="rosa"] { --cor: #efb8c8; }
+.cor-op[data-cor="roxo"] { --cor: #d0bcff; }
+.cor-op[data-ativo="true"] {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px #00000066;
+}
+.cor-op--limpar {
+  background: transparent;
+  border: 1px dashed var(--md-outline);
+  color: var(--md-on-surface-variant);
+  font-size: 0.78rem;
+}
+.cor-op--limpar[data-ativo="true"] {
+  border-style: solid;
+  border-color: var(--md-outline);
+  color: var(--md-on-surface);
 }
