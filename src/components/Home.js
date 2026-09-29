@@ -45,9 +45,7 @@ export function renderHome(container, estado) {
           el('div', {},
             el('p', { class: 'painel__titulo' }, 'Continuar leitura'),
             el('p', { class: 'painel__texto', style: { margin: 0 } },
-              `${continuar.nome} ${continuar.capitulo}${
-                continuar.porcentagem ? ` · ${Math.round(continuar.porcentagem)}% concluído` : ''
-              }`),
+              `${continuar.nome} ${continuar.capitulo} · ${Math.round(continuar.porcentagem || 0)}% concluído`),
           ),
           el('button', {
             class: 'btn btn--filled btn--small',
