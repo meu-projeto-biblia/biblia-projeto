@@ -83,6 +83,7 @@ As views de compatibilidade `v_*` foram **removidas** (deixaram de fazer sentido
 | 17 | **Puxar para atualizar** | gesto próprio: com a página no topo, arrastar do topo para baixo (toque começando na metade de cima da tela) exibe um indicador circular que gira; soltar após ~110 px **recarrega a página**. Funciona também no **app instalado** (onde não existe pull-to-refresh nativo) e não interfere no swipe de capítulos |
 | 18 | **Nomes completos (sem siglas)** | a interface **não mostra mais abreviações** de livro: cards e lista da Home usam o **nome completo** como título (tipografia serifada); busca, favoritos e similaridade resolvem o nome pelo catálogo (`Gn`, `Sl`… saíram da tela) |
 | 19 | **Cor no versículo (marcação)** | nova linha **“Cor”** na gaveta do versículo: amarelo · verde · azul · rosa · roxo e **✕** para remover. Pinta o versículo na leitura (fundo suave + barra lateral) e grava no favorito (`cor` do schema — sincroniza no Supabase; o ★ aplica amarelo por padrão; a lista de Favoritos mostra a cor). As 5 ações da diretriz continuam |
+| 20 | **Portaria de acesso + painel do dono** | o app agora só abre em **aparelhos aprovados**: ao iniciar, `rpc_gate_verificar` registra o aparelho (modelo + IP + horário) e mostra **“Acesso restrito”** até o dono liberar. O dono entra em **`#/painel`** (senha guardada só no aparelho dele) e vê a fila (IP · modelo · quando pediu · aberturas) com ✅ liberar / ⛔ bloquear / ⏳ voltar à fila; **⚙️ Configurações técnicas ficam exclusivas do painel** (usuários comuns veem só a Bíblia; os botões 🔒/🛡️ e o sino de pedidos aparecem apenas para o dono). Backend: `data/migrations/20260929_02_gate_acessos.sql` (tabelas `acessos`/`gate_config` + RPCs `rpc_gate_*`). Trocar a senha: `update public.gate_config set valor = encode(digest('NOVA_SENHA','sha256'),'hex') where chave='admin_token';` — é um gate **social (soft)**, ver aviso na migration |
 
 ---
 
@@ -691,7 +692,7 @@ npm run deploy:render -- --dry-run # mostra o payload do Render sem chamar a API
 | Supabase | `livros=66 · versiculos=31105 · pericopes=1935 · referencias=25 · textus_receptus=6` |
 | Nomenclatura | idêntica à diretriz (`abreviacao`, `total_capitulos`, `versiculo`, `versiculo_origem_id`, `versiculo_destino_id`, `texto_grego`) |
 | App | IndexedDB **v2** (invalida cache ao trocar de edição) · SW com 17 precaches · Modo Kindle, swipe, seletor de capítulos, gaveta com 5 ações · Home em **grade/lista** · **instalar app → conteúdo offline** (Ajustes) |
-| Qualidade | `check` 35 arquivos · `test:navegacao` 23 · `test:importador` 17 · `verificar:dados` íntegro · deploy `live` |
+| Qualidade | `check` 38 arquivos · `test:navegacao` 23 · `test:importador` 17 · `verificar:dados` íntegro · deploy `live` |
 
 ### 12.3 Comandos do dia a dia
 

@@ -1,0 +1,196 @@
+/**
+ * ============================================================================
+ *  Painel.js — painel do dono (rota #/painel), protegido por senha
+ *
+ *  • Fila de aparelhos: IP · modelo (ex.: “Pixel 7”) · quando pediu · últimos
+ *    acessos — com ✅ liberar, ⛔ bloquear e ⏳ voltar para pendente.
+ *  • Só este aparelho guarda a senha (LocalStorage); quem não tem a senha não
+ *    enxerga nada (as RPCs validam o hash no Supabase).
+ *  • Também dá acesso às CONFIGURAÇÕES técnicas (Ajustes), que ficam
+ *    escondidas para os demais usuários.
+ * ============================================================================
+ */
+import { el, limpar, toast, formatarData } from '../utils/dom.js';
+import {
+  temPainelLocal,
+  entrarNoPainel,
+  sairDoPainel,
+  painelListar,
+  painelDefinir,
+  painelResumo,
+} from '../services/gate.js';
+
+const ROTULO = {
+  pendente: '⏳ pendente',
+  permitido: '✅ liberado',
+  bloqueado: '⛔ bloqueado',
+};
+
+export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar } = {}) {
+  let timer = null;
+  const destruir = () => clearInterval(timer);
+
+  // ---------------------------------------------------------------- login ---
+  if (!temPainelLocal()) {
+    const campo = el('input', {
+      type: 'password',
+      placeholder: 'Senha do painel',
+      'aria-label': 'Senha do painel',
+      autocomplete: 'off',
+    });
+    const erro = el('p', { class: 'campo__ajuda' });
+    const botao = el('button', { class: 'btn btn--filled btn--full', type: 'button' }, 'Entrar');
+    const tentar = async () => {
+      botao.disabled = true;
+      botao.textContent = 'Entrando…';
+      try {
+        const ok = await entrarNoPainel(campo.value.trim());
+        if (ok) {
+          toast('Painel liberado neste aparelho', 'ok');
+          aoAtualizar?.();
+          return;
+        }
+        limpar(erro).append('Senha incorreta.');
+        erro.style.color = 'var(--md-error)';
+      } catch (falha) {
+        limpar(erro).append(`Falha ao validar: ${falha?.message || falha}`);
+        erro.style.color = 'var(--md-error)';
+      }
+      botao.disabled = false;
+      botao.textContent = 'Entrar';
+    };
+    botao.addEventListener('click', tentar);
+    campo.addEventListener('keydown', (evento) => {
+      if (evento.key === 'Enter') tentar();
+    });
+
+    limpar(container).append(
+      el('div', { class: 'painel' },
+        el('p', { class: 'painel__titulo' }, '🔐 Painel do administrador'),
+        el('p', { class: 'painel__texto' },
+          'A senha fica guardada somente neste aparelho. Sem ela, o painel não mostra nada.'),
+        el('div', { class: 'campo' }, campo),
+        botao,
+        erro,
+      ),
+    );
+    return { destruir };
+  }
+
+  // -------------------------------------------------------------- painel ---
+  const resumo = el('div', { class: 'painel__stats' });
+  const lista = el('div', { class: 'lista' });
+
+  const pintarResumo = (r) => {
+    limpar(resumo).append(
+      el('div', { class: 'stat' },
+        el('span', { class: 'stat__valor' }, String(r.pendentes)),
+        el('span', { class: 'stat__rotulo' }, 'aguardando'),
+      ),
+      el('div', { class: 'stat' },
+        el('span', { class: 'stat__valor' }, String(r.permitidos)),
+        el('span', { class: 'stat__rotulo' }, 'liberados'),
+      ),
+      el('div', { class: 'stat' },
+        el('span', { class: 'stat__valor' }, String(r.bloqueados)),
+        el('span', { class: 'stat__rotulo' }, 'bloqueados'),
+      ),
+    );
+    const btn = document.getElementById('btn-painel');
+    if (btn) btn.dataset.pendentes = String(r.pendentes);
+  };
+
+  const acao = (item, status, rotulo, classe) =>
+    el('button', {
+      class: `btn btn--small ${classe}`,
+      type: 'button',
+      onclick: async (evento) => {
+        evento.target.disabled = true;
+        try {
+          await painelDefinir(item.device, status);
+          toast(
+            status === 'permitido' ? 'Aparelho liberado'
+              : status === 'bloqueado' ? 'Aparelho bloqueado' : 'De volta à fila',
+            'ok',
+            1500,
+          );
+          await carregar();
+        } catch (falha) {
+          toast(`Não foi possível: ${falha?.message || falha}`, 'erro');
+          evento.target.disabled = false;
+        }
+      },
+    }, rotulo);
+
+  const pintarLista = (itens) => {
+    limpar(lista);
+    if (!itens.length) {
+      lista.append(el('p', { class: 'vazio' }, 'Nenhum aparelho registrado ainda.'));
+      return;
+    }
+    itens.forEach((item) => {
+      lista.append(
+        el('div', { class: 'item-lista', dataset: { status: item.status } },
+          el('span', { class: 'item-lista__ref' },
+            `${ROTULO[item.status] || item.status} · ${item.modelo || 'aparelho não identificado'}`),
+          el('span', { class: 'item-lista__meta' },
+            `${item.ip_atual || 'sem IP'} · pediu ${formatarData(Date.parse(item.criado_em))}`
+            + ` · últ. acesso ${item.ultimo_acesso ? formatarData(Date.parse(item.ultimo_acesso)) : '—'}`
+            + ` · ${item.acessos || 0} aberturas`),
+          el('div', { class: 'painel__linha', style: { justifyContent: 'flex-start', flexWrap: 'wrap', gap: '8px' } },
+            item.status !== 'permitido' ? acao(item, 'permitido', '✅ Liberar', 'btn--filled') : null,
+            item.status !== 'bloqueado' ? acao(item, 'bloqueado', '⛔ Bloquear', 'btn--danger') : null,
+            item.status !== 'pendente' ? acao(item, 'pendente', '⏳ Voltar à fila', 'btn--outline') : null,
+          ),
+        ),
+      );
+    });
+  };
+
+  async function carregar() {
+    try {
+      const [itens, r] = await Promise.all([painelListar(), painelResumo()]);
+      pintarResumo(r);
+      pintarLista(itens);
+    } catch (falha) {
+      if (/token/i.test(falha?.message || '')) {
+        sairDoPainel();
+        toast('Sessão do painel expirou — entre de novo', 'info');
+        aoAtualizar?.();
+        return;
+      }
+      toast(`Painel indisponível: ${falha?.message || falha}`, 'erro');
+    }
+  }
+
+  limpar(container).append(
+    el('div', { class: 'painel' },
+      el('p', { class: 'painel__titulo' }, '🛡️ Painel do administrador'),
+      el('p', { class: 'painel__texto' },
+        'Aprove apenas os aparelhos que você conhece. A lista atualiza sozinha a cada 20 s.'),
+      resumo,
+      el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' } },
+        el('button', { class: 'btn btn--tonal btn--small', type: 'button', onclick: () => carregar() }, 'Atualizar agora'),
+        el('button', {
+          class: 'btn btn--outline btn--small',
+          type: 'button',
+          onclick: () => onConfiguracoes?.(),
+        }, '⚙️ Configurações técnicas'),
+        el('button', {
+          class: 'btn btn--danger btn--small',
+          type: 'button',
+          onclick: () => {
+            sairDoPainel();
+            toast('Saída do painel — este aparelho não guarda mais a senha', 'info');
+            onSair?.();
+          },
+        }, 'Sair do painel'),
+      ),
+    ),
+    lista,
+  );
+
+  carregar();
+  timer = setInterval(carregar, 20000);
+  return { destruir };
+}

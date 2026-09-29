@@ -34,6 +34,9 @@ import { registrarServiceWorker, swPronto, falarComSw } from './utils/registerSw
 import { criarNavegacao } from './utils/historico.js';
 import { aoMudarInstalacao, estaInstalado } from './utils/install.js';
 import { ativarPullRefresh } from './utils/pullRefresh.js';
+import { renderGate } from './components/Gate.js';
+import { renderPainel } from './components/Painel.js';
+import { verificarAcesso, temPainelLocal, autoAprovarSeAdmin, painelResumo } from './services/gate.js';
 import { getPrefs, setPref, getLastPosition, setLastPosition, getUserId } from './utils/device.js';
 import { el, limpar, definirTitulo, toast, numeroBr, formatarData } from './utils/dom.js';
 
@@ -67,6 +70,13 @@ const estado = {
 
 const view = document.getElementById('view');
 const leitorAtual = { ref: null };
+// Portaria (soft gate) + painel do dono
+let gateAtual = null; // tela “Acesso restrito”
+let painelAtual = null; // painel do administrador
+let estadoGate = null; // último status da portaria
+let gateLiberado = false; // false até a portaria liberar este aparelho
+let sinoTimer = null; // sino de pedidos do painel
+let sinoUltimoPendentes = 0;
 const sheet = criarBottomSheet({
   onAbrirVersiculo: (v) => irParaVersiculo(v),
   corDoVersiculo: (id) => estado.cores.get(Number(id)) || null,
@@ -212,6 +222,7 @@ function rotaAtual() {
     return { nome: 'leitor', livroId: Number(partes[1]), capitulo: Number(partes[2] || 1) };
   }
   if (partes[0] === 'favoritos') return { nome: 'favoritos' };
+  if (partes[0] === 'painel') return { nome: 'painel' };
   if (partes[0] === 'ajustes') return { nome: 'ajustes' };
   if (partes[0] === 'download') return { nome: 'ajustes', secao: 'download' };
   if (partes[0] === 'continuar') return { nome: 'continuar' };
@@ -613,13 +624,70 @@ function render() {
   // largura (leitura = coluna confortável; Home/listas = colunas largas).
   view.dataset.rota = rota.nome === 'continuar' ? 'leitor' : rota.nome;
 
-  // Destroi listeners do componente anterior (swipe/teclado).
+  // Destroi listeners do componente anterior (swipe/teclado/painel/portaria).
   leitorAtual.ref?.destruir?.();
   leitorAtual.ref = null;
+  painelAtual?.destruir?.();
+  painelAtual = null;
+  gateAtual?.destruir?.();
+  gateAtual = null;
 
   // A barra lateral de fonte pertence à tela de leitura (spec §3).
   const rail = document.getElementById('font-rail');
   if (rail) rail.hidden = rota.nome !== 'leitor';
+
+  // Portaria: enquanto este aparelho não estiver liberado, nada do app
+  // aparece — exceto a rota #/painel, para o dono entrar e liberar aparelhos.
+  if (!gateLiberado && rota.nome !== 'painel') {
+    if (rail) rail.hidden = true;
+    definirTitulo({ titulo: 'Acesso restrito', subtitulo: '', voltar: false });
+    atualizarBotoesDeAdmin();
+    gateAtual = renderGate(view, {
+      estado: estadoGate,
+      onLiberado: (novo) => {
+        estadoGate = novo;
+        gateLiberado = true;
+        atualizarBotoesDeAdmin();
+        mostrarApp();
+        iniciarApp().catch((erro) => console.error('[app] falha ao iniciar após liberação:', erro));
+      },
+      onPainel: () => navegar('#/painel'),
+    });
+    return;
+  }
+
+  // Painel do administrador (a senha fica só neste aparelho).
+  if (rota.nome === 'painel') {
+    definirTitulo({ titulo: 'Painel', subtitulo: '', voltar: true, onVoltar: voltarNoApp });
+    painelAtual = renderPainel(view, {
+      onConfiguracoes: () => navegar('#/ajustes'),
+      onSair: () => {
+        atualizarBotoesDeAdmin();
+        navegar('#/', { replace: true });
+      },
+      aoAtualizar: async () => {
+        atualizarBotoesDeAdmin();
+        if (!gateLiberado && temPainelLocal()) {
+          // O dono acabou de entrar: libera este aparelho e segue para o app.
+          const liberado = await autoAprovarSeAdmin().catch(() => false);
+          if (liberado) {
+            gateLiberado = true;
+            atualizarBotoesDeAdmin();
+            mostrarApp();
+            iniciarApp().catch(() => null);
+          }
+        }
+        render();
+      },
+    });
+    return;
+  }
+
+  // As Configurações técnicas são exclusivas do dono (via painel).
+  if (rota.nome === 'ajustes' && !temPainelLocal()) {
+    navegar('#/', { replace: true });
+    return;
+  }
 
   if (rota.nome === 'leitor' && rota.livroId) {
     const livro = estado.livros.find((l) => Number(l.id) === Number(rota.livroId));
@@ -765,6 +833,73 @@ function ligarEventos() {
 }
 
 // ---------------------------------------------------------------------------
+// Portaria + painel: helpers de UI (botões da App Bar, sino e splash)
+// ---------------------------------------------------------------------------
+/** Esconde/mostra os botões conforme o acesso: ⚙️ e 🛡️ só para o dono. */
+function atualizarBotoesDeAdmin() {
+  const admin = temPainelLocal();
+  const btnSettings = document.getElementById('btn-settings');
+  if (btnSettings) btnSettings.hidden = !(admin && gateLiberado);
+  const btnFavoritos = document.getElementById('btn-favoritos');
+  if (btnFavoritos) btnFavoritos.hidden = !gateLiberado;
+
+  const acoes = document.querySelector('.app-bar__actions');
+  if (acoes) {
+    let botao = document.getElementById('btn-painel');
+    if (admin && !botao) {
+      botao = el('button', {
+        id: 'btn-painel',
+        class: 'icon-btn',
+        type: 'button',
+        title: 'Painel do administrador',
+        'aria-label': 'Painel do administrador',
+        html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z"/></svg>',
+      });
+      botao.addEventListener('click', () => navegar('#/painel'));
+      acoes.prepend(botao);
+    }
+    if (botao) botao.hidden = !admin;
+  }
+
+  if (!admin && sinoTimer) {
+    clearInterval(sinoTimer);
+    sinoTimer = null;
+  }
+}
+
+/** Sino do dono: avisa no título/toast quando há aparelhos aguardando. */
+function iniciarSinoDoPainel() {
+  if (!temPainelLocal() || sinoTimer) return;
+  const verificar = async () => {
+    try {
+      const r = await painelResumo();
+      const botao = document.getElementById('btn-painel');
+      if (botao) botao.dataset.pendentes = String(r.pendentes);
+      document.title = r.pendentes > 0 ? `(${r.pendentes}) Bíblia ARC` : 'Bíblia ARC — Leitura Offline';
+      if (r.pendentes > 0 && r.pendentes !== sinoUltimoPendentes) {
+        sinoUltimoPendentes = r.pendentes;
+        toast(`${r.pendentes} aparelho(s) aguardando liberação no painel`, 'info', 4200);
+      }
+    } catch {
+      /* sem rede/token — silencioso */
+    }
+  };
+  verificar();
+  sinoTimer = setInterval(verificar, 60000);
+}
+
+/** Revela o app (tira o splash) — usado no fluxo normal e no da portaria. */
+function mostrarApp() {
+  const splash = document.getElementById('app-splash');
+  const app = document.getElementById('app');
+  if (app) app.hidden = false;
+  if (splash) {
+    splash.style.opacity = '0';
+    setTimeout(() => splash.remove(), 300);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Bootstrap
 // ---------------------------------------------------------------------------
 async function iniciar() {
@@ -789,6 +924,34 @@ async function iniciar() {
 
   atualizarChipConexao();
 
+  // --------------------------------------------------------------- portaria
+  // Soft gate (services/gate.js): só aparelhos liberados entram; o dono que já
+  // tem a senha do painel aprova o próprio aparelho automaticamente.
+  try {
+    estadoGate = await verificarAcesso();
+    if (estadoGate.status === 'pendente' && temPainelLocal()) {
+      const liberado = await autoAprovarSeAdmin().catch(() => false);
+      if (liberado) estadoGate = { ...estadoGate, status: 'permitido' };
+    }
+  } catch (erro) {
+    console.warn('[app] portaria indisponível:', erro);
+    estadoGate = { status: 'sem-gate' };
+  }
+  gateLiberado = estadoGate.status === 'permitido' || estadoGate.status === 'sem-gate';
+
+  if (!gateLiberado) {
+    mostrarApp();
+    atualizarBotoesDeAdmin();
+    render(); // desenha a tela “Acesso restrito”
+    iniciarSinoDoPainel();
+    return;
+  }
+
+  await iniciarApp();
+}
+
+/** Inicialização normal (depois que a portaria libera o aparelho). */
+async function iniciarApp() {
   // Troca de edição do texto (ex.: ARC 2009 → ARC 1948): o IndexedDB já migrou ao
   // abrir o banco (v1→v2); aqui limpamos também os caches do Service Worker para
   // o app não continuar servindo capítulos da edição antiga.
@@ -810,13 +973,7 @@ async function iniciar() {
   estado.download = await estadoSalvo();
   await verificarDownload().catch(() => null);
 
-  const splash = document.getElementById('app-splash');
-  const app = document.getElementById('app');
-  if (app) app.hidden = false;
-  if (splash) {
-    splash.style.opacity = '0';
-    setTimeout(() => splash.remove(), 300);
-  }
+  mostrarApp();
 
   // Rota inicial: permite abrir direto em #/livro/43/3 (deep link do manifesto).
   render();
@@ -827,6 +984,10 @@ async function iniciar() {
 
   // Sincroniza favoritos pendentes quando houver rede.
   sincronizarFavoritos().catch(() => null);
+
+  // Botões de administrador + sino de pedidos do painel.
+  atualizarBotoesDeAdmin();
+  iniciarSinoDoPainel();
 }
 
 iniciar().catch((erro) => {

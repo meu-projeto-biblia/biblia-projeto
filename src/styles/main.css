@@ -542,6 +542,63 @@ a { color: var(--md-primary); }
   pointer-events: none;
 }
 
+/* ---------- Portaria (acesso restrito) + painel do dono ---------- */
+.gate {
+  max-width: 420px;
+  margin: 8vh auto 0;
+  padding: 24px 20px;
+  text-align: center;
+  border: 1px solid #ffffff14;
+  border-radius: var(--md-shape-lg);
+  background: var(--md-surface-container);
+  box-shadow: var(--md-elev-1);
+}
+.gate__icone { font-size: 40px; }
+.gate__titulo { margin: 8px 0 6px; font-size: 1.15rem; }
+.gate__texto { margin: 0 0 14px; font-size: 0.85rem; color: var(--md-on-surface-variant); line-height: 1.5; }
+.gate__status { margin: 10px 0 8px; font-weight: 600; }
+.gate__info { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.gate__tag {
+  font-size: 0.72rem;
+  padding: 4px 10px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-full);
+  color: var(--md-on-surface-variant);
+}
+.gate__admin {
+  margin-top: 12px;
+  background: none;
+  border: 0;
+  color: var(--md-primary);
+  font-size: 0.78rem;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* Selo de pedidos no botão do painel (🛡️) */
+#btn-painel { position: relative; }
+#btn-painel[data-pendentes]:not([data-pendentes="0"])::after {
+  content: attr(data-pendentes);
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--md-error);
+  color: #3b0a08;
+  font-size: 0.62rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+/* Fila do painel: borda por situação */
+.item-lista[data-status="pendente"] { border-color: color-mix(in srgb, var(--md-warning) 45%, transparent); }
+.item-lista[data-status="permitido"] { border-color: color-mix(in srgb, var(--md-success) 40%, transparent); }
+.item-lista[data-status="bloqueado"] { border-color: color-mix(in srgb, var(--md-error) 45%, transparent); }
+
 /* ---------- Puxar para atualizar (gesto do topo) ---------- */
 .ptr {
   position: fixed;
