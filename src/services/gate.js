@@ -134,3 +134,68 @@ export async function painelResumo(desde) {
   const r = Array.isArray(data) ? data[0] : data;
   return r || { pendentes: 0, novos: 0, permitidos: 0, bloqueados: 0 };
 }
+
+/** Plataforma do aparelho (o painel usa para identificar quem recebe). */
+export function plataformaDoAparelho() {
+  const dados = navigator.userAgentData;
+  if (dados?.platform) return dados.platform;
+  const ua = navigator.userAgent || '';
+  if (/Android/i.test(ua)) return 'Android';
+  if (/iPhone|iPad|iPod/i.test(ua)) return 'iOS';
+  if (/Windows/i.test(ua)) return 'Windows';
+  if (/Macintosh/i.test(ua)) return 'macOS';
+  if (/Linux/i.test(ua)) return 'Linux';
+  return 'outro';
+}
+
+/** Painel: canal de notificação (ntfy) + estado. */
+export async function painelNotificacoes() {
+  const { data, error } = await query((sb) =>
+    sb.rpc('rpc_gate_notificacoes', { p_token: tokenDoPainel() }),
+  );
+  if (error) throw new Error(error.message);
+  const r = Array.isArray(data) ? data[0] : data;
+  return r || { topico: null, ativo: false };
+}
+
+/** Painel: dispara uma notificação de teste para o canal do dono. */
+export async function painelTestar() {
+  const { error } = await query((sb) =>
+    sb.rpc('rpc_gate_testar', { p_token: tokenDoPainel() }),
+  );
+  if (error) throw new Error(error.message);
+}
+
+/** Painel: registra este aparelho como “aparelho do dono”. */
+export async function registrarPainelDono() {
+  const { error } = await query((sb) =>
+    sb.rpc('rpc_gate_registrar_dono', {
+      p_token: tokenDoPainel(),
+      p_device: getDeviceId(),
+      p_modelo: modeloDoAparelho(),
+      p_plataforma: plataformaDoAparelho(),
+    }),
+  );
+  if (error) throw new Error(error.message);
+}
+
+/** Painel: aparelhos do dono (onde o painel já foi aberto). */
+export async function painelDonos() {
+  const { data, error } = await query((sb) =>
+    sb.rpc('rpc_gate_donos', { p_token: tokenDoPainel() }),
+  );
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
+/** Painel: marca um aparelho do dono como “recebendo notificação”. */
+export async function painelMarcarDono(device, notifOk) {
+  const { error } = await query((sb) =>
+    sb.rpc('rpc_gate_marcar_dono', {
+      p_token: tokenDoPainel(),
+      p_device: device,
+      p_notif_ok: notifOk,
+    }),
+  );
+  if (error) throw new Error(error.message);
+}

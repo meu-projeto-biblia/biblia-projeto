@@ -4,6 +4,8 @@
  *
  *  • Fila de aparelhos: IP · modelo (ex.: “Pixel 7”) · quando pediu · últimos
  *    acessos — com ✅ liberar, ⛔ bloquear e ⏳ voltar para pendente.
+ *  • Notificações: canal ntfy (gratuito) + teste; a lista “Aparelhos do dono”
+ *    mostra onde o painel já foi aberto e permite marcar quem está recebendo.
  *  • Só este aparelho guarda a senha (LocalStorage); quem não tem a senha não
  *    enxerga nada (as RPCs validam o hash no Supabase).
  *  • Também dá acesso às CONFIGURAÇÕES técnicas (Ajustes), que ficam
@@ -18,6 +20,11 @@ import {
   painelListar,
   painelDefinir,
   painelResumo,
+  painelNotificacoes,
+  painelTestar,
+  registrarPainelDono,
+  painelDonos,
+  painelMarcarDono,
 } from '../services/gate.js';
 
 const ROTULO = {
@@ -93,6 +100,88 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
   // -------------------------------------------------------------- painel ---
   const resumo = el('div', { class: 'painel__stats' });
   const lista = el('div', { class: 'lista' });
+  const canal = el('div', { class: 'painel__texto' });
+  const listaDonos = el('div', { class: 'lista' });
+  let ultimoCanal = null;
+
+  // ------------------------------------------- notificações (ntfy) ----------
+  const pintarCanal = (info) => {
+    ultimoCanal = info?.topico || null;
+    limpar(canal);
+    if (!ultimoCanal) {
+      canal.append('Canal indisponível — confirme se a migration 20260929_04 foi aplicada.');
+      return;
+    }
+    canal.append(
+      el('span', { class: 'item-lista__ref' }, `ntfy.sh/${ultimoCanal}`),
+      el('span', { class: 'item-lista__meta' },
+        info.ativo ? 'notificações ligadas' : 'notificações desligadas no banco'),
+    );
+  };
+
+  const testar = async (evento) => {
+    const botao = evento.target;
+    botao.disabled = true;
+    try {
+      await painelTestar();
+      toast('Teste enviado — deve chegar no seu celular em segundos', 'ok', 4200);
+    } catch (falha) {
+      toast(`Não foi possível enviar: ${falha?.message || falha}`, 'erro');
+    }
+    botao.disabled = false;
+  };
+
+  const copiarCanal = async () => {
+    if (!ultimoCanal) return;
+    try {
+      await navigator.clipboard.writeText(ultimoCanal);
+      toast('Canal copiado — cole no app ntfy em “Assinar canal”', 'ok', 4200);
+    } catch {
+      toast(`Copie manualmente: ${ultimoCanal}`, 'info', 6000);
+    }
+  };
+
+  const abrirCanal = () => {
+    if (ultimoCanal) window.open(`https://ntfy.sh/${ultimoCanal}`, '_blank', 'noopener');
+  };
+
+  // ------------------------------------------- aparelhos do dono -------------
+  const pintarDonos = (itens) => {
+    limpar(listaDonos);
+    if (!itens.length) {
+      listaDonos.append(el('p', { class: 'vazio' }, 'Nenhum aparelho do dono registrado ainda.'));
+      return;
+    }
+    itens.forEach((d) => {
+      listaDonos.append(
+        el('div', {
+          class: 'item-lista',
+          dataset: { status: d.notif_ok ? 'permitido' : 'pendente' },
+        },
+          el('span', { class: 'item-lista__ref' },
+            `${d.modelo || 'aparelho não identificado'} · ${d.plataforma || '—'}`),
+          el('span', { class: 'item-lista__meta' },
+            `visto ${formatarData(Date.parse(d.visto_em))}`),
+          el('div', { class: 'painel__linha', style: { justifyContent: 'flex-start', gap: '8px' } },
+            el('button', {
+              class: `btn btn--small ${d.notif_ok ? 'btn--filled' : 'btn--outline'}`,
+              type: 'button',
+              onclick: async (evento) => {
+                evento.target.disabled = true;
+                try {
+                  await painelMarcarDono(d.device, !d.notif_ok);
+                  await carregar();
+                } catch (falha) {
+                  toast(`Não foi possível: ${falha?.message || falha}`, 'erro');
+                  evento.target.disabled = false;
+                }
+              },
+            }, d.notif_ok ? '🔔 recebendo ✅' : '🔕 marcar como recebendo'),
+          ),
+        ),
+      );
+    });
+  };
 
   const pintarResumo = (r) => {
     limpar(resumo).append(
@@ -160,9 +249,16 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
 
   async function carregar() {
     try {
-      const [itens, r] = await Promise.all([painelListar(), painelResumo()]);
+      const [itens, r, notif, donos] = await Promise.all([
+        painelListar(),
+        painelResumo(),
+        painelNotificacoes(),
+        painelDonos(),
+      ]);
       pintarResumo(r);
       pintarLista(itens);
+      pintarCanal(notif);
+      pintarDonos(donos);
     } catch (falha) {
       if (/token/i.test(falha?.message || '')) {
         sairDoPainel();
@@ -199,7 +295,32 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
       ),
     ),
     lista,
+    el('div', { class: 'painel', style: { marginTop: '14px' } },
+      el('p', { class: 'painel__titulo' }, '🔔 Notificações'),
+      el('p', { class: 'painel__texto' },
+        'Avisa no seu celular quando alguém pedir acesso. Usa o app gratuito ntfy (Android/iOS) '
+        + 'ou o site ntfy.sh: assine o canal abaixo e toque em “Enviar teste”.'),
+      canal,
+      el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' } },
+        el('button', { class: 'btn btn--filled btn--small', type: 'button', onclick: testar },
+          '🔔 Enviar teste'),
+        el('button', { class: 'btn btn--tonal btn--small', type: 'button', onclick: copiarCanal },
+          '📋 Copiar canal'),
+        el('button', { class: 'btn btn--outline btn--small', type: 'button', onclick: abrirCanal },
+          'Abrir ntfy'),
+      ),
+    ),
+    el('div', { class: 'painel', style: { marginTop: '14px' } },
+      el('p', { class: 'painel__titulo' }, '📱 Aparelhos do dono'),
+      el('p', { class: 'painel__texto' },
+        'Aparelhos onde você já abriu o painel. Depois do teste, marque ✅ nos que estão recebendo '
+        + 'a notificação — assim você sabe quais celulares estão avisando.'),
+      listaDonos,
+    ),
   );
+
+  // Registra este aparelho como “aparelho do dono” (uma vez por abertura).
+  registrarPainelDono().catch(() => null);
 
   carregar();
   timer = setInterval(carregar, 20000);
