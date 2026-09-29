@@ -35,17 +35,18 @@ export function renderAjustes(container, opts) {
   const montar = (extra = {}) => {
     limpar(container);
     const avancado = Boolean(getPrefs().modoAvancado);
-    // Só libera o download do conteúdo DEPOIS de instalar — quando o navegador
-    // oferece a instalação (Android/desktop Chromium). No iOS ou em navegadores
-    // sem prompt, o download fica liberado (as instruções aparecem na seção 1).
-    const precisaInstalar = !estaInstalado() && podeInstalar();
+    // Primeiro o app, depois o conteúdo: enquanto a instalação estiver
+    // disponível e o app ainda não estiver instalado, a seção de download nem
+    // aparece (sem avisos nem bloqueios visíveis). No iOS/navegadores sem
+    // prompt de instalação, o conteúdo fica disponível normalmente.
+    const mostrarConteudo = estaInstalado() || !podeInstalar();
 
     container.append(painelInstalar(() => montar()));
-    container.append(
-      painelDownload(extra.estadoDownload ?? estadoDownload, onIniciarDownload, onCancelarDownload, (e) => montar({ estadoDownload: e }), {
-        bloqueado: precisaInstalar,
-      }),
-    );
+    if (mostrarConteudo) {
+      container.append(
+        painelDownload(extra.estadoDownload ?? estadoDownload, onIniciarDownload, onCancelarDownload, (e) => montar({ estadoDownload: e })),
+      );
+    }
     if (avancado) container.append(painelSupabase(opts, onAtualizar));
     container.append(painelChavesIA(onAtualizar));
     container.append(painelArmazenamento(onLimparConteudo, onAtualizar));
@@ -127,14 +128,14 @@ function painelInstalar(recarregar) {
   return el('section', { class: 'painel' },
     el('p', { class: 'painel__titulo' }, '1 · Aplicativo'),
     el('p', { class: 'painel__texto' },
-      'Instale a Bíblia na tela de início para abrir em tela cheia, como um app comum. ' +
-      'Depois de instalar, baixe o conteúdo na seção abaixo para ler sem internet.'),
+      'Instale a Bíblia na tela de início para abrir em tela cheia, como um app comum — ' +
+      'e depois baixe o conteúdo para ler sem internet.'),
     conteudo,
   );
 }
 
 /** Painel 2: conteúdo offline — barra de progresso e log por livro. */
-function painelDownload(estado, onIniciar, onCancelar, refletir, { bloqueado = false } = {}) {
+function painelDownload(estado, onIniciar, onCancelar, refletir) {
   const descricao = descreverEstado(estado);
   const ativo = Boolean(estado?.ativo);
 
@@ -150,16 +151,11 @@ function painelDownload(estado, onIniciar, onCancelar, refletir, { bloqueado = f
     el('p', { class: 'painel__texto', style: { marginTop: '6px' } }, descricao.detalhe),
   );
 
-  if (bloqueado) {
-    painel.append(el('p', { class: 'campo__ajuda', style: { marginTop: '10px', color: 'var(--md-warning)' } },
-      '🔒 Instale o aplicativo primeiro (seção 1 acima) — depois o download do conteúdo fica liberado.'));
-  }
-
   const acoes = el('div', { class: 'painel__linha', style: { marginTop: '12px' } },
     el('button', {
       class: 'btn btn--filled',
       type: 'button',
-      disabled: ativo || bloqueado,
+      disabled: ativo,
       onclick: async (evento) => {
         evento.target.disabled = true;
         evento.target.textContent = 'Baixando…';
@@ -168,9 +164,7 @@ function painelDownload(estado, onIniciar, onCancelar, refletir, { bloqueado = f
         evento.target.disabled = false;
         evento.target.textContent = 'Baixar Bíblia completa';
       },
-    }, bloqueado
-      ? 'Bloqueado — instale o app primeiro'
-      : estado?.status === 'concluido' ? 'Verificar novamente' : 'Baixar Bíblia completa'),
+    }, estado?.status === 'concluido' ? 'Verificar novamente' : 'Baixar Bíblia completa'),
     el('button', {
       class: 'btn btn--danger',
       type: 'button',
