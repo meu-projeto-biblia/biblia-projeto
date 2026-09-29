@@ -604,7 +604,7 @@ Sem isso, o Service Worker antigo continuaria servindo o app velho.
 |---|---|---|
 | `npm install` falha com `EPERM: symlink` | pasta em `/sdcard` (FUSE não cria symlinks) | use `bash scripts/sincronizar.sh build` (workspace no home) |
 | Build falha com `manualChunks is not a function` | Vite 8 (Rolldown) exige função | já corrigido em `vite.config.js` (`manualChunks: (id) => …`) |
-| App antigo continua abrindo após deploy | página “viva” em memória/cache | o app se **autoatualiza** (selo `version.json` + reload no `controllerchange` e ao voltar ao primeiro plano); se persistir, feche o app de vez (remova dos recentes) e reabra |
+| App antigo continua abrindo após deploy | página “viva” em memória, Service Worker/caches antigos do **navegador** (desinstalar o app **não** limpa) | o app se **autoatualiza** (selo `version.json`); para conferir a versão real use **aba anônima** ou uma URL inédita (`?v=…`); para limpar de vez: cadeado ao lado do endereço → “Cookies e dados do site” → Excluir (ou Configurações → Sites → o site → Limpar e redefinir) |
 | **Texto bíblico “antigo” depois de trocar de edição** | capítulos ficaram no IndexedDB/SW da edição anterior | a partir da v2 o app invalida sozinho (limpa IndexedDB + caches e avisa). Para forçar na mão: **Ajustes → Apagar conteúdo local** e depois **Descarregar Aplicativo** |
 | “Capítulo indisponível offline” | nem IndexedDB, nem Supabase, nem bundle têm o capítulo | rode o seed, faça o download completo ou abra um capítulo da amostra (Gn 1-3, Jo 1/3/21) |
 | Erro `PGRST202` / `function not found` | RPCs não aplicadas | aplique o `schema.sql` (as funções `rpc_*` são criadas no fim do arquivo) |
@@ -712,6 +712,7 @@ npm run deploy:render                     # cria/atualiza o serviço no Render e
 | 11 | Procurar a base de terceiros (SQLite `biblia_arc.db` / ARC 2009) ou o script `importar-ccb.mjs` | foram **removidos de propósito** (outra edição, não é a da CCB). O texto oficial vem do leitor da CCB; a contagem de referência é `data/gabarito-versoes.json` |
 | 12 | Elemento com `hidden` que continua visível | CSS do autor (`display: flex/grid`, ex.: `.icon-btn`) sobrescreve o `hidden` do navegador | regra global `[hidden] { display: none !important; }` no `main.css` — não remova |
 | 13 | PWA “vivo” em memória não pega a build nova | o selo `dist/version.json` + a checagem ao voltar ao primeiro plano recarregam o app sozinhos; **não** precacheie `version.json` (o SW o busca sempre na rede) |
+| 14 | Conferir “qual versão está no ar” no aparelho | o navegador pode restaurar a aba da memória sem baixar a build nova | use **aba anônima** ou uma URL inédita (`?v=<n>`); desinstalar o PWA **não** apaga SW/caches do navegador — limpe os dados do site |
 
 ### 12.5 Receitas para tarefas comuns
 
