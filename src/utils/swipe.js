@@ -5,18 +5,22 @@
  *  Requisitos atendidos:
  *   • o swipe só é acionado quando o movimento horizontal é claro;
  *   • rolagens verticais são ignoradas (não trocam de capítulo);
- *   • calculamos o ÂNGULO do vetor de movimento e usamos tolerância de 30°
+ *   • calculamos o ÂNGULO do vetor de movimento e usamos tolerância de 35°
  *     em relação ao eixo X, além de distância mínima e velocidade máxima;
+ *   • toques que começam nas BORDAS da tela são ignorados — ali quem manda é
+ *     o gesto do sistema (voltar/avançar). No leitor, `touch-action: pan-y`
+ *     garante que o navegador não “roube” o gesto horizontal;
  *   • a decisão é comunicada à UI para o `transform: translateX` de follow-up.
  * ============================================================================
  */
 
 export const PADRAO = {
-  distanciaMinima: 55, // px de deslocamento horizontal para valer
-  distanciaMaximaVertical: 80, // px de desvio vertical tolerado
-  anguloMaximoGraus: 30, // ângulo máximo em relação ao eixo horizontal
-  tempoMaximoMs: 700, // gesto lento demais = rolagem, não swipe
+  distanciaMinima: 50, // px de deslocamento horizontal para valer
+  distanciaMaximaVertical: 90, // px de desvio vertical tolerado
+  anguloMaximoGraus: 35, // ângulo máximo em relação ao eixo horizontal
+  tempoMaximoMs: 900, // gesto lento demais = rolagem, não swipe
   larguraFollowUp: 0.35, // quanto o conteúdo acompanha o dedo (feedback visual)
+  margemBordaPx: 26, // zona do gesto do sistema (voltar) ignorada nas bordas
 };
 
 /** Ângulo (graus) do vetor em relação ao eixo X. */
@@ -88,8 +92,15 @@ export function anexarSwipe(el, { onEsquerda, onDireita, onMover, onCancelar, op
       bloqueado = true;
       return;
     }
+    const ponto = alvo(event);
+    // Borda da tela = zona de gesto do sistema (voltar/avançar): deixa para o
+    // Android/iOS — assim o swipe de página não compete com o “voltar”.
+    if (ponto && (ponto.x < cfg.margemBordaPx || ponto.x > window.innerWidth - cfg.margemBordaPx)) {
+      bloqueado = true;
+      return;
+    }
     bloqueado = false;
-    inicio = alvo(event);
+    inicio = ponto;
   };
 
   const aoMover = (event) => {

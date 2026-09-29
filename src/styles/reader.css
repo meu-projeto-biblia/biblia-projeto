@@ -7,6 +7,9 @@
 .leitor {
   position: relative;
   padding-bottom: 24px;
+  /* O leitor trata o gesto horizontal por conta própria (swipe de capítulo);
+     o navegador fica só com a rolagem vertical. */
+  touch-action: pan-y;
   will-change: transform;
   transition: transform 0.22s cubic-bezier(0.2, 0, 0, 1);
 }
@@ -100,6 +103,7 @@
 .capitulo__nav {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 26px;
 }
@@ -126,6 +130,13 @@ button.capitulo__posicao:active { background: #ffffff14; }
 button.capitulo__posicao[aria-expanded="true"] {
   border-color: var(--md-primary);
   color: var(--md-primary);
+}
+/* “✓ Marcar lido” (marcação manual do capítulo) */
+button.capitulo__posicao[data-acao="true"] {
+  min-width: 124px;
+  border-color: var(--md-primary);
+  color: var(--md-primary);
+  font-weight: 600;
 }
 
 /* ---------- Seletor de capítulos ---------- */

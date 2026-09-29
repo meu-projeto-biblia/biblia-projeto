@@ -16,7 +16,7 @@
 | 1 | Mapeamento de ambiente: tokens, `package.json`, árvore de pastas | ✅ | `.env` (ignorado pelo Git) com **`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `RENDER_API_KEY`, `GITHUB_TOKEN`** + espelhos `VITE_*`; `public/` e `src/{components,services,styles,utils}`; scripts `build`/`preview`/`dev` |
 | 2 | README como bússola do projeto | ✅ | este arquivo (arquitetura, modelo de dados, deploy, troubleshooting, licenças) |
 | 3 | Painel inicial com Cards Material 3 + barra fina e **% exata** por livro | ✅ | `src/components/Home.js` + `.card-livro`/`.progress` em `main.css`; % vem de `progresso_leitura` (IndexedDB/Supabase) |
-| 3 | Navegação por **swipe** com animação acelerada por hardware | ✅ | `src/utils/swipe.js` (ângulo ≤ 30°, ≥ 55 px, ≤ 700 ms) + `.leitor--saindo-*` (`transform`/`opacity`) |
+| 3 | Navegação por **swipe** com animação acelerada por hardware | ✅ | `src/utils/swipe.js` (ângulo ≤ 35°, ≥ 50 px, ≤ 900 ms; bordas ignoradas — gesto do sistema) + `touch-action: pan-y` no `.leitor` + `.leitor--saindo-*` (`transform`/`opacity`) |
 | 3 | **Modo Kindle** (sépia `#F5F1E6`, serifada, `line-height 1.5`) | ✅ | `[data-kindle="true"]` em `main.css`/`reader.css`, persistido em preferências |
 | 3 | Barra lateral flutuante **“+ / −”** só na leitura | ✅ | `#font-rail` (14–30 px em tempo real) — agora **oculta fora do leitor** |
 | 4 | `manifest.json` standalone + SW **Cache-First** | ✅ | `public/manifest.json`; `public/service-worker.js` (17 entradas de precache no build) |
@@ -73,11 +73,12 @@ As views de compatibilidade `v_*` foram **removidas** (deixaram de fazer sentido
 | 7 | **Sobre simplificado** | versão, edição do texto, último download e licenças — sem jargão técnico no modo padrão |
 | 8 | **Avisos e folgas do leitor** | dica “↔ Arraste na horizontal…” **removida** e fim de página enxuto (folgas de 120 px somadas ⇒ 40 px + 24 px) |
 | 9 | **Persistência automática** | o pedido de “armazenamento persistente” ao navegador agora é **automático ao iniciar o download** (evita limpeza automática pelo Android); o botão manual ficou só no **modo avançado** |
-| 10 | **Porcentagem = capítulos concluídos** | um capítulo só conta **ao chegar ao fim do texto** (rolar até o final) — abrir não conta; revisitar não soma de novo; **100% = todos concluídos**; aviso momentâneo “Capítulo X concluído” na hora (`capitulos_lidos` no schema). Contagens antigas foram zeradas. A tag do leitor perdeu o jargão: “Salvo no aparelho · Da internet · Incluído no app” |
+| 10 | **Porcentagem = capítulos concluídos** | **marcação manual**: no fim do capítulo, o botão central vira **“✓ Marcar lido”** (um toque marca e a % sobe; depois ele volta a ser o seletor “45 / 50”). Abrir não conta; revisitar não soma de novo; **100% = todos marcados**; aviso momentâneo “Capítulo X concluído” (`capitulos_lidos` no schema). Contagens antigas foram zeradas |
 | 11 | **Adaptação de tela (qualquer aparelho)** | `viewport-fit=cover` + `interactive-widget=resizes-content`; safe-area em tokens (`--safe-*`) na barra, sheet, toasts, rail e no `view` (inclusive laterais em paisagem); `clamp()` na tipografia e no padding de página (`--page-pad-*`); `100dvh` com fallback `vh` (app e sheet); Flexbox/Grid fluidos (grade `auto-fill`); **poucos breakpoints** (≤359 · ≥720 · ≥1080 · paisagem curta) centralizados no `main.css`; **largura por rota** (`.view[data-rota]`): **Home/Favoritos em largura total** (lista estica e a grade ganha colunas conforme a tela), leitura em coluna confortável (760→820px) e Ajustes com coluna de formulário (860→1120px); gaveta/barra limitadas a 560px no desktop; `@media (display-mode: standalone)` + `<html data-instalado>`; inputs com 16px |
 | 12 | **Atualização automática do app** | selo `dist/version.json` (único por build, servido **sempre pela rede**) — o app compara ao voltar ao primeiro plano e se **recarrega sozinho** quando há build nova; o SW (`1.0.1`) também recarrega quando uma atualização assume o controle. A barra “Nova versão disponível” foi removida (virou automático); no modo avançado há “Buscar atualização agora” |
 | 13 | **Diagnóstico rápido no aparelho** | abrir **`?debug=1`** mostra uma barrinha fixa com `largura · vis · mq720 · rota · build · sw` — para conferir qual build/layout está ativo sem DevTools |
 | 14 | **Sem códigos no filtro e instalação sempre acessível** | filtro da Home em palavras: **Todos · Antigo · Novo** (títulos completos em `title`/`aria-label`; seção “Antigo/Novo Testamento”). Ao desinstalar, a seção “Instalar aplicativo” volta a aparecer — se o navegador ainda não reofereceu o prompt, mostra **“Tentar instalar novamente”** (recarrega) e o botão real entra sozinho quando liberado |
+| 15 | **Gesto de passar página confiável** | `.leitor` com `touch-action: pan-y` + `overscroll-behavior-x: none`; toques que começam nas **bordas** são ignorados (lá o gesto é do sistema = voltar); limites tolerantes (≥ 50 px, ≤ 35°, ≤ 900 ms). A tag de origem do leitor perdeu o jargão: “Salvo no aparelho · Da internet · Incluído no app” |
 
 ---
 
@@ -411,8 +412,10 @@ antes de recriar, evitando *overloads* ambíguos.
 * **Home** (`Home.js`): cards dos 66 livros com nome, capítulos, selo `offline`, **barra de progresso** de leitura, “Continuar leitura”, busca textual local e filtro por testamento em **Todos · Antigo · Novo**.
 * **Modo Kindle**: `data-kindle="true"` no `<html>` ⇒ `--reading-bg:#F5F1E6`, `Georgia/Baskerville`, `line-height:1.5` (persistido em prefs) — inclui ajuste do App Bar, chips e botões para manter contraste.
 * **Swipe** (`src/utils/swipe.js`): `touchstart/touchmove/touchend` com
-  `distanciaMinima: 55px`, `distanciaMaximaVertical: 80px`, **`anguloMaximoGraus: 30°`** (calculado por `atan2(|dy|,|dx|)`), `tempoMaximoMs: 700`.
-  Gesto vertical (ou diagonal > 30° ou lento) é **ignorado** e a página rola normalmente; o movimento válido aplica `transform: translateX()` proporcional (`followUp`) e dispara a troca de capítulo com animação.
+  `distanciaMinima: 50px`, `distanciaMaximaVertical: 90px`, **`anguloMaximoGraus: 35°`** (calculado por `atan2(|dy|,|dx|)`), `tempoMaximoMs: 900`
+  e `margemBordaPx: 26` (toques nas bordas pertencem ao gesto do sistema — voltar/avançar).
+  Gesto vertical (ou diagonal > 35° ou lento) é **ignorado** e a página rola normalmente; o movimento válido aplica `transform: translateX()` proporcional (`followUp`) e dispara a troca de capítulo com animação.
+  O `.leitor` usa **`touch-action: pan-y`** para o navegador não “roubar” o gesto horizontal.
 * **Barra lateral de fonte**: `+` / `-` flutuantes aplicando `--reading-font-size` (14–30 px) em tempo real e salvando a preferência.
 
 ### ETAPA 6 — Integração geral, gaveta e deploy

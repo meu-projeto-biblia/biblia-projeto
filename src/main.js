@@ -339,6 +339,7 @@ async function renderLeitor() {
     favoritos: estado.favoritos,
     origem: estado.origem,
     porcentagem: progresso?.porcentagem || 0,
+    capitulosConcluidos: Array.isArray(progresso?.capitulos_concluidos) ? progresso.capitulos_concluidos : [],
     onTapVersiculo: (versiculo, referencia) => sheet.abrir({ versiculo, referencia }),
     onCapituloConcluido: () => concluirCapitulo(),
     onMudarCapitulo: (delta) => irCapitulo(delta),
