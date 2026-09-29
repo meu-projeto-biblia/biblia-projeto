@@ -4,7 +4,7 @@
  *  O vite-plugin-pwa injeta a lista de precache em `self.__WB_MANIFEST`.
  * ========================================================================== */
 
-const SW_VERSION = '1.0.0';
+const SW_VERSION = '1.0.1';
 const STATIC_CACHE = `biblia-static-${SW_VERSION}`; // app shell precacheado
 const RUNTIME_CACHE = `biblia-runtime-${SW_VERSION}`; // assets pedidos em runtime
 const DATA_CACHE = `biblia-data-${SW_VERSION}`; // capítulos em JSON (/data/**)
@@ -137,6 +137,12 @@ self.addEventListener('fetch', (event) => {
           }),
       ),
     );
+    return;
+  }
+
+  // 2.5) Selo da build: SEMPRE da rede (o app usa para se auto-atualizar).
+  if (url.pathname === '/version.json') {
+    event.respondWith(fetch(request, { cache: 'no-store' }).catch(() => Response.error()));
     return;
   }
 

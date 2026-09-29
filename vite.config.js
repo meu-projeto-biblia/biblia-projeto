@@ -52,6 +52,29 @@ function swIntegrityGuard() {
   };
 }
 
+/**
+ * Selo da build: grava `dist/version.json` com um valor único por build.
+ * O app compara esse selo com o do servidor (o SW o serve sempre da rede) e se
+ * recarrega quando uma build nova é publicada — mesmo que o PWA esteja “vivo”
+ * em memória ou servido por cache.
+ */
+function seloDaBuild() {
+  return {
+    name: 'biblia:selo-da-build',
+    apply: 'build',
+    enforce: 'post',
+    closeBundle: {
+      order: 'post',
+      handler() {
+        const destino = path.resolve(ROOT, 'dist', 'version.json');
+        writeFile(destino, JSON.stringify({ build: Date.now() }), 'utf8').catch(() => null);
+        // eslint-disable-next-line no-console
+        console.log('\n[biblia] selo da build gravado em dist/version.json');
+      },
+    },
+  };
+}
+
 export default defineConfig({
   root: ROOT,
   publicDir: 'public',
@@ -104,6 +127,7 @@ export default defineConfig({
           '**/data/arc-*.json',
           '**/service-worker.js',
           '**/manifest.json',
+          '**/version.json', // selo da build: sempre buscado na rede (auto-update)
         ],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         minify: false,
@@ -122,5 +146,6 @@ export default defineConfig({
       },
     }),
     swIntegrityGuard(),
+    seloDaBuild(),
   ],
 });

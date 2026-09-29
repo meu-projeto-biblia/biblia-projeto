@@ -28,7 +28,7 @@ import {
   verificarDownload,
   descreverEstado,
 } from './utils/downloader.js';
-import { registrarServiceWorker, onSwEvent, aplicarAtualizacao, swPronto, falarComSw } from './utils/registerSw.js';
+import { registrarServiceWorker, swPronto, falarComSw } from './utils/registerSw.js';
 import { criarNavegacao } from './utils/historico.js';
 import { aoMudarInstalacao, estaInstalado } from './utils/install.js';
 import { getPrefs, setPref, getLastPosition, setLastPosition, getUserId } from './utils/device.js';
@@ -606,6 +606,30 @@ function render() {
   renderHomeView();
 }
 
+/** Selo da build publicado no servidor (dist/version.json). */
+let seloDaBuild = null;
+
+/**
+ * Compara o selo da build em uso com o do servidor. Se o servidor tiver uma
+ * build nova, recarrega o app — garante atualização mesmo com o PWA “vivo” em
+ * memória ou servido por cache. Silencioso: sem rede, segue offline normal.
+ */
+async function verificarVersaoDoServidor({ recarregar = false } = {}) {
+  try {
+    const base = import.meta.env.BASE_URL || '/';
+    const resposta = await fetch(`${base}version.json`.replace('//', '/'), { cache: 'no-store' });
+    if (!resposta.ok) return;
+    const { build } = await resposta.json();
+    if (!seloDaBuild) {
+      seloDaBuild = build;
+      return;
+    }
+    if (recarregar && build !== seloDaBuild) window.location.reload();
+  } catch {
+    /* sem rede ou sem selo — segue offline normalmente */
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Eventos globais
 // ---------------------------------------------------------------------------
@@ -622,6 +646,11 @@ function ligarEventos() {
   aoMudarInstalacao(() => {
     document.documentElement.dataset.instalado = estaInstalado() ? 'true' : 'false';
     if (rotaAtual().nome === 'ajustes') renderAjustesView();
+  });
+
+  // Build nova publicada? Recarrega quando o app volta ao primeiro plano.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') verificarVersaoDoServidor({ recarregar: true });
   });
 
   document.getElementById('btn-kindle')?.addEventListener('click', () => {
@@ -650,20 +679,6 @@ function ligarEventos() {
   window.addEventListener('offline', () => atualizarChipConexao());
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') sincronizarFavoritos().catch(() => null);
-  });
-
-  // Barra de atualização do PWA (nova versão do Service Worker instalada).
-  onSwEvent('update', () => {
-    const barra = el('div', { class: 'barra-atualizacao' },
-      el('span', {}, 'Nova versão disponível'),
-      el('button', {
-        class: 'btn btn--small btn--filled',
-        type: 'button',
-        onclick: () => aplicarAtualizacao(),
-      }, 'Atualizar'),
-    );
-    document.body.append(barra);
-    setTimeout(() => barra.remove(), 20000);
   });
 
   // Atalho ★ (Favoritos) no App Bar, inserido dinamicamente.
@@ -697,6 +712,9 @@ async function iniciar() {
   registrarServiceWorker().then((reg) => {
     document.documentElement.dataset.sw = reg ? 'registrado' : 'indisponivel';
   });
+
+  // Selo inicial da build (detecta publicação nova quando o app voltar à tela).
+  verificarVersaoDoServidor();
 
   atualizarChipConexao();
 

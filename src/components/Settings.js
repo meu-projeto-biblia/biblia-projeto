@@ -12,7 +12,7 @@ import { estadoSalvo, medirArmazenamento, verificarDownload, descreverEstado, pe
 import { sincronizarFavoritos } from '../services/bibliaService.js';
 import { configurarSupabase, configuracaoAtual, desconectarSupabase } from '../services/supabaseClient.js';
 import { getUserId, getDeviceId, getPrefs, setPref } from '../utils/device.js';
-import { falarComSw } from '../utils/registerSw.js';
+import { falarComSw, atualizarAgora } from '../utils/registerSw.js';
 import { estaInstalado, podeInstalar, instalar, ehIOS } from '../utils/install.js';
 
 /**
@@ -351,6 +351,12 @@ function painelSobre(avancado = false, aoTrocarModo) {
       ),
       el('p', { class: 'campo__ajuda' },
         'Chaves de IA cadastradas: ', el('b', {}, String(listarChaves().length))),
+      el('button', {
+        class: 'btn btn--outline btn--small',
+        type: 'button',
+        style: { marginTop: '10px' },
+        onclick: () => atualizarAgora(),
+      }, 'Buscar atualização agora'),
     );
     falarComSw({ type: 'SW_VERSION' }, { timeout: 2500 }).then((r) => {
       const alvo = painel.querySelector('[data-sw-versao]');

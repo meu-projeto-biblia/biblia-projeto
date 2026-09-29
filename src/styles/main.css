@@ -505,9 +505,8 @@ a { color: var(--md-primary); }
   .view[data-rota="home"], .view[data-rota="favoritos"] { max-width: none; }
   .view[data-rota="ajustes"] { max-width: 860px; }
   .grid-livros { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
-  /* Gaveta e barra de atualização param de esticar no desktop */
+  /* Gaveta param de esticar no desktop (a barra de atualização virou automática) */
   .bottom-sheet { max-width: 560px; margin: 0 auto; }
-  .barra-atualizacao { left: 0; right: 0; max-width: 560px; margin: 0 auto; }
 }
 
 /* ---------- Telas largas (≥ 1080px): monitor/desktop de verdade ---------- */

@@ -75,6 +75,7 @@ As views de compatibilidade `v_*` foram **removidas** (deixaram de fazer sentido
 | 9 | **Persistência automática** | o pedido de “armazenamento persistente” ao navegador agora é **automático ao iniciar o download** (evita limpeza automática pelo Android); o botão manual ficou só no **modo avançado** |
 | 10 | **Porcentagem = capítulos concluídos** | um capítulo só conta **ao chegar ao fim do texto** (rolar até o final) — abrir não conta; revisitar não soma de novo; **100% = todos concluídos**; aviso momentâneo “Capítulo X concluído” na hora (`capitulos_lidos` no schema). Contagens antigas foram zeradas. A tag do leitor perdeu o jargão: “Salvo no aparelho · Da internet · Incluído no app” |
 | 11 | **Adaptação de tela (qualquer aparelho)** | `viewport-fit=cover` + `interactive-widget=resizes-content`; safe-area em tokens (`--safe-*`) na barra, sheet, toasts, rail e no `view` (inclusive laterais em paisagem); `clamp()` na tipografia e no padding de página (`--page-pad-*`); `100dvh` com fallback `vh` (app e sheet); Flexbox/Grid fluidos (grade `auto-fill`); **poucos breakpoints** (≤359 · ≥720 · ≥1080 · paisagem curta) centralizados no `main.css`; **largura por rota** (`.view[data-rota]`): **Home/Favoritos em largura total** (lista estica e a grade ganha colunas conforme a tela), leitura em coluna confortável (760→820px) e Ajustes com coluna de formulário (860→1120px); gaveta/barra limitadas a 560px no desktop; `@media (display-mode: standalone)` + `<html data-instalado>`; inputs com 16px |
+| 12 | **Atualização automática do app** | selo `dist/version.json` (único por build, servido **sempre pela rede**) — o app compara ao voltar ao primeiro plano e se **recarrega sozinho** quando há build nova; o SW (`1.0.1`) também recarrega quando uma atualização assume o controle. A barra “Nova versão disponível” foi removida (virou automático); no modo avançado há “Buscar atualização agora” |
 
 ---
 
@@ -603,7 +604,7 @@ Sem isso, o Service Worker antigo continuaria servindo o app velho.
 |---|---|---|
 | `npm install` falha com `EPERM: symlink` | pasta em `/sdcard` (FUSE não cria symlinks) | use `bash scripts/sincronizar.sh build` (workspace no home) |
 | Build falha com `manualChunks is not a function` | Vite 8 (Rolldown) exige função | já corrigido em `vite.config.js` (`manualChunks: (id) => …`) |
-| App antigo continua abrindo após deploy | Service Worker em cache | o `render.yaml` envia `no-store` para `/service-worker.js`; force a atualização no banner “Nova versão disponível” |
+| App antigo continua abrindo após deploy | página “viva” em memória/cache | o app se **autoatualiza** (selo `version.json` + reload no `controllerchange` e ao voltar ao primeiro plano); se persistir, feche o app de vez (remova dos recentes) e reabra |
 | **Texto bíblico “antigo” depois de trocar de edição** | capítulos ficaram no IndexedDB/SW da edição anterior | a partir da v2 o app invalida sozinho (limpa IndexedDB + caches e avisa). Para forçar na mão: **Ajustes → Apagar conteúdo local** e depois **Descarregar Aplicativo** |
 | “Capítulo indisponível offline” | nem IndexedDB, nem Supabase, nem bundle têm o capítulo | rode o seed, faça o download completo ou abra um capítulo da amostra (Gn 1-3, Jo 1/3/21) |
 | Erro `PGRST202` / `function not found` | RPCs não aplicadas | aplique o `schema.sql` (as funções `rpc_*` são criadas no fim do arquivo) |
@@ -710,6 +711,7 @@ npm run deploy:render                     # cria/atualiza o serviço no Render e
 | 10 | `pkill -f 'nome.sh'` mata o próprio shell | use `pgrep -af '[n]ome.sh'` / `kill <pid>` |
 | 11 | Procurar a base de terceiros (SQLite `biblia_arc.db` / ARC 2009) ou o script `importar-ccb.mjs` | foram **removidos de propósito** (outra edição, não é a da CCB). O texto oficial vem do leitor da CCB; a contagem de referência é `data/gabarito-versoes.json` |
 | 12 | Elemento com `hidden` que continua visível | CSS do autor (`display: flex/grid`, ex.: `.icon-btn`) sobrescreve o `hidden` do navegador | regra global `[hidden] { display: none !important; }` no `main.css` — não remova |
+| 13 | PWA “vivo” em memória não pega a build nova | o selo `dist/version.json` + a checagem ao voltar ao primeiro plano recarregam o app sozinhos; **não** precacheie `version.json` (o SW o busca sempre na rede) |
 
 ### 12.5 Receitas para tarefas comuns
 

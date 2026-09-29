@@ -55,15 +55,27 @@ export async function registrarServiceWorker() {
     emit('update', { registration, worker: registration.waiting });
   }
 
+  // Quando uma atualização assume o controle, recarrega UMA vez para o app
+  // passar a rodar a build nova (o SW usa skipWaiting + clients.claim).
+  const tinhaControlador = Boolean(navigator.serviceWorker.controller);
+  let recarregando = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     document.documentElement.dataset.swControlled = 'true';
+    if (tinhaControlador && !recarregando) {
+      recarregando = true;
+      window.location.reload();
+    }
   });
 
   window.addEventListener('offline', () => emit('offline', true));
   window.addEventListener('online', () => emit('online', true));
 
-  // Verificação periódica (a cada 30 min) para novas versões.
+  // Verificação periódica (a cada 30 min) e sempre que o app volta ao primeiro
+  // plano (o Android costuma manter o PWA “vivo” em segundo plano).
   setInterval(() => registration?.update().catch(() => null), 30 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') registration?.update().catch(() => null);
+  });
 
   return registration;
 }
@@ -79,6 +91,16 @@ export function aplicarAtualizacao() {
   }
   window.location.reload();
   return false;
+}
+
+/** Força a checagem de atualização e recarrega (modo avançado dos Ajustes). */
+export async function atualizarAgora() {
+  try {
+    await registration?.update();
+  } catch {
+    /* segue para o reload */
+  }
+  window.location.reload();
 }
 
 /** Envia mensagem ao SW ativo e (opcionalmente) espera a resposta. */
