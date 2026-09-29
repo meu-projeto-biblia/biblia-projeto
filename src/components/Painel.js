@@ -20,6 +20,8 @@ import {
   painelListar,
   painelDefinir,
   painelResumo,
+  painelExcluir,
+  painelLimpar,
   painelNotificacoes,
   painelTestar,
   registrarPainelDono,
@@ -222,6 +224,38 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
       },
     }, rotulo);
 
+  /** 🗑️ Excluir com confirmação em dois toques (sem dialog nativo). */
+  const excluir = (item) => {
+    let voltarTimer = null;
+    const botao = el('button', {
+      class: 'btn btn--small btn--danger',
+      type: 'button',
+      onclick: async (evento) => {
+        const alvo = evento.currentTarget || evento.target;
+        if (alvo.dataset.confirmar !== 'sim') {
+          alvo.dataset.confirmar = 'sim';
+          alvo.textContent = '🗑️ Confirmar?';
+          voltarTimer = setTimeout(() => {
+            alvo.dataset.confirmar = '';
+            alvo.textContent = '🗑️ Excluir';
+          }, 4000);
+          return;
+        }
+        clearTimeout(voltarTimer);
+        alvo.disabled = true;
+        try {
+          await painelExcluir(item.device);
+          toast('Aparelho excluído — se abrir o app de novo, ele pede acesso outra vez', 'ok', 3400);
+          await carregar();
+        } catch (falha) {
+          toast(`Não foi possível excluir: ${falha?.message || falha}`, 'erro');
+          alvo.disabled = false;
+        }
+      },
+    }, '🗑️ Excluir');
+    return botao;
+  };
+
   const pintarLista = (itens) => {
     limpar(lista);
     if (!itens.length) {
@@ -241,6 +275,7 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
             item.status !== 'permitido' ? acao(item, 'permitido', '✅ Liberar', 'btn--filled') : null,
             item.status !== 'bloqueado' ? acao(item, 'bloqueado', '⛔ Bloquear', 'btn--danger') : null,
             item.status !== 'pendente' ? acao(item, 'pendente', '⏳ Voltar à fila', 'btn--outline') : null,
+            excluir(item),
           ),
         ),
       );
@@ -274,10 +309,36 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
     el('div', { class: 'painel' },
       el('p', { class: 'painel__titulo' }, '🛡️ Painel do administrador'),
       el('p', { class: 'painel__texto' },
-        'Aprove apenas os aparelhos que você conhece. A lista atualiza sozinha a cada 20 s.'),
+        'Aprove só os aparelhos que você conhece. Use 🗑️ Excluir para tirar um aparelho da lista '
+        + '(se ele abrir o app de novo, volta a pedir acesso). A lista atualiza sozinha a cada 20 s.'),
       resumo,
       el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' } },
         el('button', { class: 'btn btn--tonal btn--small', type: 'button', onclick: () => carregar() }, 'Atualizar agora'),
+        el('button', {
+          class: 'btn btn--outline btn--small',
+          type: 'button',
+          onclick: async (evento) => {
+            const alvo = evento.currentTarget || evento.target;
+            if (alvo.dataset.confirmar !== 'sim') {
+              alvo.dataset.confirmar = 'sim';
+              alvo.textContent = '🧹 Confirmar limpeza?';
+              setTimeout(() => {
+                alvo.dataset.confirmar = '';
+                alvo.textContent = '🧹 Limpar bloqueados';
+              }, 4000);
+              return;
+            }
+            alvo.disabled = true;
+            try {
+              const n = await painelLimpar('bloqueado');
+              toast(n ? `${n} aparelho(s) bloqueado(s) excluído(s)` : 'Nenhum bloqueado para excluir', 'ok', 3400);
+              await carregar();
+            } catch (falha) {
+              toast(`Não foi possível limpar: ${falha?.message || falha}`, 'erro');
+            }
+            alvo.disabled = false;
+          },
+        }, '🧹 Limpar bloqueados'),
         el('button', {
           class: 'btn btn--outline btn--small',
           type: 'button',

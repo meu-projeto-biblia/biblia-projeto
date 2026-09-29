@@ -135,6 +135,24 @@ export async function painelResumo(desde) {
   return r || { pendentes: 0, novos: 0, permitidos: 0, bloqueados: 0 };
 }
 
+/** Painel: exclui um aparelho da lista (se abrir de novo, pede acesso outra vez). */
+export async function painelExcluir(device) {
+  const { data, error } = await query((sb) =>
+    sb.rpc('rpc_gate_excluir', { p_token: tokenDoPainel(), p_device: device }),
+  );
+  if (error) throw new Error(error.message);
+  return Number(data) || 0;
+}
+
+/** Painel: exclui em lote os aparelhos de um status (ex.: os bloqueados). */
+export async function painelLimpar(status = 'bloqueado') {
+  const { data, error } = await query((sb) =>
+    sb.rpc('rpc_gate_limpar', { p_token: tokenDoPainel(), p_status: status }),
+  );
+  if (error) throw new Error(error.message);
+  return Number(data) || 0;
+}
+
 /** Plataforma do aparelho (o painel usa para identificar quem recebe). */
 export function plataformaDoAparelho() {
   const dados = navigator.userAgentData;
