@@ -20,7 +20,7 @@ import {
   registrarProgresso,
   listarFavoritos,
 } from './services/bibliaService.js';
-import { listarProgresso, getMeta, textoPrecisaRevalidar, marcarTextoRevalidado } from './services/localDb.js';
+import { listarProgresso, salvarProgresso, getMeta, textoPrecisaRevalidar, marcarTextoRevalidado } from './services/localDb.js';
 import {
   iniciarDownload,
   apagarConteudoLocal,
@@ -110,7 +110,7 @@ function atualizarChipConexao(extra = '') {
   rotulo.textContent = on ? `Online${extra ? ` · ${extra}` : ''}` : 'Offline';
   chip.title = on
     ? 'Conectado — o app sincroniza favoritos e busca capítulos novos'
-    : 'Sem internet — leitura e favoritos continuam funcionando do IndexedDB';
+    : 'Sem internet — leitura e favoritos continuam funcionando neste aparelho';
 }
 
 // ---------------------------------------------------------------------------
@@ -118,6 +118,20 @@ function atualizarChipConexao(extra = '') {
 // ---------------------------------------------------------------------------
 async function carregarProgresso() {
   const regs = await listarProgresso();
+  // Modelos antigos (“posição mais distante” / “capítulos abertos”): zera a
+  // contagem para o modelo “capítulos concluídos” — o registro antigo não sabe
+  // o que foi lido de verdade. A posição (`capitulo`) permanece para o
+  // “Continuar leitura”; a barra volta a subir só com leituras reais.
+  for (const reg of regs) {
+    if (Array.isArray(reg.capitulos_concluidos)) continue;
+    reg.capitulos_concluidos = [];
+    reg.capitulos_lidos = 0;
+    reg.porcentagem = 0;
+    delete reg.capitulo_max;
+    delete reg.capitulos_visitados;
+    // eslint-disable-next-line no-await-in-loop
+    await salvarProgresso(reg).catch(() => null);
+  }
   estado.progresso = new Map(regs.map((r) => [Number(r.livro_id), r]));
   return estado.progresso;
 }
@@ -326,12 +340,33 @@ async function renderLeitor() {
     origem: estado.origem,
     porcentagem: progresso?.porcentagem || 0,
     onTapVersiculo: (versiculo, referencia) => sheet.abrir({ versiculo, referencia }),
+    onCapituloConcluido: () => concluirCapitulo(),
     onMudarCapitulo: (delta) => irCapitulo(delta),
     onIrCapitulo: (numero) => irParaCapituloNumero(numero),
   });
 
   // Pré-carrega vizinhos do swipe.
   prefetchVizinhos(livro, estado.capitulo, 1);
+}
+
+/** Fim do texto alcançado: o capítulo conta como lido (barra da Home). */
+async function concluirCapitulo() {
+  const livro = estado.livro;
+  if (!livro) return;
+  try {
+    const reg = await registrarProgresso({
+      livro_id: livro.id,
+      nome: livro.nome,
+      abreviacao: livro.abreviacao,
+      capitulo: estado.capitulo,
+      totalCapitulos: livro.total_capitulos,
+      concluido: true,
+    });
+    estado.progresso.set(Number(livro.id), { ...reg, atualizado_em: Date.now() });
+    if (!reg.jaEstava) toast(`Capítulo ${estado.capitulo} concluído`, 'ok');
+  } catch (erro) {
+    console.warn('[app] falha ao marcar capítulo como concluído:', erro);
+  }
 }
 
 /** Troca de capítulo (swipe, botões ou teclado). */

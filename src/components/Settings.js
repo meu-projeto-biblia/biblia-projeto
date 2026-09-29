@@ -288,7 +288,7 @@ function painelArmazenamento(onLimparConteudo, onAtualizar, avancado = false) {
         class: 'btn btn--danger btn--small',
         type: 'button',
         onclick: async () => {
-          if (!confirm('Apagar TODO o conteúdo local (IndexedDB e caches do Service Worker)?')) return;
+          if (!confirm('Apagar TODOS os dados do aplicativo neste aparelho (Bíblia baixada, favoritos, progresso e caches)?')) return;
           await onLimparConteudo?.();
           toast('Conteúdo local apagado', 'info');
           onAtualizar?.();

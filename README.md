@@ -73,6 +73,7 @@ As views de compatibilidade `v_*` foram **removidas** (deixaram de fazer sentido
 | 7 | **Sobre simplificado** | versão, edição do texto, último download e licenças — sem jargão técnico no modo padrão |
 | 8 | **Avisos e folgas do leitor** | dica “↔ Arraste na horizontal…” **removida** e fim de página enxuto (folgas de 120 px somadas ⇒ 40 px + 24 px) |
 | 9 | **Persistência automática** | o pedido de “armazenamento persistente” ao navegador agora é **automático ao iniciar o download** (evita limpeza automática pelo Android); o botão manual ficou só no **modo avançado** |
+| 10 | **Porcentagem = capítulos concluídos** | um capítulo só conta **ao chegar ao fim do texto** (rolar até o final) — abrir não conta; revisitar não soma de novo; **100% = todos concluídos**; aviso momentâneo “Capítulo X concluído” na hora (`capitulos_lidos` no schema). Contagens antigas foram zeradas. A tag do leitor perdeu o jargão: “Salvo no aparelho · Da internet · Incluído no app” |
 
 ---
 
@@ -235,9 +236,12 @@ idx_favoritos_user                   (user_id, criado_em desc)
 idx_textus_livro_capitulo            (livro_id, capitulo)
 ```
 
-> 📊 **Como a porcentagem de leitura sobe:** `porcentagem = (capítulo mais distante já alcançado) ÷ (total de capítulos)`.
-> Ex.: cap. 1 de 50 ⇒ **2%**; cap. 50 de 50 ⇒ **100%**. Revisitar um capítulo anterior **não** regride a barra;
-> o campo `capitulo` guarda a posição atual (usada pelo “Continuar leitura” e pelo upsert no Supabase).
+> 📊 **Como a porcentagem de leitura sobe:** `porcentagem = (capítulos concluídos) ÷ (total de capítulos)`.
+> Um capítulo só conta **quando o leitor chega ao fim do texto** (rola até o final) — abrir não conta —
+> e revisitar um capítulo já concluído não soma de novo (lista local `capitulos_concluidos`). Ex.: concluiu
+> 12 dos 50 capítulos de Gênesis ⇒ **24%**; **100%** somente com todos concluídos. `capitulos_lidos` guarda a
+> contagem (mesma coluna do schema) e `capitulo` a posição atual (“Continuar leitura”). Ao concluir, o app
+> avisa (“Capítulo X concluído”). Contagens das versões antigas foram zeradas (não havia como saber o que foi lido).
 > Gravado primeiro no IndexedDB (offline) e sincronizado quando há rede — `src/services/bibliaService.js`.
 
 ### 4.2 Identidade anônima (sem tela de login)

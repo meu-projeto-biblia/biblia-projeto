@@ -383,12 +383,15 @@ export { listarFavoritos };
 // Progresso de leitura
 // ---------------------------------------------------------------------------
 /**
- * Registra o progresso de leitura (chamado a cada capítulo renderizado).
- *   • `porcentagem` = capítulo MAIS DISTANTE alcançado ÷ total (cap. 1 de 50 = 2%;
- *     último capítulo = 100%); revisitar capítulo anterior NÃO regride a barra;
+ * Registra o progresso de leitura.
+ *   • `porcentagem` = capítulos CONCLUÍDOS ÷ total — conta apenas os capítulos
+ *     percorridos até o FIM do texto (`concluido: true`); abrir não é ler;
+ *     revisitar um capítulo já concluído não soma de novo;
+ *   • `capitulos_lidos` = contagem (mesma coluna do schema) e
+ *     `capitulos_concluidos` = lista local que evita contar duas vezes;
  *   • `capitulo` = posição atual (usada pelo “Continuar leitura”);
  *   • grava primeiro no IndexedDB (offline-first) e sincroniza com o Supabase
- *     em segundo plano (não atrasa a abertura do capítulo).
+ *     em segundo plano (não atrasa a leitura).
  */
 export async function registrarProgresso({
   livro_id,
@@ -397,26 +400,29 @@ export async function registrarProgresso({
   capitulo,
   totalCapitulos,
   versiculo = 1,
+  concluido = false,
 }) {
   const total = Math.max(1, Number(totalCapitulos));
   const capituloAtual = Math.max(1, Number(capitulo) || 1);
 
-  // Sem `capitulo_max` (registros antigos), reconstrói a partir da porcentagem.
   const anterior = await getProgresso(Number(livro_id)).catch(() => null);
-  const maxAnterior =
-    Number(anterior?.capitulo_max) ||
-    Math.round(((Number(anterior?.porcentagem) || 0) / 100) * total);
-  const capituloMax = Math.max(capituloAtual, maxAnterior);
+  const lidos = new Set(
+    (Array.isArray(anterior?.capitulos_concluidos) ? anterior.capitulos_concluidos : []).map(Number),
+  );
+  const jaEstava = lidos.has(capituloAtual);
+  if (concluido) lidos.add(capituloAtual);
 
-  const porcentagem = Math.round((capituloMax / total) * 10000) / 100;
+  const listaLidos = [...lidos].sort((a, b) => a - b);
+  const porcentagem = Math.round((listaLidos.length / total) * 10000) / 100;
   const registro = {
     livro_id: Number(livro_id),
     nome,
     abreviacao,
     capitulo: capituloAtual,
-    capitulo_max: capituloMax,
     versiculo: Number(versiculo),
     totalCapitulos: total,
+    capitulos_concluidos: listaLidos,
+    capitulos_lidos: listaLidos.length,
     porcentagem,
   };
   await salvarProgresso(registro);
@@ -432,12 +438,13 @@ export async function registrarProgresso({
           capitulo: registro.capitulo,
           versiculo: registro.versiculo,
           porcentagem: registro.porcentagem,
+          capitulos_lidos: registro.capitulos_lidos,
         },
         { onConflict: 'user_id,livro_id' },
       ),
     ).catch(() => null);
   }
-  return registro;
+  return { ...registro, jaEstava };
 }
 
 export { listarProgresso };

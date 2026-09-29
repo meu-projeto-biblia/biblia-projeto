@@ -45,7 +45,9 @@ export function renderHome(container, estado) {
           el('div', {},
             el('p', { class: 'painel__titulo' }, 'Continuar leitura'),
             el('p', { class: 'painel__texto', style: { margin: 0 } },
-              `${continuar.nome} ${continuar.capitulo} · ${Math.round(continuar.porcentagem || 0)}% concluído`),
+              `${continuar.nome} ${continuar.capitulo}${
+                continuar.porcentagem ? ` · ${Math.round(continuar.porcentagem)}% concluído` : ''
+              }`),
           ),
           el('button', {
             class: 'btn btn--filled btn--small',
@@ -149,6 +151,8 @@ export function renderHome(container, estado) {
     const progresso = progressoPorLivro.get(Number(livro.id)) || null;
     const porcentagem = Math.round(progresso?.porcentagem || 0);
     const offline = prontos.has(Number(livro.id));
+    // Capítulos concluídos (a contagem só sobe ao chegar ao fim do capítulo).
+    const lidos = Number(progresso?.capitulos_lidos) || 0;
     const rotuloAcessivel = `${livro.nome}, ${livro.total_capitulos} capítulos, ${porcentagem}% lido`;
 
     if (emLista) {
@@ -165,7 +169,7 @@ export function renderHome(container, estado) {
             el('span', { class: 'item-livro__nome' }, livro.nome),
             el('span', { class: 'item-livro__meta' },
               progresso
-                ? `Cap. ${progresso.capitulo} de ${livro.total_capitulos} · ${porcentagem}% lido`
+                ? `${lidos} de ${livro.total_capitulos} capítulos · ${porcentagem}% concluído`
                 : `${livro.total_capitulos} capítulos · não iniciado`),
             el('div', { class: 'progress' },
               el('div', { class: 'progress__bar', style: { width: `${porcentagem}%` } })),
@@ -191,7 +195,7 @@ export function renderHome(container, estado) {
         el('span', { class: 'card-livro__sigla' }, livro.abreviacao),
         el('span', { class: 'card-livro__nome' }, livro.nome),
         el('span', { class: 'card-livro__meta' },
-          progresso ? `Cap. ${progresso.capitulo} · ${porcentagem}%` : 'Não iniciado'),
+          progresso ? `${lidos} de ${livro.total_capitulos} capítulos · ${porcentagem}%` : 'Não iniciado'),
         el('div', { class: 'progress' },
           el('div', { class: 'progress__bar', style: { width: `${porcentagem}%` } })),
       ),

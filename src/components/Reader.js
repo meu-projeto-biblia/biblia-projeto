@@ -17,7 +17,8 @@ import { anexarSwipe } from '../utils/swipe.js';
  * @param {{
  *   livro: object, capitulo: number, versiculos: Array<object>,
  *   favoritos?: Set<number>, origem?: string, porcentagem?: number,
- *   onTapVersiculo?: Function, onMudarCapitulo?: Function, onAbrirGrade?: Function
+ *   onTapVersiculo?: Function, onMudarCapitulo?: Function, onIrCapitulo?: Function,
+ *   onCapituloConcluido?: Function
  * }} props
  * @returns {{ destruir: Function, elemento: HTMLElement }}
  */
@@ -32,15 +33,16 @@ export function renderReader(container, props) {
     onTapVersiculo,
     onMudarCapitulo,
     onIrCapitulo,
+    onCapituloConcluido,
   } = props;
 
   limpar(container);
 
   const referencia = `${livro.nome} ${capitulo}`;
   const siglaOrigem = {
-    local: 'Offline (IndexedDB)',
-    supabase: 'Supabase',
-    estatico: 'Pacote estático',
+    local: 'Salvo no aparelho',
+    supabase: 'Da internet',
+    estatico: 'Incluído no app',
   }[origem] || origem;
 
   // ------------------------------------------------------------------ palco
@@ -95,6 +97,11 @@ export function renderReader(container, props) {
 
     texto.append(linha);
   });
+
+  // Marco invisível no fim do texto: quando aparece na tela, o capítulo foi
+  // percorrido até o fim — só então ele conta como lido.
+  const fimDoTexto = el('div', { class: 'fim-texto', 'aria-hidden': 'true', style: { height: '1px' } });
+  texto.append(fimDoTexto);
   palco.append(texto);
 
   // ------------------------------------------------------------ navegação
@@ -185,9 +192,23 @@ export function renderReader(container, props) {
   };
   document.addEventListener('keydown', aoTeclado);
 
+  // Fim do texto visível = capítulo lido (uma vez por abertura da tela).
+  let concluido = false;
+  const observador =
+    typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver((entradas) => {
+          if (concluido || !entradas.some((e) => e.isIntersecting)) return;
+          concluido = true;
+          observador.disconnect();
+          onCapituloConcluido?.();
+        })
+      : null;
+  observador?.observe(fimDoTexto);
+
   return {
     elemento: palco,
     destruir: () => {
+      observador?.disconnect();
       limparSwipe?.();
       document.removeEventListener('keydown', aoTeclado);
       limpar(container);
