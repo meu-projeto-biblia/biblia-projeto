@@ -20,7 +20,7 @@
 .capitulo__topo { margin-bottom: 6px; }
 .capitulo__referencia {
   margin: 0;
-  font-size: 1.3rem;
+  font-size: clamp(1.15rem, 4.2vw, 1.4rem);
   font-weight: 700;
   color: var(--reading-fg);
   font-family: var(--reading-font);
@@ -190,7 +190,7 @@ body[data-kindle="true"] {
 /* ---------- Barra lateral discreta de fonte (Etapa 5.4) ---------- */
 .font-rail {
   position: fixed;
-  right: max(8px, env(safe-area-inset-right, 8px));
+  right: max(8px, var(--safe-right));
   top: 50%;
   transform: translateY(-50%);
   z-index: 25;
@@ -254,8 +254,9 @@ body[data-kindle="true"] {
   z-index: 31;
   display: flex;
   flex-direction: column;
+  max-height: 88vh;
   max-height: 88dvh;
-  padding: 0 16px calc(18px + env(safe-area-inset-bottom, 0));
+  padding: 0 clamp(12px, 4vw, 20px) calc(18px + var(--safe-bottom));
   border-radius: var(--md-shape-xl) var(--md-shape-xl) 0 0;
   background: var(--md-surface-container);
   box-shadow: var(--md-elev-3);
@@ -341,7 +342,7 @@ body[data-kindle="true"] {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: calc(18px + env(safe-area-inset-bottom, 0));
+  bottom: calc(18px + var(--safe-bottom));
   z-index: 40;
   display: flex;
   flex-direction: column;
@@ -369,7 +370,7 @@ body[data-kindle="true"] {
   position: fixed;
   left: 12px;
   right: 12px;
-  bottom: calc(84px + env(safe-area-inset-bottom, 0));
+  bottom: calc(84px + var(--safe-bottom));
   z-index: 35;
   display: flex;
   align-items: center;
@@ -383,13 +384,9 @@ body[data-kindle="true"] {
   font-size: 0.8rem;
 }
 
-/* ---------- Acessibilidade / preferências ---------- */
+/* ---------- Acessibilidade / preferências (breakpoints ficam no main.css) ---------- */
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
-}
-@media (min-width: 720px) {
-  .view { max-width: 760px; margin: 0 auto; }
-  .grid-livros { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
 }
 .sr-only {
   position: absolute;

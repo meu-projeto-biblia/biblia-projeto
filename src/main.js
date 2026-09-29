@@ -30,7 +30,7 @@ import {
 } from './utils/downloader.js';
 import { registrarServiceWorker, onSwEvent, aplicarAtualizacao, swPronto, falarComSw } from './utils/registerSw.js';
 import { criarNavegacao } from './utils/historico.js';
-import { aoMudarInstalacao } from './utils/install.js';
+import { aoMudarInstalacao, estaInstalado } from './utils/install.js';
 import { getPrefs, setPref, getLastPosition, setLastPosition, getUserId } from './utils/device.js';
 import { el, limpar, definirTitulo, toast, numeroBr, formatarData } from './utils/dom.js';
 
@@ -611,9 +611,12 @@ function ligarEventos() {
   window.addEventListener('popstate', (evento) => nav.aoPop(evento));
   document.addEventListener('biblia:voltar', voltarNoApp);
 
-  // Instalação do PWA (src/utils/install.js): re-renderiza os Ajustes quando o
-  // prompt fica disponível ou o app é instalado (libera o download de dados).
+  // Instalação do PWA (src/utils/install.js): marca o <html> para o CSS de
+  // “standalone” (<html data-instalado="true">) e re-renderiza os Ajustes
+  // quando o estado muda (prompt disponível / app instalado).
+  document.documentElement.dataset.instalado = estaInstalado() ? 'true' : 'false';
   aoMudarInstalacao(() => {
+    document.documentElement.dataset.instalado = estaInstalado() ? 'true' : 'false';
     if (rotaAtual().nome === 'ajustes') renderAjustesView();
   });
 

@@ -46,6 +46,15 @@
   --font-size-versiculo: 18px;
   --line-height-versiculo: 1.5;
 
+  /* ---- Adaptação de tela (safe-area + clamp; breakpoints só no fim deste arquivo) ---- */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --page-pad-x: clamp(12px, 4vw, 24px);
+  --page-pad-top: clamp(12px, 2.5vw, 20px);
+  --page-pad-bottom: clamp(24px, 6vw, 48px);
+
   /* ---- Estado do Modo Kindle (sobrescrito por [data-kindle="true"]) ---- */
   --reading-bg: var(--md-surface);
   --reading-fg: var(--md-on-surface);
@@ -78,9 +87,11 @@ html, body {
   font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: contain;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
-body { padding-bottom: env(safe-area-inset-bottom, 0); }
+body { padding-bottom: var(--safe-bottom); }
 
 button { font: inherit; color: inherit; }
 
@@ -104,7 +115,7 @@ a { color: var(--md-primary); }
 .splash__hint { margin: 0; color: var(--md-on-surface-variant); font-size: 0.85rem; }
 
 /* ---------- Estrutura ---------- */
-.app { display: flex; flex-direction: column; min-height: 100dvh; }
+.app { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
 .app-bar {
   position: sticky;
   top: 0;
@@ -112,8 +123,7 @@ a { color: var(--md-primary); }
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 8px calc(10px) 8px;
-  padding-top: calc(10px + env(safe-area-inset-top, 0));
+  padding: calc(10px + var(--safe-top)) max(8px, var(--safe-right)) 10px max(8px, var(--safe-left));
   background: color-mix(in srgb, var(--md-surface-2) 92%, transparent);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid #ffffff12;
@@ -122,7 +132,7 @@ a { color: var(--md-primary); }
 .app-bar__titles { flex: 1; min-width: 0; }
 .app-bar__title {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: clamp(1rem, 3.2vw, 1.15rem);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -130,7 +140,7 @@ a { color: var(--md-primary); }
 }
 .app-bar__subtitle {
   margin: 2px 0 0;
-  font-size: 0.72rem;
+  font-size: clamp(0.68rem, 2.4vw, 0.78rem);
   color: var(--md-on-surface-variant);
   white-space: nowrap;
   overflow: hidden;
@@ -173,7 +183,8 @@ a { color: var(--md-primary); }
 
 .view {
   flex: 1;
-  padding: 16px 16px 40px;
+  padding-block: var(--page-pad-top) var(--page-pad-bottom);
+  padding-inline: max(var(--page-pad-x), var(--safe-left)) max(var(--page-pad-x), var(--safe-right));
   animation: fade-in 0.22s ease;
 }
 .view:focus { outline: none; }
@@ -189,7 +200,7 @@ a { color: var(--md-primary); }
   gap: 12px;
   margin: 20px 4px 10px;
 }
-.section-title h2 { margin: 0; font-size: 0.95rem; font-weight: 600; letter-spacing: 0.01em; }
+.section-title h2 { margin: 0; font-size: clamp(0.9rem, 3vw, 1.05rem); font-weight: 600; letter-spacing: 0.01em; }
 .section-title span { font-size: 0.72rem; color: var(--md-on-surface-variant); }
 
 /* ---------- Botões ---------- */
@@ -356,7 +367,8 @@ a { color: var(--md-primary); }
   background: var(--md-surface-3);
   color: var(--md-on-surface);
   font: inherit;
-  font-size: 0.85rem;
+  /* 16px evita o zoom automático do iOS ao focar um campo */
+  font-size: 1rem;
 }
 .campo input:focus,
 .campo select:focus,
@@ -468,3 +480,45 @@ a { color: var(--md-primary); }
   line-height: 1.5;
 }
 .lista-passos li { margin: 2px 0; }
+
+/* ==========================================================================
+   Adaptação de tela — POUCOS breakpoints (≤359 · ≥720 · ≥1080 · paisagem curta)
+   e PWA standalone. Tokens (--safe-*, --page-pad-*) e clamp() vivem no :root;
+   Flexbox/Grid fluidos nos componentes (grade com auto-fill).
+   ========================================================================== */
+
+/* ---------- Celulares pequenos (até 359px) ---------- */
+@media (max-width: 359px) {
+  .grid-livros { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+  .item-livro { grid-template-columns: 44px 1fr auto; gap: 10px; padding: 10px 12px; }
+  .item-livro__sigla { width: 44px; height: 44px; font-size: 0.82rem; }
+  .segmentado__op { font-size: 0.72rem; }
+  .capitulo__nav { gap: 8px; flex-wrap: wrap; }
+  .capitulo__nav .btn { padding-inline: 10px; }
+}
+
+/* ---------- Tablet/computador (≥ 720px): coluna de leitura centralizada ---------- */
+@media (min-width: 720px) {
+  .view { max-width: 760px; margin: 0 auto; }
+  .grid-livros { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
+}
+
+/* ---------- Telas largas (≥ 1080px) ---------- */
+@media (min-width: 1080px) {
+  .view { max-width: 820px; }
+  .grid-livros { gap: 14px; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }
+}
+
+/* ---------- Celular deitado (altura curta): aperta o topo e respira melhor ---------- */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root { --page-pad-top: 8px; --page-pad-bottom: 16px; }
+  .app-bar { padding-block: calc(6px + var(--safe-top)) 6px; }
+  .splash__mark { font-size: 40px; }
+}
+
+/* ---------- PWA instalado (standalone): tela cheia sem chrome do navegador ---------- */
+@media (display-mode: standalone) {
+  html, body { overscroll-behavior: none; }
+  /* A barra de status do sistema entra na safe-area: sobra mais espaço no topo */
+  .app-bar { padding-block-start: calc(6px + var(--safe-top)); }
+}

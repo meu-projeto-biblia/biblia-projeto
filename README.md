@@ -74,6 +74,7 @@ As views de compatibilidade `v_*` foram **removidas** (deixaram de fazer sentido
 | 8 | **Avisos e folgas do leitor** | dica “↔ Arraste na horizontal…” **removida** e fim de página enxuto (folgas de 120 px somadas ⇒ 40 px + 24 px) |
 | 9 | **Persistência automática** | o pedido de “armazenamento persistente” ao navegador agora é **automático ao iniciar o download** (evita limpeza automática pelo Android); o botão manual ficou só no **modo avançado** |
 | 10 | **Porcentagem = capítulos concluídos** | um capítulo só conta **ao chegar ao fim do texto** (rolar até o final) — abrir não conta; revisitar não soma de novo; **100% = todos concluídos**; aviso momentâneo “Capítulo X concluído” na hora (`capitulos_lidos` no schema). Contagens antigas foram zeradas. A tag do leitor perdeu o jargão: “Salvo no aparelho · Da internet · Incluído no app” |
+| 11 | **Adaptação de tela (qualquer aparelho)** | `viewport-fit=cover` + `interactive-widget=resizes-content`; safe-area em tokens (`--safe-*`) na barra, sheet, toasts, rail e no `view` (inclusive laterais em paisagem); `clamp()` na tipografia e no padding de página (`--page-pad-*`); `100dvh` com fallback `vh` (app e sheet); Flexbox/Grid fluidos (grade `auto-fill`); **poucos breakpoints** (≤359 · ≥720 · ≥1080 · paisagem curta) centralizados no `main.css`; `@media (display-mode: standalone)` + `<html data-instalado>`; inputs com 16px (sem zoom no iOS) |
 
 ---
 
