@@ -561,6 +561,10 @@ function renderAjustesView() {
 function render() {
   const rota = rotaAtual();
 
+  // Rota no <main>: o CSS de telas grandes usa [data-rota] para escolher a
+  // largura (leitura = coluna confortável; Home/listas = colunas largas).
+  view.dataset.rota = rota.nome === 'continuar' ? 'leitor' : rota.nome;
+
   // Destroi listeners do componente anterior (swipe/teclado).
   leitorAtual.ref?.destruir?.();
   leitorAtual.ref = null;
