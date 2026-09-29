@@ -549,3 +549,28 @@ a { color: var(--md-primary); }
   text-overflow: ellipsis;
   pointer-events: none;
 }
+
+/* ---------- Puxar para atualizar (gesto do topo) ---------- */
+.ptr {
+  position: fixed;
+  top: calc(var(--safe-top) + 10px);
+  left: 50%;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--md-surface-3);
+  border: 1px solid #ffffff1f;
+  box-shadow: var(--md-elev-2);
+  color: var(--md-on-surface-variant);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+  transform: translate(-50%, 0) scale(0.6);
+}
+.ptr__icone { display: block; font-size: 1.25rem; line-height: 1; }
+.ptr[data-pronto="true"] { color: var(--md-primary); border-color: var(--md-primary); }
+.ptr[data-disparando="true"] .ptr__icone { animation: ptr-girar 0.8s linear infinite; }
+@keyframes ptr-girar { to { transform: rotate(360deg); } }

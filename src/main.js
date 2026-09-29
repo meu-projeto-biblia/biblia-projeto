@@ -31,6 +31,7 @@ import {
 import { registrarServiceWorker, swPronto, falarComSw } from './utils/registerSw.js';
 import { criarNavegacao } from './utils/historico.js';
 import { aoMudarInstalacao, estaInstalado } from './utils/install.js';
+import { ativarPullRefresh } from './utils/pullRefresh.js';
 import { getPrefs, setPref, getLastPosition, setLastPosition, getUserId } from './utils/device.js';
 import { el, limpar, definirTitulo, toast, numeroBr, formatarData } from './utils/dom.js';
 
@@ -734,6 +735,9 @@ async function iniciar() {
   // Selo inicial da build (detecta publicação nova quando o app voltar à tela).
   verificarVersaoDoServidor();
   ativarDebugSePedido();
+
+  // Gesto “puxar do topo para atualizar” (substitui o pull-to-refresh nativo).
+  ativarPullRefresh();
 
   atualizarChipConexao();
 

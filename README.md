@@ -80,6 +80,7 @@ As views de compatibilidade `v_*` foram **removidas** (deixaram de fazer sentido
 | 14 | **Sem códigos no filtro e instalação sempre acessível** | filtro da Home em palavras: **Todos · Antigo · Novo** (títulos completos em `title`/`aria-label`; seção “Antigo/Novo Testamento”). Ao desinstalar, a seção “Instalar aplicativo” volta a aparecer — se o navegador ainda não reofereceu o prompt, mostra **“Tentar instalar novamente”** (recarrega) e o botão real entra sozinho quando liberado |
 | 15 | **Gesto de passar página confiável** | `.leitor` com `touch-action: pan-y` + `overscroll-behavior-x: none`; toques que começam nas **bordas** são ignorados (lá o gesto é do sistema = voltar); limites tolerantes (≥ 50 px, ≤ 35°, ≤ 900 ms) |
 | 16 | **Leitor sem ruído** | removida a fileira de etiquetas do capítulo (“Salvo no aparelho · N versículos · X% do livro · Jl 2/3”) e o subtítulo repetido da App Bar no leitor (o título já mostra o capítulo) |
+| 17 | **Puxar para atualizar** | gesto próprio: com a página no topo, arrastar do topo para baixo (toque começando na metade de cima da tela) exibe um indicador circular que gira; soltar após ~110 px **recarrega a página**. Funciona também no **app instalado** (onde não existe pull-to-refresh nativo) e não interfere no swipe de capítulos |
 
 ---
 
@@ -684,7 +685,7 @@ npm run deploy:render -- --dry-run # mostra o payload do Render sem chamar a API
 | Supabase | `livros=66 · versiculos=31105 · pericopes=1935 · referencias=25 · textus_receptus=6` |
 | Nomenclatura | idêntica à diretriz (`abreviacao`, `total_capitulos`, `versiculo`, `versiculo_origem_id`, `versiculo_destino_id`, `texto_grego`) |
 | App | IndexedDB **v2** (invalida cache ao trocar de edição) · SW com 17 precaches · Modo Kindle, swipe, seletor de capítulos, gaveta com 5 ações · Home em **grade/lista** · **instalar app → conteúdo offline** (Ajustes) |
-| Qualidade | `check` 34 arquivos · `test:navegacao` 23 · `test:importador` 17 · `verificar:dados` íntegro · deploy `live` |
+| Qualidade | `check` 35 arquivos · `test:navegacao` 23 · `test:importador` 17 · `verificar:dados` íntegro · deploy `live` |
 
 ### 12.3 Comandos do dia a dia
 
