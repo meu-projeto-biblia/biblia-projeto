@@ -5,7 +5,8 @@
  *  • Cada aparelho tem um `device` (UUID no LocalStorage) e chama
  *    `rpc_gate_verificar` ao abrir: cria a solicitação quando é novo e
  *    devolve o status (pendente/permitido/bloqueado).
- *  • O dono entra na rota `#/painel` com a senha (hash SHA-256 no Supabase) e
+ *  • O dono entra na rota `#/painel` com USUÁRIO + SENHA (o hash SHA-256 fica no
+ *    Supabase, do lado servidor — nunca no bundle do app, que é público) e
  *    aprova/bloqueia aparelhos; a senha fica só no aparelho dele.
  *  • É um gate SOCIAL (sem servidor extra): inibe acesso casual/indexação —
  *    não é barreira de segurança contra alguém técnico (ver migration
@@ -41,9 +42,11 @@ export function temPainelLocal() {
   return Boolean(tokenDoPainel());
 }
 
-/** Valida a senha no Supabase e guarda só neste aparelho. */
-export async function entrarNoPainel(senha) {
-  const { data, error } = await query((sb) => sb.rpc('rpc_gate_login', { p_token: senha }));
+/** Valida usuário + senha no Supabase e guarda a senha só neste aparelho. */
+export async function entrarNoPainel(usuario, senha) {
+  const { data, error } = await query((sb) =>
+    sb.rpc('rpc_gate_login', { p_user: usuario, p_token: senha }),
+  );
   if (error) throw new Error(error.message);
   if (!data) return false;
   storageSetJSON(CHAVE_ADMIN, senha);

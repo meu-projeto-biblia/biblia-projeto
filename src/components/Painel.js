@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- *  Painel.js — painel do dono (rota #/painel), protegido por senha
+ *  Painel.js — painel do dono (rota #/painel), protegido por usuário + senha
  *
  *  • Fila de aparelhos: IP · modelo (ex.: “Pixel 7”) · quando pediu · últimos
  *    acessos — com ✅ liberar, ⛔ bloquear e ⏳ voltar para pendente.
@@ -32,6 +32,15 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
 
   // ---------------------------------------------------------------- login ---
   if (!temPainelLocal()) {
+    const usuario = el('input', {
+      type: 'text',
+      value: 'admin',
+      placeholder: 'Usuário',
+      'aria-label': 'Usuário',
+      autocomplete: 'off',
+      autocapitalize: 'none',
+      spellcheck: 'false',
+    });
     const campo = el('input', {
       type: 'password',
       placeholder: 'Senha do painel',
@@ -44,13 +53,13 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
       botao.disabled = true;
       botao.textContent = 'Entrando…';
       try {
-        const ok = await entrarNoPainel(campo.value.trim());
+        const ok = await entrarNoPainel(usuario.value.trim(), campo.value.trim());
         if (ok) {
           toast('Painel liberado neste aparelho', 'ok');
           aoAtualizar?.();
           return;
         }
-        limpar(erro).append('Senha incorreta.');
+        limpar(erro).append('Usuário ou senha incorretos.');
         erro.style.color = 'var(--md-error)';
       } catch (falha) {
         limpar(erro).append(`Falha ao validar: ${falha?.message || falha}`);
@@ -60,6 +69,9 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
       botao.textContent = 'Entrar';
     };
     botao.addEventListener('click', tentar);
+    usuario.addEventListener('keydown', (evento) => {
+      if (evento.key === 'Enter') campo.focus();
+    });
     campo.addEventListener('keydown', (evento) => {
       if (evento.key === 'Enter') tentar();
     });
@@ -69,6 +81,7 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
         el('p', { class: 'painel__titulo' }, '🔐 Painel do administrador'),
         el('p', { class: 'painel__texto' },
           'A senha fica guardada somente neste aparelho. Sem ela, o painel não mostra nada.'),
+        el('div', { class: 'campo' }, usuario),
         el('div', { class: 'campo' }, campo),
         botao,
         erro,
