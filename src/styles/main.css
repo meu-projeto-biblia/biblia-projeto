@@ -113,7 +113,6 @@ a { color: var(--md-primary); }
 .splash[hidden] { display: none; }
 .splash__mark { font-size: 56px; color: var(--md-primary); }
 .splash__title { margin: 0; font-size: 1.4rem; letter-spacing: 0.02em; }
-.splash__hint { margin: 0; color: var(--md-on-surface-variant); font-size: 0.85rem; }
 
 /* ---------- Estrutura ---------- */
 .app { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }

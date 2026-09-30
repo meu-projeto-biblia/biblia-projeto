@@ -1033,7 +1033,6 @@ function iniciarSinoDoPainel() {
   sinoTimer = setInterval(verificar, 20000);
 }
 
-/** Revela o app (tira o splash) — usado no fluxo normal e no da portaria. */
 /** Portaria: a tela de “Acesso restrito” aparece sem o cabeçalho do app. */
 function mostrarCabecalho(mostrar) {
   const barra = document.getElementById('app-bar');
@@ -1167,5 +1166,6 @@ async function iniciarApp() {
 iniciar().catch((erro) => {
   console.error('[app] falha na inicialização:', erro);
   const splash = document.getElementById('app-splash');
-  if (splash) splash.querySelector('.splash__hint').textContent = 'Falha ao iniciar. Veja o console.';
+  const titulo = splash?.querySelector('.splash__title');
+  if (titulo) titulo.textContent = 'Falha ao iniciar';
 });
