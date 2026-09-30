@@ -262,7 +262,7 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
         if (!referencias.length) {
           lista.append(
             el('p', { class: 'vazio' },
-              'Sem referências cadastradas para este versículo (tabela `referencias`).'),
+              'Este versículo ainda não tem referências cruzadas cadastradas.'),
           );
         }
         referencias.forEach((r) => {
@@ -270,7 +270,6 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
             el('div', { class: 'item-lista' },
               el('span', { class: 'item-lista__ref' }, r.rotulo),
               r.descricao ? el('span', { class: 'item-lista__texto' }, r.descricao) : null,
-              el('span', { class: 'item-lista__meta' }, `tipo: ${r.tipo}`),
             ),
           );
         });

@@ -584,14 +584,14 @@ export async function buscarReferencias(versiculoId) {
     const { data } = await query((sb) =>
       sb
         .from('referencias')
-        .select('id,tipo,rotulo,descricao,peso')
-        .eq('versiculo_id', versiculoId)
+        .select('id,tipo,rotulo,descricao,peso,versiculo_destino_id')
+        .eq('versiculo_origem_id', versiculoId)
         .order('peso', { ascending: false }),
     );
     if (data?.length) {
       await putEmLotes(
         STORES.referencias,
-        data.map((r) => ({ ...r, versiculo_id: Number(versiculoId) })),
+        data.map((r) => ({ ...r, versiculo_origem_id: Number(versiculoId) })),
         { tamanhoLote: 100 },
       );
       return { referencias: data, origem: 'supabase' };
@@ -599,7 +599,7 @@ export async function buscarReferencias(versiculoId) {
   }
   const locais = await getAll(STORES.referencias);
   return {
-    referencias: locais.filter((r) => Number(r.versiculo_id) === Number(versiculoId)),
+    referencias: locais.filter((r) => Number(r.versiculo_origem_id) === Number(versiculoId)),
     origem: 'local',
   };
 }
