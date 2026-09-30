@@ -162,7 +162,7 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
     itens.forEach((p) => {
       const status = p.ultimo_ok === true ? '✅ recebendo'
         : p.ultimo_ok === false ? '❌ não recebeu'
-          : '— ainda sem teste';
+          : '';
       listaPush.append(
         el('div', {
           class: 'item-lista',
@@ -171,7 +171,8 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
           el('span', { class: 'item-lista__ref' },
             `${p.modelo || 'aparelho não identificado'} · ${p.plataforma || '—'}`),
           el('span', { class: 'item-lista__meta' },
-            `${status}${p.ultimo_envio ? ` · ${formatarData(Date.parse(p.ultimo_envio))}` : ''}`),
+            [status, p.ultimo_envio ? formatarData(Date.parse(p.ultimo_envio)) : '']
+              .filter(Boolean).join(' · ')),
           el('div', { class: 'painel__linha', style: { justifyContent: 'flex-start', gap: '8px' } },
             el('button', {
               class: 'btn btn--small btn--outline',
