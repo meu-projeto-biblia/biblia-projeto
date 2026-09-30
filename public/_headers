@@ -1,0 +1,34 @@
+# ============================================================================
+#  _headers — regras de cache do site (Render lê este arquivo na pasta publicada)
+#
+#  Motivo: o HTML do app é quem aponta para os arquivos com hash da build atual.
+#  Se o CDN/navegador guardar o HTML, o aparelho fica preso na versão antiga —
+#  o sintoma era “só atualiza quando eu puxo para recarregar”.
+#  Aqui o HTML (e o service worker/selo) nunca fica no cache; os arquivos com
+#  hash no nome podem ficar para sempre.
+# ============================================================================
+
+/index.html
+  Cache-Control: no-cache, must-revalidate
+
+/painel
+  Cache-Control: no-cache, must-revalidate
+
+/painel/
+  Cache-Control: no-cache, must-revalidate
+
+/painel/index.html
+  Cache-Control: no-cache, must-revalidate
+
+/service-worker.js
+  Cache-Control: no-cache, must-revalidate
+
+/version.json
+  Cache-Control: no-cache, must-revalidate
+
+/manifest.json
+  Cache-Control: no-cache
+
+# Arquivos versionados por hash (assets/index-xxxx.js, style-xxxx.css…)
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

@@ -99,13 +99,20 @@ async function cacheFirst(request, cacheName) {
 const ROTAS_LIMPA = new Set(['/painel', '/painel/']);
 
 /** Network-First para navegação: rede → cache do shell → página offline. */
+/**
+ * Navegação do app: SEMPRE busca o HTML na rede (cache: 'no-store').
+ * O HTML é pequeno e é ele que aponta para os arquivos com hash da build atual —
+ * se o navegador/CDN devolver um HTML velho, o app inteiro fica preso na versão
+ * antiga (era o sintoma do “só atualiza puxando para recarregar”). Sem rede, cai
+ * no cache normalmente (o app continua abrindo offline).
+ */
 async function handleNavigation(request) {
   const cache = await caches.open(PAGE_CACHE);
 
   // Rota limpa (/painel): serve o shell — o arquivo do caminho pode nem existir.
   if (ROTAS_LIMPA.has(new URL(request.url).pathname)) {
     try {
-      const shell = await fetch('/index.html');
+      const shell = await fetch('/index.html', { cache: 'no-store' });
       if (shell && shell.ok) {
         await cache.put('/index.html', shell.clone());
         return shell;
@@ -119,7 +126,7 @@ async function handleNavigation(request) {
 
   try {
     const preload = await request.preloadResponse;
-    const response = preload || (await fetch(request));
+    const response = preload || (await fetch(request, { cache: 'no-store' }));
     if (response && response.ok) await cache.put('/index.html', response.clone());
     return response;
   } catch {
