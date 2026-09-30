@@ -34,8 +34,8 @@ import { ativarRailFlutuante } from './utils/railFlutuante.js';
 import { aoMudarInstalacao, estaInstalado, podeInstalar, instalar, ehIOS } from './utils/install.js';
 import { ativarPullRefresh } from './utils/pullRefresh.js';
 import { renderGate } from './components/Gate.js';
-import { verificarAcesso, temPainelLocal, autoAprovarSeAdmin, painelResumo, buscarChaveIA } from './services/gate.js';
-import { listarChaves, adicionarChave, atualizarChave } from './services/aiService.js';
+import { verificarAcesso, temPainelLocal, autoAprovarSeAdmin, painelResumo, buscarChavesIA } from './services/gate.js';
+import { listarChaves, adicionarChave, atualizarChave, PROVEDORES } from './services/aiService.js';
 import { getPrefs, setPref, getLastPosition, setLastPosition } from './utils/device.js';
 import { el, limpar, definirTitulo, toast, numeroBr, formatarData } from './utils/dom.js';
 
@@ -1248,29 +1248,34 @@ async function iniciar() {
  * valendo — a do site entra como reserva (ou principal, se não houver outra).
  */
 async function aplicarChaveIA() {
-  const remota = await buscarChaveIA();
-  if (!remota?.chave) return;
-  const doServidor = listarChaves().find((k) => k.origem === 'servidor');
-  if (doServidor) {
-    const modelo = remota.modelo || doServidor.modelo;
-    if (doServidor.apiKey !== remota.chave || doServidor.modelo !== modelo) {
-      atualizarChave(doServidor.id, {
-        provedor: remota.provedor,
-        apiKey: remota.chave,
-        modelo,
-        status: 'desconhecida',
-      });
+  const remotas = await buscarChavesIA();
+  if (!remotas.length) return;
+  for (const remota of remotas) {
+    // Uma chave por PROVEDOR: se já veio do servidor, só mantém atualizada.
+    const doServidor = listarChaves().find(
+      (k) => k.origem === 'servidor' && k.provedor === remota.provedor,
+    );
+    if (doServidor) {
+      const modelo = remota.modelo || doServidor.modelo;
+      if (doServidor.apiKey !== remota.chave || doServidor.modelo !== modelo) {
+        atualizarChave(doServidor.id, {
+          provedor: remota.provedor,
+          apiKey: remota.chave,
+          modelo,
+          status: 'desconhecida',
+        });
+      }
+      continue;
     }
-    return;
+    adicionarChave({
+      provedor: remota.provedor,
+      apiKey: remota.chave,
+      modelo: remota.modelo || undefined,
+      papel: 'backup',
+      nome: `${(PROVEDORES[remota.provedor] || {}).nome || remota.provedor} (do site)`,
+      origem: 'servidor',
+    });
   }
-  adicionarChave({
-    provedor: remota.provedor,
-    apiKey: remota.chave,
-    modelo: remota.modelo || undefined,
-    papel: 'backup',
-    nome: 'Google Gemini (do site)',
-    origem: 'servidor',
-  });
 }
 
 async function iniciarApp() {

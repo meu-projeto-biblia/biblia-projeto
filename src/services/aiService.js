@@ -81,7 +81,8 @@ export const PROVEDORES = {
     id: 'groq',
     nome: 'Groq',
     baseUrl: 'https://api.groq.com/openai/v1',
-    modelo: 'llama-3.3-70b-versatile',
+    modelo: 'openai/gpt-oss-120b',
+    docs: 'https://console.groq.com/keys',
     docs: 'https://console.groq.com/keys',
   },
   openrouter: {
