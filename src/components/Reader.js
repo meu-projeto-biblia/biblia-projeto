@@ -20,7 +20,8 @@ import { anexarSwipe } from '../utils/swipe.js';
  *   cores?: Map<number, string>,
  *   capitulosConcluidos?: number[],
  *   onTapVersiculo?: Function, onMudarCapitulo?: Function, onIrCapitulo?: Function,
- *   onCapituloConcluido?: Function
+ *   onCapituloConcluido?: Function,
+ *   onCapituloDesmarcado?: Function,
  * }} props
  * @returns {{ destruir: Function, elemento: HTMLElement }}
  */
@@ -36,13 +37,14 @@ export function renderReader(container, props) {
     onMudarCapitulo,
     onIrCapitulo,
     onCapituloConcluido,
+    onCapituloDesmarcado,
   } = props;
 
   limpar(container);
 
   const referencia = `${livro.nome} ${capitulo}`;
 
-  // Capítulos já marcados como lidos (marcação manual no botão central).
+  // Capítulos já marcados como lidos (marcação manual: “✓ Marcar lido” / “↺ Desmarcar”).
   const concluidos = new Set((capitulosConcluidos || []).map(Number));
   const jaLido = concluidos.has(Number(capitulo));
 
@@ -119,29 +121,16 @@ export function renderReader(container, props) {
     );
   }
 
-  // Botão central do fim do capítulo:
-  //   • ainda não lido → “✓ Marcar lido” (marcação MANUAL; nada é automático);
-  //   • já lido        → “45 / 50” (abre a grade de capítulos).
-  let marcando = !jaLido;
+  // Botão do meio: SEMPRE “12 / 150” — abre a grade de capítulos.
   const rotuloPosicao = () => `${capitulo} / ${livro.total_capitulos}`;
   const botaoPosicao = el('button', {
     class: 'capitulo__posicao',
     type: 'button',
-    title: marcando ? 'Marcar capítulo como lido' : 'Escolher capítulo',
+    title: 'Escolher capítulo',
     'aria-expanded': 'false',
     'aria-controls': 'grade-capitulos',
-    dataset: marcando ? { acao: 'true' } : {},
-  }, marcando ? '✓ Marcar lido' : rotuloPosicao());
+  }, rotuloPosicao());
   botaoPosicao.addEventListener('click', () => {
-    if (marcando) {
-      marcando = false;
-      botaoPosicao.textContent = rotuloPosicao();
-      botaoPosicao.title = 'Escolher capítulo';
-      botaoPosicao.removeAttribute('data-acao');
-      grade.querySelector('[data-atual="true"]')?.setAttribute('data-lido', 'true');
-      onCapituloConcluido?.();
-      return;
-    }
     const abrindo = grade.hidden;
     grade.hidden = !abrindo;
     botaoPosicao.setAttribute('aria-expanded', String(abrindo));
@@ -149,6 +138,26 @@ export function renderReader(container, props) {
     if (abrindo) grade.querySelector('[data-atual="true"]')?.scrollIntoView({ block: 'nearest' });
   });
   grade.id = 'grade-capitulos';
+
+  // “✓ Marcar lido” / “↺ Desmarcar” — marcação MANUAL e REVERSÍVEL, em todo
+  // capítulo: marcar soma na barra da Home; desmarcar tira na hora.
+  let lido = jaLido;
+  const botaoLido = el('button', { type: 'button', onclick: () => alternarLido() });
+  const atualizarBotaoLido = () => {
+    botaoLido.textContent = lido ? '↺ Desmarcar' : '✓ Marcar lido';
+    botaoLido.className = `btn btn--full ${lido ? 'btn--outline' : 'btn--tonal'}`;
+    botaoLido.title = lido
+      ? 'Desmarcar este capítulo (volta a não lido)'
+      : 'Marcar este capítulo como lido';
+  };
+  const alternarLido = () => {
+    lido = !lido;
+    atualizarBotaoLido();
+    grade.querySelector('[data-atual="true"]')?.setAttribute('data-lido', String(lido));
+    if (lido) onCapituloConcluido?.();
+    else onCapituloDesmarcado?.();
+  };
+  atualizarBotaoLido();
 
   palco.append(
     el('nav', { class: 'capitulo__nav', 'aria-label': 'Navegação de capítulos' },
@@ -166,6 +175,7 @@ export function renderReader(container, props) {
         onclick: () => onMudarCapitulo?.(1),
       }, 'Próximo ›'),
     ),
+    el('div', { class: 'capitulo__marcar' }, botaoLido),
     grade,
   );
 

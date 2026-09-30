@@ -432,6 +432,8 @@ export { listarFavoritos };
  *     revisitar um capítulo já concluído não soma de novo;
  *   • `capitulos_lidos` = contagem (mesma coluna do schema) e
  *     `capitulos_concluidos` = lista local que evita contar duas vezes;
+ *   • `desmarcar: true` REMOVE o capítulo da lista (o “↺ Desmarcar” do leitor:
+ *     a marcação manual é reversível e a porcentagem cai na hora);
  *   • `capitulo` = posição atual (usada pelo “Continuar leitura”);
  *   • grava primeiro no IndexedDB (offline-first) e sincroniza com o Supabase
  *     em segundo plano (não atrasa a leitura).
@@ -444,6 +446,7 @@ export async function registrarProgresso({
   totalCapitulos,
   versiculo = 1,
   concluido = false,
+  desmarcar = false,
 }) {
   const total = Math.max(1, Number(totalCapitulos));
   const capituloAtual = Math.max(1, Number(capitulo) || 1);
@@ -454,6 +457,7 @@ export async function registrarProgresso({
   );
   const jaEstava = lidos.has(capituloAtual);
   if (concluido) lidos.add(capituloAtual);
+  else if (desmarcar) lidos.delete(capituloAtual);
 
   const listaLidos = [...lidos].sort((a, b) => a - b);
   const porcentagem = Math.round((listaLidos.length / total) * 10000) / 100;

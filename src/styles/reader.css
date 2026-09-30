@@ -127,13 +127,8 @@ button.capitulo__posicao[aria-expanded="true"] {
   border-color: var(--md-primary);
   color: var(--md-primary);
 }
-/* “✓ Marcar lido” (marcação manual do capítulo) */
-button.capitulo__posicao[data-acao="true"] {
-  min-width: 124px;
-  border-color: var(--md-primary);
-  color: var(--md-primary);
-  font-weight: 600;
-}
+/* “✓ Marcar lido” / “↺ Desmarcar” (marcação manual e reversível do capítulo) */
+.capitulo__marcar { margin-top: 10px; }
 
 /* ---------- Seletor de capítulos ---------- */
 .grade-capitulos {

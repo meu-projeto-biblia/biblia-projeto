@@ -506,6 +506,7 @@ async function renderLeitor() {
     capitulosConcluidos: Array.isArray(progresso?.capitulos_concluidos) ? progresso.capitulos_concluidos : [],
     onTapVersiculo: (versiculo, referencia) => sheet.abrir({ versiculo, referencia }),
     onCapituloConcluido: () => concluirCapitulo(),
+    onCapituloDesmarcado: () => desmarcarCapitulo(),
     onMudarCapitulo: (delta) => irCapitulo(delta),
     onIrCapitulo: (numero) => irParaCapituloNumero(numero),
   });
@@ -531,6 +532,26 @@ async function concluirCapitulo() {
     if (!reg.jaEstava) toast(`Capítulo ${estado.capitulo} concluído`, 'ok');
   } catch (erro) {
     console.warn('[app] falha ao marcar capítulo como concluído:', erro);
+  }
+}
+
+/** Desmarca o capítulo atual (a marcação manual é reversível). */
+async function desmarcarCapitulo() {
+  const livro = estado.livro;
+  if (!livro) return;
+  try {
+    const reg = await registrarProgresso({
+      livro_id: livro.id,
+      nome: livro.nome,
+      abreviacao: livro.abreviacao,
+      capitulo: estado.capitulo,
+      totalCapitulos: livro.total_capitulos,
+      desmarcar: true,
+    });
+    estado.progresso.set(Number(livro.id), { ...reg, atualizado_em: Date.now() });
+    toast(`Capítulo ${estado.capitulo} desmarcado`, 'info');
+  } catch (erro) {
+    console.warn('[app] falha ao desmarcar capítulo:', erro);
   }
 }
 
