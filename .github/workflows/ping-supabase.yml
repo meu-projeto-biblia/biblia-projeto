@@ -1,0 +1,34 @@
+name: ping-supabase
+
+# Para quê: o projeto GRATUITO do Supabase pausa depois de 7 dias sem nenhuma
+# atividade (e demora para acordar quando alguém abre o app). Este ping diário
+# mantém ele acordado — é uma consulta minúscula (1 registro, na tabela `livros`).
+#
+# A chave usada é a PUBLICÁVEL (a mesma que vai no bundle do app): ela é pública
+# de propósito e só enxerga o que o RLS permite ao visitante. Nada de segredo.
+#
+# Quem aciona: o relógio do GitHub (todo dia) — ou você, à mão (workflow_dispatch).
+
+on:
+  schedule:
+    - cron: '0 12 * * *' # 09:00 no horário de Brasília
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: https://svuviaayzrkaoykzdnly.supabase.co
+      SUPABASE_ANON_KEY: sb_publishable_Af1pwcZymBpsbvFyhoAlcQ_JwEBs4Yo
+    steps:
+      - name: Consulta leve (mantém o projeto acordado)
+        run: |
+          set -e
+          code=$(curl -s -o /tmp/resp.json -w '%{http_code}' \
+            "$SUPABASE_URL/rest/v1/livros?select=id&limit=1" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY")
+          echo "HTTP $code"
+          head -c 200 /tmp/resp.json
+          echo
+          test "$code" = "200"
