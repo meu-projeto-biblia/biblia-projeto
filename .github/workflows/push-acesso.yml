@@ -27,11 +27,9 @@ jobs:
   enviar:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-      - name: Instalar o remetente (web-push) e enviar
+      # Sem checkout e sem setup-node: o runner já vem com Node 20 — menos
+      # passos = notificação alguns segundos mais cedo.
+      - name: Enviar notificação
         env:
           VAPID_PUBLIC: ${{ secrets.VAPID_PUBLIC }}
           VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
@@ -41,9 +39,14 @@ jobs:
           TITULO: ${{ github.event.client_payload.titulo || github.event.inputs.titulo }}
           MENSAGEM: ${{ github.event.client_payload.mensagem || github.event.inputs.mensagem }}
           DEVICE: ${{ github.event.client_payload.device || github.event.inputs.device }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p /tmp/sender && cd /tmp/sender
+          curl -sSf \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github.raw" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/enviar-push.mjs?ref=$GITHUB_REF_NAME" \
+            -o enviar-push.mjs
           npm init -y > /dev/null
-          npm install web-push@3.6.7 --silent --no-audit --no-fund
-          cp "$GITHUB_WORKSPACE/scripts/enviar-push.mjs" .
+          npm install web-push@3.6.7 --silent --no-audit --no-fund --no-package-lock
           node enviar-push.mjs
