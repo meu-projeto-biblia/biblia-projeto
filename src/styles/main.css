@@ -459,6 +459,19 @@ a { color: var(--md-primary); }
 }
 .item-livro__meta { font-size: 0.7rem; color: var(--md-on-surface-variant); }
 .item-livro__fim { display: flex; align-items: center; gap: 8px; }
+
+/* ---------- A Home acompanha o tamanho de fonte (barra de fonte) ----------
+   As proporções equivalem ao padrão (18 px): visualmente nada muda até você
+   tocar em + / – na barra lateral — aí nomes, metas e legendas crescem juntos. */
+[data-rota="home"] .section-title h2 { font-size: calc(var(--font-size-versiculo) * 0.93); }
+[data-rota="home"] .section-title span { font-size: calc(var(--font-size-versiculo) * 0.64); }
+[data-rota="home"] .card-livro__nome { font-size: calc(var(--font-size-versiculo) * 0.91); }
+[data-rota="home"] .card-livro__meta { font-size: calc(var(--font-size-versiculo) * 0.6); }
+[data-rota="home"] .item-livro__nome { font-size: calc(var(--font-size-versiculo) * 0.89); }
+[data-rota="home"] .item-livro__meta { font-size: calc(var(--font-size-versiculo) * 0.62); }
+[data-rota="home"] .painel__titulo { font-size: calc(var(--font-size-versiculo) * 0.85); }
+[data-rota="home"] .painel__texto { font-size: calc(var(--font-size-versiculo) * 0.71); }
+[data-rota="home"] .campo input { font-size: calc(var(--font-size-versiculo) * 0.9); }
 .item-livro__chevron { color: var(--md-on-surface-variant); font-size: 1.25rem; line-height: 1; }
 .tag-mini {
   font-size: 0.6rem;
