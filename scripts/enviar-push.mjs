@@ -159,7 +159,12 @@ async function principal() {
   for (const inscricao of inscricoes) {
     const alvo = `${base}?device=eq.${encodeURIComponent(inscricao.device)}`;
     try {
-      await enviar(payload, inscricao, vapid);
+      // A linha do banco tem p256dh/auth no nível de cima; o envio espera keys.*
+      await enviar(
+        payload,
+        { endpoint: inscricao.endpoint, keys: { p256dh: inscricao.p256dh, auth: inscricao.auth } },
+        vapid,
+      );
       await fetch(alvo, {
         method: 'PATCH',
         headers: cabecalhos,
