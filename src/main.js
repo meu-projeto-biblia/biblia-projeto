@@ -824,13 +824,12 @@ function render() {
   gateAtual?.destruir?.();
   gateAtual = null;
 
-  // A barra lateral de fonte pertence à tela de leitura — e a rota “continuar”
-  // também abre o leitor (sem isto a barra sumia ao retomar a leitura).
+  // Barra de fonte: SEMPRE disponível (Home, leitura e demais telas) — quem não
+  // quiser deixa ela encostada na lateral (sobra a alça). Só o bloqueio esconde.
   const rail = document.getElementById('font-rail');
-  const emLeitura = rota.nome === 'leitor' || rota.nome === 'continuar';
   if (rail) {
-    rail.hidden = !emLeitura;
-    if (emLeitura) railFlutuante?.atualizar?.();
+    rail.hidden = false;
+    railFlutuante?.atualizar?.();
   }
 
   // Portaria: enquanto este aparelho não estiver liberado, nada do app
