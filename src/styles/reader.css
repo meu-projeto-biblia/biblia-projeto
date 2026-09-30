@@ -258,20 +258,20 @@ button.capitulo__posicao[aria-expanded="true"] {
 /* ---------- Botões do tema da leitura (só aparecem na tela de leitura) ---------- */
 .leitura-temas {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin: 2px 0 10px;
 }
 .leitura-temas__item {
-  flex: 1;
+  flex: 1 1 84px;
   padding: 9px 6px;
   border-radius: var(--md-shape-full);
   border: 1px solid var(--md-outline-variant);
   background: var(--md-surface-2);
   color: var(--md-on-surface-variant);
   font: inherit;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   cursor: pointer;
-  white-space: nowrap;
 }
 .leitura-temas__item[data-ativo="true"] {
   background: var(--md-primary);

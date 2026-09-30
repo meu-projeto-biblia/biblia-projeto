@@ -150,7 +150,23 @@ function aplicarTema(valor, { salvar = true } = {}) {
 function aplicarTemaLeitura(valor, { salvar = true } = {}) {
   estado.temaLeitura = escolherTema(valor, TEMAS_LEITURA, 'noite');
   aplicarTemaDeLeituraNaTela();
+  atualizarBotaoTemaLeitura();
   if (salvar) setPref('temaLeitura', estado.temaLeitura);
+}
+
+/** Nome bonito de cada tema + ordem do toque no botão da leitura. */
+const NOME_DO_TEMA = { dia: 'Dia (claro)', noite: 'Noite (escuro)', kindle: 'Kindle (papel sépia)' };
+const ORDEM_TEMAS = ['dia', 'noite', 'kindle'];
+
+/** O botão da barra (só dentro do livro) mostra o tema atual da leitura. */
+function atualizarBotaoTemaLeitura() {
+  const botao = document.getElementById('btn-tema-leitura');
+  if (!botao) return;
+  const icones = { dia: ICONE_SOL, noite: ICONE_LUA, kindle: ICONE_LIVRO };
+  botao.innerHTML = icones[estado.temaLeitura] || ICONE_LIVRO;
+  const rotulo = `Tema da leitura: ${NOME_DO_TEMA[estado.temaLeitura] || 'Kindle'} (toque para trocar)`;
+  botao.setAttribute('aria-label', rotulo);
+  botao.title = rotulo;
 }
 
 /** Fora da leitura o tema de leitura não encosta no app (nem no painel). */
@@ -182,6 +198,7 @@ const ICONE_VERIFICAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1
 // Ícones do botão de tema do app (sol = ir para o dia · lua = ir para a noite).
 const ICONE_SOL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.76 4.84l-1.8-1.79-1.41 1.41 1.79 1.79 1.42-1.41zM4 10.5H1v2h3v-2zm9-9.95h-2V3.5h2V.55zm7.45 3.91l-1.41-1.41-1.79 1.79 1.41 1.41 1.79-1.79zm-3.21 13.7l1.79 1.8 1.41-1.41-1.8-1.79-1.4 1.4zM20 10.5v2h3v-2h-3zm-8-5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm-1 16.95h2V19.5h-2v2.95zm-7.45-3.91l1.41 1.41 1.79-1.8-1.41-1.41-1.79 1.8z"/></svg>';
 const ICONE_LUA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>';
+const ICONE_LIVRO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zM6 4h5v8l-2.5-1.5L6 12V4z"/></svg>';
 const ROTULO_BAIXAR = {
   instalar: 'Instalar o aplicativo neste aparelho',
   baixar: 'Baixar o conteúdo que falta para ler offline',
@@ -885,8 +902,16 @@ function render() {
     railFlutuante?.atualizar?.();
   }
 
-  // Tema da LEITURA vale só na tela de leitura (o app/painel seguem o tema do app).
+  // Tema da LEITURA vale só na tela de leitura (o app/painel seguem o tema do app):
+  // dentro do livro a barra mostra o controle de LEITURA (dia · noite · kindle);
+  // fora dele, o botão do app (dia/noite).
   aplicarTemaDeLeituraNaTela();
+  const lendo = ['leitor', 'continuar'].includes(rota.nome);
+  const btnTemaApp = document.getElementById('btn-tema');
+  const btnTemaLivro = document.getElementById('btn-tema-leitura');
+  if (btnTemaApp) btnTemaApp.hidden = lendo;
+  if (btnTemaLivro) btnTemaLivro.hidden = !lendo;
+  atualizarBotaoTemaLeitura();
 
   // Portaria: enquanto este aparelho não estiver liberado, nada do app
   // aparece — exceto a rota #/painel, para o dono entrar e liberar aparelhos.
@@ -1027,6 +1052,14 @@ function ligarEventos() {
     const paraDia = estado.tema === 'noite';
     aplicarTema(paraDia ? 'dia' : 'noite');
     toast(paraDia ? 'Modo dia' : 'Modo noite', 'info', 1400);
+  });
+
+  // Dentro do livro: o mesmo botão da barra passa a ser o tema da LEITURA
+  // (dia · noite · kindle — kindle = papel sépia, a leitura confortável).
+  document.getElementById('btn-tema-leitura')?.addEventListener('click', () => {
+    const proximo = ORDEM_TEMAS[(ORDEM_TEMAS.indexOf(estado.temaLeitura) + 1) % ORDEM_TEMAS.length];
+    aplicarTemaLeitura(proximo);
+    toast(`Tema da leitura: ${NOME_DO_TEMA[proximo]}`, 'info', 1400);
   });
 
   // Botão único do cabeçalho: instalar / baixar / verificar (depende do estado).
