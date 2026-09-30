@@ -143,7 +143,7 @@ export function renderHome(container, estado) {
     el('h2', {},
       testamento === 'NT' ? 'Novo Testamento' : testamento === 'VT' ? 'Antigo Testamento' : 'Livros'),
     el('span', { class: 'section-title__acoes' },
-      el('span', {}, `${totalBaixados}/${visiveis.length} offline`),
+      el('span', { title: 'Livros baixados neste aparelho' }, `${totalBaixados}/${visiveis.length}`),
       botaoVisualizacao,
     ),
   ));
