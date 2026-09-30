@@ -679,6 +679,28 @@ async function renderAjustesView() {
     onVoltar: voltarNoApp,
   });
 
+  // Segredo do dono: 7 toques no TÍTULO “Ajustes” do cabeçalho abrem/fecham o
+  // modo avançado (antes ficava na linha “Versão 1.0.0”, que saiu da tela).
+  const tituloCabecalho = document.getElementById('app-bar-title');
+  if (tituloCabecalho && tituloCabecalho.dataset.segredoAvancado !== 'true') {
+    tituloCabecalho.dataset.segredoAvancado = 'true';
+    let toques = 0;
+    let relogio = null;
+    tituloCabecalho.addEventListener('click', () => {
+      if (rotaAtual().nome !== 'ajustes') return; // só vale na tela de Ajustes
+      toques += 1;
+      clearTimeout(relogio);
+      relogio = setTimeout(() => { toques = 0; }, 900);
+      if (toques >= 7) {
+        toques = 0;
+        const novo = !getPrefs().modoAvancado;
+        setPref('modoAvancado', novo);
+        toast(novo ? 'Modo avançado ativado' : 'Modo avançado desativado', 'info');
+        renderAjustesView();
+      }
+    });
+  }
+
   // Os Ajustes (IA, diagnóstico, Supabase) só são baixados quando abertos —
   // quem lê a Bíblia não carrega esse código.
   let renderAjustes;

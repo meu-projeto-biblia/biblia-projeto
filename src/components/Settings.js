@@ -1,16 +1,15 @@
 /**
  * ============================================================================
- *  Settings.js — Ajustes: instalar aplicativo (PWA), chaves de IA e Sobre.
- *  A configuração técnica (Supabase) e os dados de diagnóstico ficam no
- *  “modo avançado” (7 toques na versão, em Sobre).
+ *  Settings.js — Ajustes: instalar aplicativo (PWA) e chaves de IA.
+ *  O modo avançado (conexão Supabase e dados técnicos) é alternado com
+ *  7 toques no título “Ajustes” do cabeçalho.
  * ============================================================================
  */
 import { el, limpar, toast } from '../utils/dom.js';
 import { renderHealthChecker } from './HealthChecker.js';
-import { adicionarChave, PROVEDORES, listarChaves } from '../services/aiService.js';
+import { adicionarChave, PROVEDORES } from '../services/aiService.js';
 import { configurarSupabase, configuracaoAtual, desconectarSupabase } from '../services/supabaseClient.js';
-import { getUserId, getDeviceId, getPrefs, setPref } from '../utils/device.js';
-import { falarComSw, atualizarAgora } from '../utils/registerSw.js';
+import { getPrefs } from '../utils/device.js';
 import { estaInstalado, podeInstalar, instalar } from '../utils/install.js';
 
 /**
@@ -29,7 +28,6 @@ export function renderAjustes(container, opts) {
     if (!estaInstalado() && podeInstalar()) container.append(painelInstalar(() => montar()));
     if (avancado) container.append(painelSupabase(opts, onAtualizar));
     container.append(painelChavesIA(onAtualizar));
-    container.append(painelSobre(avancado, () => montar()));
   };
 
   montar();
@@ -113,70 +111,6 @@ function painelChavesIA(onAtualizar) {
 
   const destino = painel.querySelector('[data-health]');
   renderHealthChecker(destino, { onChange: onAtualizar });
-  return painel;
-}
-
-/** Painel “Sobre” simplificado (o modo avançado revela os dados técnicos). */
-function painelSobre(avancado = false, aoTrocarModo) {
-  const painel = el('section', { class: 'painel' },
-    el('p', { class: 'painel__titulo' }, 'Sobre'),
-    el('p', { class: 'campo__ajuda' },
-      'Código MIT · texto bíblico © SBB (uso pessoal).'),
-  );
-
-  // Versão: 7 toques ligam/desligam o modo avançado (config técnica oculta).
-  const versao = el('p', {
-    class: 'campo__ajuda',
-    style: { marginTop: '8px' },
-    title: 'Toque 7 vezes para o modo avançado',
-  }, `Versão 1.0.0${avancado ? ' · modo avançado' : ''}`);
-  let toques = 0;
-  let timer = null;
-  versao.addEventListener('click', () => {
-    toques += 1;
-    clearTimeout(timer);
-    timer = setTimeout(() => { toques = 0; }, 900);
-    if (toques >= 7) {
-      toques = 0;
-      const novo = !getPrefs().modoAvancado;
-      setPref('modoAvancado', novo);
-      toast(novo ? 'Modo avançado ativado' : 'Modo avançado desativado', 'info');
-      aoTrocarModo?.();
-    }
-  });
-  painel.append(versao);
-
-  if (avancado) {
-    painel.append(
-      el('div', { class: 'painel__stats' },
-        el('div', { class: 'stat' },
-          el('span', { class: 'stat__valor', dataset: { swVersao: 'true' } }, '—'),
-          el('span', { class: 'stat__rotulo' }, 'service worker'),
-        ),
-        el('div', { class: 'stat' },
-          el('span', { class: 'stat__valor' }, getUserId().slice(0, 8)),
-          el('span', { class: 'stat__rotulo' }, 'UUID anônimo'),
-        ),
-        el('div', { class: 'stat' },
-          el('span', { class: 'stat__valor' }, getDeviceId().slice(0, 8)),
-          el('span', { class: 'stat__rotulo' }, 'dispositivo'),
-        ),
-      ),
-      el('p', { class: 'campo__ajuda' },
-        'Chaves de IA cadastradas: ', el('b', {}, String(listarChaves().length))),
-      el('button', {
-        class: 'btn btn--outline btn--small',
-        type: 'button',
-        style: { marginTop: '10px' },
-        onclick: () => atualizarAgora(),
-      }, 'Buscar atualização agora'),
-    );
-    falarComSw({ type: 'SW_VERSION' }, { timeout: 2500 }).then((r) => {
-      const alvo = painel.querySelector('[data-sw-versao]');
-      if (alvo) alvo.textContent = r?.version ? `v${r.version}` : 'inativo';
-    });
-  }
-
   return painel;
 }
 
