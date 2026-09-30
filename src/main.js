@@ -31,6 +31,7 @@ import {
 } from './utils/downloader.js';
 import { registrarServiceWorker, swPronto, falarComSw } from './utils/registerSw.js';
 import { criarNavegacao } from './utils/historico.js';
+import { ativarRailFlutuante } from './utils/railFlutuante.js';
 import { aoMudarInstalacao, estaInstalado, podeInstalar, instalar, ehIOS } from './utils/install.js';
 import { ativarPullRefresh } from './utils/pullRefresh.js';
 import { renderGate } from './components/Gate.js';
@@ -40,6 +41,9 @@ import { el, limpar, definirTitulo, toast, numeroBr, formatarData } from './util
 
 const FONTE_MIN = 14;
 const FONTE_MAX = 30;
+
+/** Barra de fonte arrastável (criada no boot; reposicionada a cada render). */
+let railFlutuante = null;
 
 // ---------------------------------------------------------------------------
 // Estado da aplicação (store simples com render explícito)
@@ -124,18 +128,13 @@ function aplicarKindle(ativo, { salvar = true } = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// Indicador de conexão (offline-first: mostra de onde vem o conteúdo)
+// Progresso do download (o chip de conexão saiu da barra: o botão mostra o %)
 // ---------------------------------------------------------------------------
-function atualizarChipConexao(extra = '') {
-  const chip = document.getElementById('offline-chip');
-  const rotulo = document.getElementById('offline-chip-label');
-  if (!chip || !rotulo) return;
-  const on = navigator.onLine;
-  chip.dataset.state = on ? 'online' : 'offline';
-  rotulo.textContent = on ? `Online${extra ? ` · ${extra}` : ''}` : 'Offline';
-  chip.title = on
-    ? 'Conectado — o app sincroniza favoritos e busca capítulos novos'
-    : 'Sem internet — leitura e favoritos continuam funcionando neste aparelho';
+function mostrarProgressoNoBotao(porcentagem) {
+  const botao = document.getElementById('btn-baixar');
+  if (!botao) return;
+  if (porcentagem == null) delete botao.dataset.progresso;
+  else botao.dataset.progresso = `${Math.round(porcentagem)}%`;
 }
 
 // ---------------------------------------------------------------------------
@@ -190,7 +189,7 @@ async function tocarBaixar() {
   if (estado.controleDownload) {
     estado.controleDownload.cancelar();
     estado.controleDownload = null;
-    atualizarChipConexao();
+    mostrarProgressoNoBotao(null);
     atualizarBotaoBaixar();
     toast('Download cancelado — dá para retomar depois', 'info', 3200);
     return;
@@ -217,7 +216,7 @@ async function tocarBaixar() {
     const controle = iniciarDownload({
       onProgresso: (novo) => {
         estado.download = novo;
-        atualizarChipConexao(`baixando ${Math.round((novo?.progresso || 0) * 100)}%`);
+        mostrarProgressoNoBotao((novo?.progresso || 0) * 100);
       },
     });
     estado.controleDownload = controle;
@@ -229,7 +228,7 @@ async function tocarBaixar() {
   } finally {
     estado.controleDownload = null;
     botao.disabled = false;
-    atualizarChipConexao();
+    mostrarProgressoNoBotao(null);
     atualizarBotaoBaixar();
   }
 }
@@ -467,7 +466,6 @@ async function renderLeitor() {
   estado.versiculos = dados.versiculos;
   estado.origem = dados.origem || 'local';
   setLastPosition({ livro_id: livro.id, capitulo: estado.capitulo });
-  atualizarChipConexao(estado.origem === 'local' ? 'offline' : estado.origem);
 
   definirTitulo({
     titulo: `${livro.nome} ${estado.capitulo}`,
@@ -710,7 +708,7 @@ async function renderAjustesView() {
         onProgresso: (novo) => {
           estado.download = novo;
           onProgresso?.(novo);
-          atualizarChipConexao('baixando');
+          mostrarProgressoNoBotao((novo?.progresso || 0) * 100);
         },
       });
       estado.controleDownload = controle;
@@ -719,7 +717,7 @@ async function renderAjustesView() {
         const desc = descreverEstado(final);
         toast(`${desc.titulo} · ${desc.detalhe}`, final.status === 'erro' ? 'erro' : 'ok', 4200);
         await carregarLivrosProntos();
-        atualizarChipConexao();
+        mostrarProgressoNoBotao(null);
         renderAjustesView();
       });
       return controle;
@@ -746,7 +744,7 @@ async function renderAjustesView() {
         toast(`Conectado, mas falhou ao carregar: ${erro?.message || erro}`, 'erro');
       }
     },
-    onAtualizar: () => atualizarChipConexao(),
+    onAtualizar: () => atualizarBotaoBaixar(),
   });
 }
 
@@ -802,9 +800,14 @@ function render() {
   gateAtual?.destruir?.();
   gateAtual = null;
 
-  // A barra lateral de fonte pertence à tela de leitura (spec §3).
+  // A barra lateral de fonte pertence à tela de leitura — e a rota “continuar”
+  // também abre o leitor (sem isto a barra sumia ao retomar a leitura).
   const rail = document.getElementById('font-rail');
-  if (rail) rail.hidden = rota.nome !== 'leitor';
+  const emLeitura = rota.nome === 'leitor' || rota.nome === 'continuar';
+  if (rail) {
+    rail.hidden = !emLeitura;
+    if (emLeitura) railFlutuante?.atualizar?.();
+  }
 
   // Portaria: enquanto este aparelho não estiver liberado, nada do app
   // aparece — exceto a rota #/painel, para o dono entrar e liberar aparelhos.
@@ -964,11 +967,12 @@ function ligarEventos() {
     document.getElementById('font-rail')?.setAttribute('data-ativo', 'true');
   });
 
+  // Barra de fonte: arrastar (vertical/lateral), encostar na borda e puxar a alça.
+  railFlutuante = ativarRailFlutuante(document.getElementById('font-rail'));
+
   window.addEventListener('online', () => {
-    atualizarChipConexao();
     sincronizarFavoritos().catch(() => null);
   });
-  window.addEventListener('offline', () => atualizarChipConexao());
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') sincronizarFavoritos().catch(() => null);
   });
@@ -1096,8 +1100,6 @@ async function iniciar() {
 
   // Gesto “puxar do topo para atualizar” (substitui o pull-to-refresh nativo).
   ativarPullRefresh();
-
-  atualizarChipConexao();
 
   // Dados locais começam JÁ, em paralelo com a portaria (rede).
   prepararDadosLocais();

@@ -197,24 +197,57 @@ body[data-kindle="true"] {
   position: fixed;
   right: max(8px, var(--safe-right));
   top: 50%;
-  transform: translateY(-50%);
   z-index: 25;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 8px 6px;
+  padding: 10px 6px;
   border-radius: var(--md-shape-full);
   background: color-mix(in srgb, var(--md-surface-2) 78%, transparent);
   backdrop-filter: blur(10px);
   border: 1px solid #ffffff12;
   opacity: 0.55;
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transition: opacity 0.2s ease, right 0.18s ease, left 0.18s ease, top 0.18s ease;
+  /* Arrastável: o gesto não rola a página nem seleciona texto. */
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  overflow: hidden;
 }
+.font-rail::before {
+  /* Pista de arrasto (mostra que dá para mover) */
+  content: '';
+  width: 22px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--md-outline);
+  opacity: 0.75;
+}
+.font-rail[data-arrastando="true"] { cursor: grabbing; opacity: 1; }
 .font-rail:hover,
 .font-rail:focus-within,
 .font-rail[data-ativo="true"] { opacity: 1; }
 .font-rail[hidden] { display: none; }
+/* Encostada na lateral: sobra só a ALÇA (puxe para trazê-la de volta) */
+.font-rail[data-encostada="true"] { opacity: 0.9; }
+.font-rail[data-encostada="true"] > * { pointer-events: none; }
+.font-rail::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 4px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--md-primary);
+  transform: translateY(-50%);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.font-rail[data-lado="direita"]::after { right: 5px; }
+.font-rail[data-lado="esquerda"]::after { left: 5px; }
+.font-rail[data-encostada="true"]::after { opacity: 1; }
+.font-rail[data-encostada="true"]::before { opacity: 0; }
 .font-rail__readout {
   font-size: 0.66rem;
   color: var(--md-on-surface-variant);

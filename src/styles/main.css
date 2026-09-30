@@ -167,22 +167,23 @@ a { color: var(--md-primary); }
 .icon-btn svg { width: 22px; height: 22px; fill: currentColor; }
 .icon-btn[aria-pressed="true"] { background: var(--md-primary-container); color: var(--md-on-primary-container); }
 
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--md-outline-variant);
-  border-radius: var(--md-shape-full);
-  font-size: 0.7rem;
-  color: var(--md-on-surface-variant);
-  white-space: nowrap;
+/* Progresso do download direto no botão (o chip de conexão saiu da barra) */
+#btn-baixar { position: relative; }
+#btn-baixar[data-progresso]::after {
+  content: attr(data-progresso);
+  position: absolute;
+  bottom: -3px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  font-size: 0.55rem;
+  font-weight: 700;
+  line-height: 14px;
+  pointer-events: none;
 }
-.chip__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--md-outline); }
-.chip[data-state="online"] .chip__dot { background: var(--md-success); }
-.chip[data-state="offline"] .chip__dot { background: var(--md-warning); }
-.chip[data-state="erro"] .chip__dot { background: var(--md-error); }
 
 .view {
   flex: 1;
