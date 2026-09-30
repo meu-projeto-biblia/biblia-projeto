@@ -9,7 +9,7 @@
  *  Todas as funções devolvem dados no mesmo formato, venha de onde vierem.
  * ============================================================================
  */
-import { supabase, supabaseConfigurado, query } from './supabaseClient.js';
+import { supabaseConfigurado, query } from './supabaseClient.js';
 import {
   STORES,
   get,

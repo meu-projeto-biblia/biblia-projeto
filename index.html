@@ -20,6 +20,9 @@
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <!-- Conexão antecipada com o Supabase: economiza DNS/TLS na 1ª chamada
+         (portaria/favoritos) — a chave usada no app é a pública. -->
+    <link rel="preconnect" href="https://svuviaayzrkaoykzdnly.supabase.co" crossorigin />
     <link rel="stylesheet" href="/src/styles/main.css" />
     <link rel="stylesheet" href="/src/styles/reader.css" />
   </head>

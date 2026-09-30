@@ -8,7 +8,6 @@
  */
 import { renderHome } from './components/Home.js';
 import { renderReader } from './components/Reader.js';
-import { renderAjustes } from './components/Settings.js';
 import { criarBottomSheet } from './components/BottomSheet.js';
 import {
   listarLivros,
@@ -35,7 +34,6 @@ import { criarNavegacao } from './utils/historico.js';
 import { aoMudarInstalacao, estaInstalado, podeInstalar, instalar, ehIOS } from './utils/install.js';
 import { ativarPullRefresh } from './utils/pullRefresh.js';
 import { renderGate } from './components/Gate.js';
-import { renderPainel } from './components/Painel.js';
 import { verificarAcesso, temPainelLocal, autoAprovarSeAdmin, painelResumo } from './services/gate.js';
 import { getPrefs, setPref, getLastPosition, setLastPosition, getUserId } from './utils/device.js';
 import { el, limpar, definirTitulo, toast, numeroBr, formatarData } from './utils/dom.js';
@@ -686,13 +684,24 @@ async function renderFavoritosView() {
 // ---------------------------------------------------------------------------
 // Tela: Ajustes (download em lotes, chaves de IA, armazenamento)
 // ---------------------------------------------------------------------------
-function renderAjustesView() {
+async function renderAjustesView() {
   definirTitulo({
     titulo: 'Ajustes',
     subtitulo: 'Offline · IA · armazenamento',
     voltar: true,
     onVoltar: voltarNoApp,
   });
+
+  // Os Ajustes (IA, diagnóstico, Supabase) só são baixados quando abertos —
+  // quem lê a Bíblia não carrega esse código.
+  let renderAjustes;
+  try {
+    ({ renderAjustes } = await import('./components/Settings.js'));
+  } catch (erro) {
+    console.warn('[app] não foi possível abrir os Ajustes:', erro);
+    return;
+  }
+  if (rotaAtual().nome !== 'ajustes') return; // saiu da tela enquanto baixava
 
   renderAjustes(view, {
     estadoDownload: estado.download,
@@ -741,6 +750,40 @@ function renderAjustesView() {
   });
 }
 
+/** Painel do dono — o componente só é baixado quando a rota é aberta. */
+async function renderPainelView() {
+  let renderPainel;
+  try {
+    ({ renderPainel } = await import('./components/Painel.js'));
+  } catch (erro) {
+    console.warn('[app] não foi possível abrir o painel:', erro);
+    return;
+  }
+  if (rotaAtual().nome !== 'painel') return; // saiu da tela enquanto baixava
+
+  painelAtual = renderPainel(view, {
+    onConfiguracoes: () => navegar('#/ajustes'),
+    onSair: () => {
+      atualizarBotoesDeAdmin();
+      navegar('#/', { replace: true });
+    },
+    aoAtualizar: async () => {
+      atualizarBotoesDeAdmin();
+      if (!gateLiberado && temPainelLocal()) {
+        // O dono acabou de entrar: libera este aparelho e segue para o app.
+        const liberado = await autoAprovarSeAdmin().catch(() => false);
+        if (liberado) {
+          gateLiberado = true;
+          atualizarBotoesDeAdmin();
+          mostrarApp();
+          iniciarApp().catch(() => null);
+        }
+      }
+      render();
+    },
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Render / roteamento
 // ---------------------------------------------------------------------------
@@ -786,27 +829,7 @@ function render() {
   if (rota.nome === 'painel') {
     mostrarCabecalho(true);
     definirTitulo({ titulo: 'Painel', subtitulo: '', voltar: true, onVoltar: voltarNoApp });
-    painelAtual = renderPainel(view, {
-      onConfiguracoes: () => navegar('#/ajustes'),
-      onSair: () => {
-        atualizarBotoesDeAdmin();
-        navegar('#/', { replace: true });
-      },
-      aoAtualizar: async () => {
-        atualizarBotoesDeAdmin();
-        if (!gateLiberado && temPainelLocal()) {
-          // O dono acabou de entrar: libera este aparelho e segue para o app.
-          const liberado = await autoAprovarSeAdmin().catch(() => false);
-          if (liberado) {
-            gateLiberado = true;
-            atualizarBotoesDeAdmin();
-            mostrarApp();
-            iniciarApp().catch(() => null);
-          }
-        }
-        render();
-      },
-    });
+    renderPainelView();
     return;
   }
 
@@ -1025,6 +1048,33 @@ function mostrarApp() {
 }
 
 // ---------------------------------------------------------------------------
+// Dados locais (IndexedDB) — começam ANTES da portaria
+//
+// A checagem de acesso é uma ida à rede; livros/progresso/favoritos são
+// leituras locais. Rodando as duas juntas, o app abre sem esperar uma pela
+// outra (a portaria só decide o que mostrar no fim).
+// ---------------------------------------------------------------------------
+let dadosLocais = null;
+function prepararDadosLocais() {
+  if (!dadosLocais) {
+    dadosLocais = Promise.all([
+      listarLivros()
+        .then((livros) => { estado.livros = livros; })
+        .catch((erro) => {
+          console.warn('[app] falha ao listar livros:', erro);
+          estado.livros = [];
+        })
+        .then(() => carregarLivrosProntos()), // precisa dos livros carregados
+      carregarProgresso(),
+      carregarFavoritosEmMemoria(),
+      estadoSalvo().then((baixado) => { estado.download = baixado; }).catch(() => null),
+      verificarDownload().catch(() => null),
+    ]);
+  }
+  return dadosLocais;
+}
+
+// ---------------------------------------------------------------------------
 // Bootstrap
 // ---------------------------------------------------------------------------
 async function iniciar() {
@@ -1048,6 +1098,9 @@ async function iniciar() {
   ativarPullRefresh();
 
   atualizarChipConexao();
+
+  // Dados locais começam JÁ, em paralelo com a portaria (rede).
+  prepararDadosLocais();
 
   // --------------------------------------------------------------- portaria
   // Soft gate (services/gate.js): só aparelhos liberados entram; o dono que já
@@ -1086,17 +1139,9 @@ async function iniciarApp() {
     toast('Texto atualizado para a edição 1948 (CCB) — recarregando o conteúdo', 'info', 5000);
   }
 
-  try {
-    estado.livros = await listarLivros();
-  } catch (erro) {
-    console.warn('[app] falha ao listar livros:', erro);
-    estado.livros = [];
-  }
-
-  await Promise.all([carregarProgresso(), carregarFavoritosEmMemoria(), carregarLivrosProntos()]);
-
-  estado.download = await estadoSalvo();
-  await verificarDownload().catch(() => null);
+  // Livros, progresso, favoritos, livros prontos e o estado do download já
+  // começaram em paralelo com a portaria (ver `prepararDadosLocais`).
+  await prepararDadosLocais();
 
   mostrarCabecalho(true);
   mostrarApp();

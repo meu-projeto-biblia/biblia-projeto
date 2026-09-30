@@ -10,7 +10,6 @@
  *  no bundle é público e a secret key ignora o RLS (acesso total ao banco).
  * ============================================================================
  */
-import { createClient } from '@supabase/supabase-js';
 import { storageGetJSON, storageSetJSON, storageRemove } from '../utils/device.js';
 
 const CHAVE_CONFIG = 'biblia.supabase.config';
@@ -49,16 +48,35 @@ export function classificarChave(chave) {
 export let supabaseConfigurado = false;
 export let supabase = null;
 let estadoConfig = { url: '', anonKey: '', origem: 'nenhuma' };
+let clienteCriado = null; // cliente do Supabase (criado sob demanda)
+
+/**
+ * Cria o cliente Supabase NA PRIMEIRA USO.
+ *
+ * A biblioteca (@supabase/supabase-js, ~210 KB) é importada dinamicamente:
+ * quem só lê a Bíblia (offline, favoritos locais) nunca baixa esse código —
+ * o app abre mais rápido e o chunk só aparece quando há chamada de rede.
+ */
+async function obterCliente() {
+  if (clienteCriado) return clienteCriado;
+  if (!supabaseConfigurado) return null;
+  const { createClient } = await import('@supabase/supabase-js');
+  clienteCriado = createClient(estadoConfig.url, estadoConfig.anonKey, OPCOES_CLIENTE);
+  supabase = clienteCriado;
+  return clienteCriado;
+}
 
 function aplicarConfiguracao({ url, anonKey, origem }) {
   if (pareceUrl(url) && anonKey) {
     estadoConfig = { url: String(url).replace(/\/$/, ''), anonKey, origem };
-    supabase = createClient(estadoConfig.url, anonKey, OPCOES_CLIENTE);
     supabaseConfigurado = true;
+    clienteCriado = null; // será criado sob demanda
+    supabase = null;
     return true;
   }
   estadoConfig = { url: '', anonKey: '', origem: 'nenhuma' };
   supabase = null;
+  clienteCriado = null;
   supabaseConfigurado = false;
   return false;
 }
@@ -100,12 +118,13 @@ export function desconectarSupabase() {
 
 /** Faz um ping leve contando livros (usado no teste do painel). */
 export async function testarConexao({ timeoutMs = 8000 } = {}) {
-  if (!supabase) return { ok: false, motivo: 'sem configuração' };
+  const sb = await obterCliente();
+  if (!sb) return { ok: false, motivo: 'sem configuração' };
   const inicio = performance.now();
   try {
     const controlador = new AbortController();
     const timer = setTimeout(() => controlador.abort(), timeoutMs);
-    const { count, error } = await supabase
+    const { count, error } = await sb
       .from('livros')
       .select('id', { count: 'exact', head: true })
       .abortSignal(controlador.signal);
@@ -140,14 +159,15 @@ export async function testarConexao({ timeoutMs = 8000 } = {}) {
  * Em ambiente sem configuração retorna `{ data: null, error }` em vez de lançar.
  */
 export async function query(fn, { contexto = 'supabase' } = {}) {
-  if (!supabase) {
+  const sb = await obterCliente();
+  if (!sb) {
     return {
       data: null,
       error: new Error(`Supabase não configurado (Ajustes → Conexão Supabase) — ${contexto}`),
     };
   }
   try {
-    const { data, error } = await fn(supabase);
+    const { data, error } = await fn(sb);
     if (error) throw error;
     return { data, error: null };
   } catch (error) {

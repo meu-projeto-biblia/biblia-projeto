@@ -239,6 +239,9 @@ a { color: var(--md-primary); }
   gap: 12px;
 }
 .card-livro {
+  /* Lista longa: desenha só o que está na tela (rolagem mais leve). */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -443,6 +446,9 @@ a { color: var(--md-primary); }
   cursor: pointer;
   text-align: left;
   transition: background 0.16s ease;
+  /* Lista longa: desenha só o que está na tela (rolagem mais leve). */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 84px;
 }
 .item-livro:active { background: var(--md-surface-3); }
 .item-livro__info { min-width: 0; display: flex; flex-direction: column; gap: 6px; }

@@ -51,6 +51,9 @@
 .pericope:first-child { margin-top: 4px; }
 
 .versiculo {
+  /* Rolagem suave: o navegador pula o desenho do que está fora da tela. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
   margin: 0 0 2px;
   padding: 8px 10px;
   border-radius: var(--md-shape-sm);
@@ -138,6 +141,8 @@ button.capitulo__posicao[aria-expanded="true"] {
   margin-top: 10px;
 }
 .grade-capitulos button {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
   min-height: 44px;
   border: 1px solid #ffffff14;
   border-radius: var(--md-shape-sm);
