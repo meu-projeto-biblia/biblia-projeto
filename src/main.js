@@ -785,10 +785,12 @@ function render() {
     return;
   }
 
-  // Painel do administrador (a senha fica só neste aparelho).
+  // Painel do administrador (a senha fica só neste aparelho). Sem “‹”: o painel
+  // é uma tela por URL (/painel) — o “voltar” sairia do painel para dentro do
+  // app, o que não faz sentido (para sair, use “Sair do painel”).
   if (rota.nome === 'painel') {
     mostrarCabecalho(true);
-    definirTitulo({ titulo: 'Painel', subtitulo: '', voltar: true, onVoltar: voltarNoApp });
+    definirTitulo({ titulo: 'Painel', subtitulo: '', voltar: false });
     renderPainelView();
     return;
   }
