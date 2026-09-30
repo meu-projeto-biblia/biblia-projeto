@@ -106,13 +106,51 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
   const notifEstado = el('div', { class: 'painel__texto' });
   const listaPush = el('div', { class: 'lista' });
 
+  // Um botão só para este aparelho: alterna “Ativar” ⇄ “Desativar” conforme o
+  // estado atual (nada de dois botões separados).
+  let estadoNotif = 'desligada';
+  const botaoNotif = el('button', {
+    class: 'btn btn--filled btn--small',
+    type: 'button',
+    onclick: async (evento) => {
+      const alvo = evento.currentTarget;
+      alvo.disabled = true;
+      const ativando = estadoNotif !== 'ativa';
+      try {
+        if (ativando) {
+          await notificacoesAtivar();
+          toast('Notificações ativadas neste aparelho ✅', 'ok', 3600);
+        } else {
+          await notificacoesDesativar();
+          toast('Notificações desligadas neste aparelho', 'info', 3200);
+        }
+        await carregar();
+      } catch (falha) {
+        const acao = ativando ? 'ativar' : 'desligar';
+        toast(`Não foi possível ${acao}: ${falha?.message || falha}`, 'erro', 5200);
+      }
+      alvo.disabled = false;
+    },
+  });
+  const atualizarBotaoNotif = () => {
+    const ativa = estadoNotif === 'ativa';
+    botaoNotif.textContent = ativa ? '🔕 Desativar neste aparelho' : '🔔 Ativar neste aparelho';
+    botaoNotif.className = `btn btn--small ${ativa ? 'btn--outline' : 'btn--filled'}`;
+    botaoNotif.title = ativa
+      ? 'Desligar as notificações neste aparelho'
+      : 'Ativar as notificações neste aparelho';
+    botaoNotif.hidden = estadoNotif === 'indisponivel';
+  };
+
   const pintarNotifLocal = (estado, cfg) => {
+    estadoNotif = estado;
     const quantos = cfg?.inscritos ? ` · ${cfg.inscritos} aparelho(s) inscrito(s)` : '';
     const texto = estado === 'ativa' ? '✅ Notificações ativadas neste aparelho'
       : estado === 'negada' ? '⛔ Permissão bloqueada no navegador — libere nas configurações do site'
         : estado === 'indisponivel' ? '⚠️ Este navegador não suporta notificações'
           : '🔕 Notificações desligadas neste aparelho';
     limpar(notifEstado).append(`${texto}${quantos}`);
+    atualizarBotaoNotif();
   };
 
   const pintarPush = (itens) => {
@@ -355,22 +393,7 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
       el('p', { class: 'painel__titulo' }, '🔔 Notificações'),
       notifEstado,
       el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' } },
-        el('button', {
-          class: 'btn btn--filled btn--small',
-          type: 'button',
-          onclick: async (evento) => {
-            const alvo = evento.currentTarget;
-            alvo.disabled = true;
-            try {
-              await notificacoesAtivar();
-              toast('Notificações ativadas neste aparelho ✅', 'ok', 3600);
-              await carregar();
-            } catch (falha) {
-              toast(`Não foi possível ativar: ${falha?.message || falha}`, 'erro', 5200);
-            }
-            alvo.disabled = false;
-          },
-        }, '🔔 Ativar neste aparelho'),
+        botaoNotif,
         el('button', {
           class: 'btn btn--tonal btn--small',
           type: 'button',
@@ -386,22 +409,6 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
             alvo.disabled = false;
           },
         }, '📣 Testar todos'),
-        el('button', {
-          class: 'btn btn--outline btn--small',
-          type: 'button',
-          onclick: async (evento) => {
-            const alvo = evento.currentTarget;
-            alvo.disabled = true;
-            try {
-              await notificacoesDesativar();
-              toast('Notificações desligadas neste aparelho', 'info', 3200);
-              await carregar();
-            } catch (falha) {
-              toast(`Não foi possível desligar: ${falha?.message || falha}`, 'erro');
-            }
-            alvo.disabled = false;
-          },
-        }, '🔕 Desligar neste aparelho'),
       ),
       listaPush,
     ),
