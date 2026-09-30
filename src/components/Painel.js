@@ -309,7 +309,6 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
           el('div', { class: 'painel__linha', style: { justifyContent: 'flex-start', flexWrap: 'wrap', gap: '8px' } },
             item.status !== 'permitido' ? acao(item, 'permitido', '✅ Liberar', 'btn--filled') : null,
             item.status !== 'bloqueado' ? acao(item, 'bloqueado', '⛔ Bloquear', 'btn--danger') : null,
-            item.status !== 'pendente' ? acao(item, 'pendente', '⏳ Voltar à fila', 'btn--outline') : null,
             excluir(item),
           ),
         ),

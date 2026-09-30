@@ -4,7 +4,9 @@
  *
  *  Só o aviso e o botão “Verificar”: a checagem roda a cada 5 s (e no toque, e
  *  quando a pessoa volta para o app) — assim que o dono libera, o app abre
- *  sozinho. O painel do dono abre pela URL /painel.
+ *  sozinho. Aparelho **bloqueado** não tem botão nenhum (o site não abre para
+ *  ele) e a checagem fica lenta (20 s), para entrar sozinho se for liberado.
+ *  O painel do dono abre pela URL /painel.
  * ============================================================================
  */
 import { el, limpar } from '../utils/dom.js';
@@ -36,20 +38,32 @@ export function renderGate(container, { estado, onLiberado } = {}) {
 
   limpar(container).append(painel);
 
-  // O app abre SOZINHO assim que o dono aprova: checagem a cada 5 s e mais uma
-  // na hora — quando a pessoa volta para o app e quando toca em “Verificar”.
-  const INTERVALO = 5000;
+  /**
+   * Bloqueado = o site não abre para este aparelho: nada de botão (não há o que
+   * pedir). A checagem continua em ritmo lento — se o dono liberar, entra só.
+   */
+  const atualizarEstado = () => {
+    botao.hidden = atual?.status === 'bloqueado';
+  };
+  atualizarEstado();
+
   let timer = null;
+  const agendar = (ms) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => checar(), ms);
+  };
 
   async function checar() {
     const novo = await verificarAcesso().catch(() => atual);
     if (novo?.status === 'permitido' || novo?.status === 'sem-gate') {
       liberado = true;
-      clearInterval(timer);
+      clearTimeout(timer);
       onLiberado?.(novo);
       return;
     }
     atual = novo || atual;
+    atualizarEstado();
+    agendar(atual?.status === 'bloqueado' ? 20000 : 5000);
   }
 
   const aoVoltarParaApp = () => {
@@ -57,10 +71,10 @@ export function renderGate(container, { estado, onLiberado } = {}) {
   };
   document.addEventListener('visibilitychange', aoVoltarParaApp);
 
-  timer = setInterval(checar, INTERVALO);
+  agendar(5000);
   return {
     destruir: () => {
-      clearInterval(timer);
+      clearTimeout(timer);
       document.removeEventListener('visibilitychange', aoVoltarParaApp);
     },
   };
