@@ -49,6 +49,23 @@ export function estaInstalado() {
   }
 }
 
+/**
+ * O aplicativo está instalado NESTE aparelho? (Android: getInstalledRelatedApps)
+ *
+ * Serve para não surpreender: no navegador, ao pedir permissão de notificação,
+ * o Android pode entregar a navegação para o app instalado. Com esta resposta
+ * o painel avisa e oferece “Abrir o aplicativo” de propósito.
+ */
+export async function appInstaladoNoAparelho() {
+  try {
+    if (typeof navigator.getInstalledRelatedApps !== 'function') return false;
+    const lista = await navigator.getInstalledRelatedApps();
+    return Array.isArray(lista) && lista.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 /** O navegador ofereceu o prompt de instalação? (Android/desktop Chromium) */
 export function podeInstalar() {
   return Boolean(promptDiferido);

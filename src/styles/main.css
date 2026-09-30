@@ -337,6 +337,13 @@ a { color: var(--md-primary); }
 .painel + .painel { margin-top: 14px; }
 .painel__titulo { margin: 0 0 6px; font-size: 0.95rem; font-weight: 600; }
 .painel__texto { margin: 0 0 12px; font-size: 0.8rem; color: var(--md-on-surface-variant); line-height: 1.45; }
+.painel__aviso {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.78rem;
+  color: var(--md-warning);
+  line-height: 1.45;
+}
 .painel__linha { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .painel__stats { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0; }
 .stat { display: flex; flex-direction: column; gap: 2px; }
