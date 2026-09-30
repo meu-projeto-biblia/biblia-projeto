@@ -148,19 +148,22 @@ export async function verificarAcesso() {
 
 /**
  * Busca as chaves de IA compartilhadas (gravadas no banco pelo dono).
- * A portaria só entrega para aparelho aprovado — nos outros, volta vazio.
+ * A portaria só entrega para aparelho aprovado.
+ *
+ * @returns {Promise<Array|null>} lista de chaves · **null** quando NÃO deu para
+ *   consultar (aí quem chamou não mexe no que já existe no aparelho).
  */
 export async function buscarChavesIA() {
-  if (!supabaseConfigurado) return [];
+  if (!supabaseConfigurado) return null;
   const { data, error } = await query((sb) =>
     sb.rpc('rpc_ia_chave', { p_device: getDeviceId() }),
   );
-  if (error || !data) return []; // sem migration / aparelho não aprovado
+  if (error || !data) return null; // sem migration / falha de rede: não mexe
   const linhas = Array.isArray(data) ? data : [data];
   return linhas
     .filter((linha) => linha?.chave)
     .map((linha) => ({
-      provedor: linha.provedor || 'gemini',
+      provedor: linha.provedor || 'groq',
       chave: linha.chave,
       modelo: linha.modelo || null,
     }));

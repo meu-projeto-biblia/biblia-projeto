@@ -35,7 +35,7 @@ import { aoMudarInstalacao, estaInstalado, podeInstalar, instalar, ehIOS } from 
 import { ativarPullRefresh } from './utils/pullRefresh.js';
 import { renderGate } from './components/Gate.js';
 import { verificarAcesso, temPainelLocal, autoAprovarSeAdmin, painelResumo, buscarChavesIA } from './services/gate.js';
-import { listarChaves, adicionarChave, atualizarChave, PROVEDORES } from './services/aiService.js';
+import { listarChaves, adicionarChave, atualizarChave, removerChave, PROVEDORES } from './services/aiService.js';
 import { getPrefs, setPref, getLastPosition, setLastPosition } from './utils/device.js';
 import { el, limpar, definirTitulo, toast, numeroBr, formatarData } from './utils/dom.js';
 
@@ -1306,6 +1306,12 @@ async function iniciar() {
  */
 async function aplicarChaveIA() {
   const remotas = await buscarChavesIA();
+  if (remotas == null) return; // não deu para consultar: mantém como está
+  // Chave do site que saiu do servidor (ex.: provedor removido) sai daqui também.
+  const vindas = new Set(remotas.map((r) => r.provedor));
+  listarChaves()
+    .filter((k) => k.origem === 'servidor' && !vindas.has(k.provedor))
+    .forEach((k) => removerChave(k.id));
   if (!remotas.length) return;
   for (const remota of remotas) {
     // Uma chave por PROVEDOR: se já veio do servidor, só mantém atualizada.

@@ -99,15 +99,6 @@ export const PROVEDORES = {
     modelo: 'mistral-small-latest',
     docs: 'https://console.mistral.ai/api-keys',
   },
-  gemini: {
-    id: 'gemini',
-    nome: 'Google Gemini',
-    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    // Apelido “latest”: acompanha o modelo flash atual (o gemini-2.0-flash foi
-    // descontinuado em 2026 — com o apelido isso não quebra de novo).
-    modelo: 'gemini-flash-latest',
-    docs: 'https://aistudio.google.com/app/apikey',
-  },
   ollama: {
     id: 'ollama',
     nome: 'Ollama (local)',
