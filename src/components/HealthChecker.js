@@ -152,7 +152,7 @@ function acoesGlobais(resumo, redesenhar, onChange, lerOcupado, definirOcupado) 
         evento.target.textContent = 'Perguntando…';
         const r = await enviarRequisicaoEstudo({
           pergunta: 'Responda apenas “ok” para testar a conexão.',
-          contexto: 'Teste de health check do Projeto Bíblia.',
+          contexto: 'Teste de conexão do aplicativo.',
         });
         definirOcupado(false);
         evento.target.textContent = 'Testar pergunta real';

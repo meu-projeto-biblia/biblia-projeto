@@ -51,6 +51,7 @@ export function formatarVersiculosParaCopia(versiculos, referenciaBase) {
 }
 
 /** Monta a citação única padrão (usada na gaveta do versículo). */
+/** Citação para copiar/compartilhar: texto, referência e a versão — simples. */
 export function citarVersiculo(versiculo, referencia) {
-  return `"${versiculo?.texto || ''}" (${referencia})\nBíblia ARC — Projeto Bíblia PWA`;
+  return `"${versiculo?.texto || ''}" (${referencia})\nBíblia ARC 1948`;
 }
