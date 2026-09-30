@@ -32,7 +32,7 @@ import {
 } from './utils/downloader.js';
 import { registrarServiceWorker, swPronto, falarComSw } from './utils/registerSw.js';
 import { criarNavegacao } from './utils/historico.js';
-import { aoMudarInstalacao, estaInstalado } from './utils/install.js';
+import { aoMudarInstalacao, estaInstalado, podeInstalar, instalar, ehIOS } from './utils/install.js';
 import { ativarPullRefresh } from './utils/pullRefresh.js';
 import { renderGate } from './components/Gate.js';
 import { renderPainel } from './components/Painel.js';
@@ -138,6 +138,102 @@ function atualizarChipConexao(extra = '') {
   chip.title = on
     ? 'Conectado — o app sincroniza favoritos e busca capítulos novos'
     : 'Sem internet — leitura e favoritos continuam funcionando neste aparelho';
+}
+
+// ---------------------------------------------------------------------------
+// Barra do app: UM botão só que instala, baixa ou verifica — conforme o estado
+//   • app ainda não instalado → oferece a instalação (iOS: instruções manuais);
+//   • conteúdo offline incompleto → baixa o que falta (progresso no chip);
+//   • tudo baixado → faz a verificação geral e mostra o resumo.
+// ---------------------------------------------------------------------------
+const ICONE_BAIXAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>';
+const ICONE_VERIFICAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A8 8 0 1 0 19.73 14h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>';
+const ROTULO_BAIXAR = {
+  instalar: 'Instalar o aplicativo neste aparelho',
+  baixar: 'Baixar o conteúdo que falta para ler offline',
+  verificar: 'Verificar o conteúdo offline deste aparelho',
+};
+
+/** Modo atual do botão: 'instalar' | 'baixar' | 'verificar'. */
+function modoDoBotaoBaixar() {
+  if (!estaInstalado() && (podeInstalar() || ehIOS())) return 'instalar';
+  return (estado.prontos?.size || 0) >= 66 ? 'verificar' : 'baixar';
+}
+
+function atualizarBotaoBaixar() {
+  const botao = document.getElementById('btn-baixar');
+  if (!botao) return;
+  const modo = modoDoBotaoBaixar();
+  botao.dataset.modo = modo;
+  botao.innerHTML = modo === 'verificar' ? ICONE_VERIFICAR : ICONE_BAIXAR;
+  botao.setAttribute('aria-label', ROTULO_BAIXAR[modo]);
+  botao.title = ROTULO_BAIXAR[modo];
+}
+
+async function tocarBaixar() {
+  const botao = document.getElementById('btn-baixar');
+  const modo = modoDoBotaoBaixar();
+
+  // 1) Ainda não é app instalado: oferece a instalação.
+  if (modo === 'instalar') {
+    if (podeInstalar()) {
+      const resultado = await instalar();
+      if (resultado === 'instalado') toast('Aplicativo instalado neste aparelho ✅', 'ok', 4200);
+      else if (resultado === 'recusado') toast('Instalação cancelada', 'info', 2600);
+      else toast('Use o menu do navegador → “Instalar aplicativo”', 'info', 5200);
+    } else {
+      toast('No iPhone/iPad: Compartilhar → “Adicionar à Tela de Início”', 'info', 6200);
+    }
+    atualizarBotaoBaixar();
+    return;
+  }
+
+  // 2) Já está baixando? O toque no mesmo botão cancela.
+  if (estado.controleDownload) {
+    estado.controleDownload.cancelar();
+    estado.controleDownload = null;
+    atualizarChipConexao();
+    atualizarBotaoBaixar();
+    toast('Download cancelado — dá para retomar depois', 'info', 3200);
+    return;
+  }
+
+  if (!botao) return;
+  botao.disabled = true;
+  try {
+    const resumo = await verificarDownload().catch(() => null);
+    const livros = resumo?.livros ?? estado.prontos.size;
+
+    // 3) Conteúdo completo → verificação geral com resumo.
+    if (livros >= 66) {
+      toast(
+        `Verificação: ${livros}/66 livros · ${numeroBr(resumo?.versiculos || 0)} versículos neste aparelho ✅`,
+        'ok',
+        5600,
+      );
+      return;
+    }
+
+    // 4) Faltando conteúdo → baixa (o progresso aparece no chip do cabeçalho).
+    toast('Baixando o conteúdo para leitura offline…', 'info', 3200);
+    const controle = iniciarDownload({
+      onProgresso: (novo) => {
+        estado.download = novo;
+        atualizarChipConexao(`baixando ${Math.round((novo?.progresso || 0) * 100)}%`);
+      },
+    });
+    estado.controleDownload = controle;
+    const final = await controle.promessa;
+    estado.download = final;
+    await carregarLivrosProntos();
+    const desc = descreverEstado(final);
+    toast(`${desc.titulo} · ${desc.detalhe}`, final.status === 'erro' ? 'erro' : 'ok', 4600);
+  } finally {
+    estado.controleDownload = null;
+    botao.disabled = false;
+    atualizarChipConexao();
+    atualizarBotaoBaixar();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -272,7 +368,7 @@ const voltarNoApp = () => nav.voltar();
 function renderHomeView() {
   definirTitulo({
     titulo: 'Bíblia ARC',
-    subtitulo: `${estado.livros.length || 66} livros · ${numeroBr(31102)} versículos · edição 1948 (CCB)`,
+    subtitulo: '',
     voltar: false,
   });
 
@@ -790,6 +886,7 @@ function ligarEventos() {
   document.documentElement.dataset.instalado = estaInstalado() ? 'true' : 'false';
   aoMudarInstalacao(() => {
     document.documentElement.dataset.instalado = estaInstalado() ? 'true' : 'false';
+    atualizarBotaoBaixar();
     if (rotaAtual().nome === 'ajustes') renderAjustesView();
   });
 
@@ -804,6 +901,14 @@ function ligarEventos() {
       estado.kindle ? 'Modo Kindle ativado (papel sépia, fonte serifada)' : 'Modo escuro restaurado',
       'info',
     );
+  });
+
+  // Botão único do cabeçalho: instalar / baixar / verificar (depende do estado).
+  document.getElementById('btn-baixar')?.addEventListener('click', () => {
+    tocarBaixar().catch((erro) => {
+      console.warn('[app] falha no botão baixar/verificar:', erro);
+      toast('Não foi possível concluir agora', 'erro');
+    });
   });
 
   document.getElementById('btn-font-up')?.addEventListener('click', () => {
@@ -824,7 +929,8 @@ function ligarEventos() {
     if (document.visibilityState === 'visible') sincronizarFavoritos().catch(() => null);
   });
 
-  // Atalho ★ (Favoritos) no App Bar, inserido dinamicamente.
+  // Atalho ★ (Favoritos) no App Bar, inserido dinamicamente no FIM da barra:
+  // a ordem fica chip de conexão · baixar/verificar · kindle · favoritos.
   const acoes = document.querySelector('.app-bar__actions');
   if (acoes && !document.getElementById('btn-favoritos')) {
     const botao = el('button', {
@@ -836,7 +942,7 @@ function ligarEventos() {
       html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>',
     });
     botao.addEventListener('click', () => navegar('#/favoritos'));
-    acoes.prepend(botao);
+    acoes.append(botao);
   }
 }
 
@@ -848,6 +954,9 @@ function ligarEventos() {
  *  tela de acesso); Ajustes só pelo painel. Aqui cuidamos apenas do botão de
  *  favoritos (recurso de leitura) e do sino do dono. */
 function atualizarBotoesDeAdmin() {
+  // Ordem da barra: chip de conexão · baixar/verificar · kindle · favoritos.
+  const btnBaixar = document.getElementById('btn-baixar');
+  if (btnBaixar) btnBaixar.hidden = !gateLiberado;
   const btnFavoritos = document.getElementById('btn-favoritos');
   if (btnFavoritos) btnFavoritos.hidden = !gateLiberado;
 
@@ -973,7 +1082,8 @@ async function iniciarApp() {
   // Sincroniza favoritos pendentes quando houver rede.
   sincronizarFavoritos().catch(() => null);
 
-  // Botões de administrador + sino de pedidos do painel.
+  // Botões de administrador + sino de pedidos do painel + botão do cabeçalho.
+  atualizarBotaoBaixar();
   atualizarBotoesDeAdmin();
   iniciarSinoDoPainel();
 }

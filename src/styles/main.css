@@ -147,6 +147,8 @@ a { color: var(--md-primary); }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Cabeçalho enxuto: sem subtítulo, nada de espaço sobrando embaixo do título. */
+#app-bar-subtitle:empty { display: none; }
 .app-bar__actions { display: flex; align-items: center; gap: 4px; }
 
 .icon-btn {
