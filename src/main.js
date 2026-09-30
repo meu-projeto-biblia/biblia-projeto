@@ -359,6 +359,46 @@ const substituir = (hash) => nav.substituir(hash);
 const voltarNoApp = () => nav.voltar();
 
 // ---------------------------------------------------------------------------
+// Sair do app: 1º “voltar” avisa, 2º fecha (padrão Android)
+//
+// Home e Painel são telas-raiz (não têm para onde voltar dentro do app). Para
+// segurar o usuário, deixamos UMA entrada-guarda no histórico: o próximo
+// “voltar” chega como popstate (sem sair); se vier outro em até 2 s, aí sim
+// deixamos sair (o PWA fecha / o site sai).
+// ---------------------------------------------------------------------------
+let guardaSaida = false;   // existe uma entrada-guarda no topo?
+let ultimaVolta = 0;       // quando foi o último aviso
+const JANELA_SAIDA = 2000; // ms entre o aviso e o segundo “voltar”
+
+const emTelaRaiz = () => ['home', 'painel'].includes(rotaAtual().nome);
+
+/** Deixa a entrada-guarda no topo (idempotente). */
+function armarGuardaDeSaida() {
+  if (guardaSaida || !emTelaRaiz()) return;
+  try {
+    history.pushState({ app: true, saida: true }, '');
+    guardaSaida = true;
+  } catch {
+    /* sem pushState: o “voltar” sai direto, como antes */
+  }
+}
+
+window.addEventListener('popstate', (evento) => {
+  const estado = evento.state || {};
+  if (!emTelaRaiz()) return; // fora das telas-raiz é navegação normal
+  if (estado.saida) return; // voltou de outra tela para uma guarda antiga: silencioso
+  if (!guardaSaida) return; // não foi a nossa guarda
+  guardaSaida = false;
+  if (Date.now() - ultimaVolta < JANELA_SAIDA) {
+    history.back(); // segundo “voltar”: sai de verdade
+    return;
+  }
+  ultimaVolta = Date.now();
+  toast('Aperte novamente para sair', 'info', 1800);
+  armarGuardaDeSaida();
+});
+
+// ---------------------------------------------------------------------------
 // Tela: Home
 // ---------------------------------------------------------------------------
 function renderHomeView() {
@@ -768,6 +808,9 @@ async function renderPainelView() {
 // ---------------------------------------------------------------------------
 function render() {
   const rota = rotaAtual();
+
+  // Telas-raiz (Home/Painel): mantém a guarda do “aperte novamente para sair”.
+  armarGuardaDeSaida();
 
   // Rota no <main>: o CSS de telas grandes usa [data-rota] para escolher a
   // largura (leitura = coluna confortável; Home/listas = colunas largas).
