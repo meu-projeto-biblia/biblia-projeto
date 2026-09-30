@@ -41,8 +41,8 @@ function esperar(ms, sinal) {
   });
 }
 
-/** Repetir a MESMA chave costuma resolver: limite por minuto, fila ou rede. */
-const valeRepetir = (http) => [429, 503, 529, 408, 0].includes(http);
+/** Erro PASSAGEIRO do provedor? (a chave não está errada — o serviço está cheio). */
+const erroPassageiro = (http) => [429, 503, 529, 408, 0].includes(http);
 
 /** Chave do cache: mesma pergunta + mesmo versículo (contexto) = mesma resposta. */
 function chaveDoCacheIA(pergunta, contexto) {
@@ -256,9 +256,16 @@ export function chavesEmOrdem() {
   ];
 }
 
-/** Verde = ativa · Amarelo = reserva (nunca usada/OK) · Vermelho = erro. */
+/** Verde = ativa · Amarelo = reserva/instável · Vermelho = erro. */
 export function statusVisual(chave) {
   if (!chave) return { cor: 'vermelho', rotulo: 'Sem chave', detalhe: 'Cadastre uma chave de API' };
+  if (chave.status === 'instavel') {
+    return {
+      cor: 'amarelo',
+      rotulo: 'Instável',
+      detalhe: `${chave.ultimoErro || 'Provedor ocupado'} — tenta de novo sozinho`,
+    };
+  }
   if (chave.status === 'erro') {
     return {
       cor: 'vermelho',
@@ -439,7 +446,7 @@ export async function enviarRequisicaoEstudo({
     const chave = fila[i];
     onTentativa?.({ tipo: 'tentando', chave, indice: i, total: fila.length });
     let resultado = await chamarProvedor(chave, { mensagens, sinal });
-    for (let r = 1; r < TENTATIVAS_POR_CHAVE && !resultado.ok && valeRepetir(resultado.http); r += 1) {
+    for (let r = 1; r < TENTATIVAS_POR_CHAVE && !resultado.ok && erroPassageiro(resultado.http); r += 1) {
       registrarLog({
         evento: 'repetindo',
         chaveId: chave.id,
@@ -500,10 +507,12 @@ export async function enviarRequisicaoEstudo({
       };
     }
 
-    // Falha (401/429/500/rede): grava no log, marca 'erro' e vai para a próxima.
+    // Falha: grava no log, marca o estado e vai para a próxima chave.
+    // Limite/fila/queda (429/503/529/408/rede) é PASSAGEIRO: fica “instável”,
+    // não “erro” — a chave continua na fila (o cooldown evita insistir agora).
     const precisaCooldown = resultado.http === 429 || resultado.http === 529;
     atualizarChave(chave.id, {
-      status: 'erro',
+      status: erroPassageiro(resultado.http) ? 'instavel' : 'erro',
       ultimoErro: resultado.erro,
       ultimaLatenciaMs: resultado.ms,
       atualizadoEm: Date.now(),
@@ -569,14 +578,21 @@ export async function verificarSaude(chaveId, { timeoutMs = 8000 } = {}) {
 
     if (!res.ok) {
       const detalhe = descreverHttp(res.status);
+      const passageiro = erroPassageiro(res.status);
       atualizarChave(chave.id, {
-        status: 'erro',
+        status: passageiro ? 'instavel' : 'erro',
         ultimoErro: detalhe,
         ultimaLatenciaMs: ms,
         atualizadoEm: Date.now(),
       });
       registrarLog({ evento: 'health-erro', chaveId: chave.id, http: res.status, ms, mensagem: detalhe });
-      return { id: chave.id, cor: 'vermelho', rotulo: 'Erro', detalhe, ms };
+      return {
+        id: chave.id,
+        cor: 'amarelo',
+        rotulo: passageiro ? 'Instável' : 'Erro',
+        detalhe,
+        ms,
+      };
     }
 
     atualizarChave(chave.id, {
@@ -592,8 +608,9 @@ export async function verificarSaude(chaveId, { timeoutMs = 8000 } = {}) {
     const ms = Math.round(performance.now() - inicio);
     const mensagem =
       erro?.name === 'AbortError' ? 'Timeout no health check' : `Falha de rede: ${erro?.message || erro}`;
+    // Timeout/rede é passageiro: fica amarelo, não vermelho.
     atualizarChave(chave.id, {
-      status: 'erro',
+      status: 'instavel',
       ultimoErro: mensagem,
       ultimaLatenciaMs: ms,
       atualizadoEm: Date.now(),
