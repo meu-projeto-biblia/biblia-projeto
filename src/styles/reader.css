@@ -255,7 +255,43 @@ button.capitulo__posicao[aria-expanded="true"] {
   border-color: var(--md-outline-variant);
 }
 
-/* ---------- Barra lateral discreta de fonte (Etapa 5.4) ---------- */
+/* ---------- Referências do capítulo (fim do capítulo, como Bíblia impressa) ---------- */
+.capitulo__referencias { margin: 18px 0 6px; }
+.capitulo__referencias > summary {
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+  font-size: 0.95rem;
+  padding: 11px 14px;
+  border-radius: var(--md-shape-sm);
+  background: var(--md-surface-2);
+  border: 1px solid var(--md-outline-variant);
+  color: var(--md-on-surface);
+}
+.capitulo__referencias > summary::-webkit-details-marker { display: none; }
+.capitulo__referencias > summary::after { content: ' ▾'; color: var(--md-on-surface-variant); }
+.capitulo__referencias[open] > summary::after { content: ' ▴'; }
+.capitulo__referencias-lista { display: grid; gap: 8px; padding: 12px 2px 0; }
+.referencias-linha { display: flex; gap: 10px; align-items: flex-start; }
+.referencias-linha__numero {
+  min-width: 26px;
+  padding-top: 5px;
+  text-align: right;
+  font-weight: 700;
+  font-size: 0.82rem;
+  color: var(--md-on-surface-variant);
+}
+.referencias-linha__itens { display: flex; flex-wrap: wrap; gap: 6px; }
+.referencias-chip {
+  font: inherit;
+  font-size: 0.82rem;
+  padding: 6px 11px;
+  cursor: pointer;
+  border-radius: var(--md-shape-full);
+  border: 1px solid var(--md-outline-variant);
+  background: var(--md-surface-2);
+  color: var(--md-on-surface);
+}
 .font-rail {
   position: fixed;
   right: max(8px, var(--safe-right));

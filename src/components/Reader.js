@@ -39,6 +39,7 @@ export function renderReader(container, props) {
     onIrCapitulo,
     onCapituloConcluido,
     onCapituloDesmarcado,
+    onAbrirReferencia,
   } = props;
 
   limpar(container);
@@ -160,6 +161,14 @@ export function renderReader(container, props) {
   };
   atualizarBotaoLido();
 
+  // Referências do capítulo (como nas Bíblias impressas): fica fechada no fim do
+  // capítulo e é preenchida pelo app assim que a consulta chega (sem travar a
+  // leitura). O bloco só aparece quando existe algo para mostrar.
+  const referenciasBloco = el('details', { class: 'capitulo__referencias', hidden: true },
+    el('summary', {}, 'Referências do capítulo'),
+    el('div', { class: 'capitulo__referencias-lista' }),
+  );
+
   palco.append(
     el('nav', { class: 'capitulo__nav', 'aria-label': 'Navegação de capítulos' },
       el('button', {
@@ -177,6 +186,7 @@ export function renderReader(container, props) {
       }, 'Próximo ›'),
     ),
     el('div', { class: 'capitulo__marcar' }, botaoLido),
+    referenciasBloco,
     grade,
   );
 
@@ -214,6 +224,33 @@ export function renderReader(container, props) {
 
   return {
     elemento: palco,
+    /** Mostra as referências do capítulo (lista por versículo, com toque para ir). */
+    definirReferencias: (lista) => {
+      const itens = (lista || []).filter((linha) => linha.referencias?.length);
+      if (!itens.length) {
+        referenciasBloco.hidden = true;
+        return;
+      }
+      const caixa = referenciasBloco.querySelector('.capitulo__referencias-lista');
+      limpar(caixa);
+      itens.forEach((linha) => {
+        caixa.append(
+          el('div', { class: 'referencias-linha' },
+            el('span', { class: 'referencias-linha__numero' }, String(linha.numero)),
+            el('span', { class: 'referencias-linha__itens' },
+              ...linha.referencias.map((r) =>
+                el('button', {
+                  class: 'referencias-chip',
+                  type: 'button',
+                  title: r.destino ? `Ir para ${r.rotulo}` : r.rotulo,
+                  onclick: r.destino ? () => onAbrirReferencia?.(r.destino) : null,
+                }, r.rotulo)),
+            ),
+          ),
+        );
+      });
+      referenciasBloco.hidden = false;
+    },
     destruir: () => {
       limparSwipe?.();
       document.removeEventListener('keydown', aoTeclado);

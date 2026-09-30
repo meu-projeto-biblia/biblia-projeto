@@ -15,6 +15,7 @@ import {
   prefetchVizinhos,
   buscarNoTexto,
   buscarReferencias,
+  buscarReferenciasDoCapitulo,
   sincronizarFavoritos,
   registrarProgresso,
   listarFavoritos,
@@ -765,7 +766,19 @@ async function renderLeitor({ restaurarPosicao = false } = {}) {
     onCapituloDesmarcado: () => desmarcarCapitulo(),
     onMudarCapitulo: (delta) => irCapitulo(delta),
     onIrCapitulo: (numero) => irParaCapituloNumero(numero),
+    onAbrirReferencia: (destino) => irParaVersiculo(destino),
   });
+
+  // Referências do capítulo: chega depois (sem travar a leitura) e entra no
+  // bloco no fim do capítulo — só se ainda estivermos neste capítulo.
+  const capituloDasReferencias = Number(estado.capitulo);
+  buscarReferenciasDoCapitulo(estado.versiculos)
+    .then((lista) => {
+      if (Number(estado.capitulo) !== capituloDasReferencias) return;
+      if (Number(estado.livro?.id) !== Number(livro.id)) return;
+      leitorAtual.ref?.definirReferencias?.(lista);
+    })
+    .catch(() => null);
 
   // Pré-carrega vizinhos do swipe.
   prefetchVizinhos(livro, estado.capitulo, 1);

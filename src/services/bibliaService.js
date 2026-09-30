@@ -646,6 +646,50 @@ export async function buscarReferencias(versiculoId) {
   };
 }
 
+/**
+ * Referências cruzadas do CAPÍTULO inteiro — para a lista no fim do capítulo,
+ * como nas Bíblias impressas. Uma consulta só para todos os versículos, e as
+ * referências já vêm com o destino (para poder tocar e ir).
+ */
+export async function buscarReferenciasDoCapitulo(versiculos = []) {
+  const ids = versiculos.map((v) => Number(v.id)).filter(Boolean);
+  if (!ids.length) return [];
+
+  let linhas = [];
+  if (supabaseConfigurado && navigator.onLine) {
+    const { data } = await query((sb) =>
+      sb
+        .from('referencias')
+        .select('id,tipo,rotulo,descricao,peso,versiculo_origem_id,versiculo_destino_id')
+        .in('versiculo_origem_id', ids)
+        .order('peso', { ascending: false }),
+    );
+    linhas = data || [];
+  }
+  if (!linhas.length) {
+    // offline: aproveita o que já foi cacheado em consultas por versículo
+    const locais = await getAll(STORES.referencias);
+    linhas = locais.filter((r) => ids.includes(Number(r.versiculo_origem_id)));
+  }
+  if (!linhas.length) return [];
+
+  const completas = await completarComDestinos(linhas);
+  const porVersiculo = new Map();
+  for (const r of completas) {
+    const chave = Number(r.versiculo_origem_id);
+    if (!porVersiculo.has(chave)) porVersiculo.set(chave, []);
+    porVersiculo.get(chave).push(r);
+  }
+
+  return versiculos
+    .map((v) => ({
+      versiculoId: Number(v.id),
+      numero: Number(v.numero),
+      referencias: porVersiculo.get(Number(v.id)) || [],
+    }))
+    .filter((linha) => linha.referencias.length);
+}
+
 /** Busca textual local (índice por tokens) usada na Home. */
 export async function buscarNoTexto(termo, { limite = 40 } = {}) {
   const norm = String(termo || '')
