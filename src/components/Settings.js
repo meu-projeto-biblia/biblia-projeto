@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- *  Settings.js — Ajustes: instalar aplicativo (PWA) e chaves de IA.
+ *  Settings.js — Ajustes: chaves de IA, conexão Supabase e dados técnicos.
  *  O modo avançado (conexão Supabase e dados técnicos) é alternado com
  *  7 toques no título “Ajustes” do cabeçalho.
  * ============================================================================
@@ -10,7 +10,6 @@ import { renderHealthChecker } from './HealthChecker.js';
 import { adicionarChave, PROVEDORES } from '../services/aiService.js';
 import { configurarSupabase, configuracaoAtual, desconectarSupabase } from '../services/supabaseClient.js';
 import { getPrefs } from '../utils/device.js';
-import { estaInstalado, podeInstalar, instalar } from '../utils/install.js';
 
 /**
  * @param {HTMLElement} container
@@ -23,39 +22,14 @@ export function renderAjustes(container, opts) {
     limpar(container);
     const avancado = Boolean(getPrefs().modoAvancado);
 
-    // Já instalado? A seção de instalação simplesmente não aparece (nada de
-    // status “instalado” na tela — quem está usando o app já sabe disso).
-    if (!estaInstalado() && podeInstalar()) container.append(painelInstalar(() => montar()));
+    // A instalação do PWA fica no botão do cabeçalho do app — aqui não entra
+    // (esta tela é só chaves de IA + o modo avançado técnico).
     if (avancado) container.append(painelSupabase(opts, onAtualizar));
     container.append(painelChavesIA(onAtualizar));
   };
 
   montar();
   return { montar };
-}
-
-/** Painel de instalação do PWA — só quando o navegador oferece o prompt. */
-function painelInstalar(recarregar) {
-  const conteudo = el('div',
-    el('button', {
-      class: 'btn btn--filled btn--full',
-      type: 'button',
-      onclick: async (evento) => {
-        evento.target.disabled = true;
-        evento.target.textContent = 'Abrindo instalação…';
-        const resultado = await instalar();
-        if (resultado === 'instalado') toast('Aplicativo instalado', 'ok');
-        else if (resultado === 'recusado') toast('Instalação cancelada', 'info');
-        else toast('Instalação indisponível neste navegador', 'info', 3600);
-        recarregar?.();
-      },
-    }, 'Instalar aplicativo'),
-  );
-
-  return el('section', { class: 'painel' },
-    el('p', { class: 'painel__titulo' }, 'Instalar aplicativo'),
-    conteudo,
-  );
 }
 
 /** Painel das chaves de IA (cadastro + Health Checker visual). */

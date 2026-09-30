@@ -826,10 +826,11 @@ function render() {
   gateAtual = null;
 
   // Barra de fonte: SEMPRE disponível (Home, leitura e demais telas) — quem não
-  // quiser deixa ela encostada na lateral (sobra a alça). Só o bloqueio esconde.
+  // quiser deixa ela encostada na lateral (sobra a alça). Fica escondida no
+  // bloqueio e no painel do dono (lá não há texto para ajustar).
   const rail = document.getElementById('font-rail');
   if (rail) {
-    rail.hidden = false;
+    rail.hidden = rota.nome === 'painel';
     railFlutuante?.atualizar?.();
   }
 
