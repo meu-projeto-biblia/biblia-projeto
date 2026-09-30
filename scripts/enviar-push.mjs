@@ -182,7 +182,9 @@ async function principal() {
           }),
       });
       falhas += 1;
-      console.log(`erro ${inscricao.device} (${status})${morta ? ' — inscrição removida' : ''}`);
+      const detalhe = erro?.message || String(erro);
+      const causa = erro?.cause?.message ? ` · causa: ${erro.cause.message}` : '';
+      console.log(`erro ${inscricao.device} (${status}) ${detalhe}${causa}${morta ? ' — inscrição removida' : ''}`);
     }
   }
 
