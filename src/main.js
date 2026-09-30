@@ -720,7 +720,9 @@ async function renderPainelView() {
     onConfiguracoes: () => navegar('#/ajustes'),
     onSair: () => {
       atualizarBotoesDeAdmin();
-      navegar('#/', { replace: true });
+      // Continua na rota do painel: como a senha saiu deste aparelho, o que
+      // aparece é a tela de login do painel (nada de cair no app).
+      render();
     },
     aoAtualizar: async () => {
       atualizarBotoesDeAdmin();
