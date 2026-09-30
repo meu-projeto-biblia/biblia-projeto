@@ -4,7 +4,7 @@
  *  O vite-plugin-pwa injeta a lista de precache em `self.__WB_MANIFEST`.
  * ========================================================================== */
 
-const SW_VERSION = '1.0.3';
+const SW_VERSION = '1.0.4';
 const STATIC_CACHE = `biblia-static-${SW_VERSION}`; // app shell precacheado
 const RUNTIME_CACHE = `biblia-runtime-${SW_VERSION}`; // assets pedidos em runtime
 const DATA_CACHE = `biblia-data-${SW_VERSION}`; // capítulos em JSON (/data/**)
@@ -12,7 +12,7 @@ const PAGE_CACHE = `biblia-pages-${SW_VERSION}`; // navegações (index.html)
 const OFFLINE_URL = '/offline.html';
 const KEEP_CACHES = [STATIC_CACHE, RUNTIME_CACHE, DATA_CACHE, PAGE_CACHE];
 
-const APP_SHELL = ['/', '/index.html', '/manifest.json', OFFLINE_URL, '/icons/icon.svg'];
+const APP_SHELL = ['/', '/index.html', '/manifest.json', OFFLINE_URL, '/icons/icon.svg', '/icons/badge-96.png'];
 const MAX_RUNTIME_ENTRIES = 500;
 
 /** Assets estáticos servidos Cache-First. */
@@ -210,7 +210,7 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(dados.title || 'Bíblia ARC — portaria', {
       body: dados.body || 'Alguém pedindo acesso ao app',
       icon: '/icons/icon-192.png',
-      badge: '/icons/icon-192.png',
+      badge: '/icons/badge-96.png',
       tag: 'biblia-portaria',
       renotify: true,
       data: { url: dados.url || '/painel' },

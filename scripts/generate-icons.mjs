@@ -178,6 +178,33 @@ function desenhar(tamanho, maskable = false) {
   return tela;
 }
 
+/**
+ * Badge da notificação (Android): silhueta BRANCA em fundo TRANSPARENTE.
+ *
+ * O Android usa o canal alfa do badge como máscara ao desenhar o ícone
+ * pequeno — uma imagem colorida/opaca (como o icon-192.png) vira um QUADRADO
+ * BRANCO. Por isso aqui não há fundo: só a cruz branca.
+ */
+function desenharBadge(tamanho) {
+  const tela = criarTela(tamanho, tamanho);
+  const u = tamanho / 100;
+  const BRANCO = [255, 255, 255];
+  const centro = 50 * u;
+  const altura = 80 * u;
+  const barra = 15 * u;
+  const topo = ((100 - altura) / 2) * u;
+  const base = topo + altura;
+
+  // haste vertical
+  tela.linha(centro, topo, centro, base, barra, BRANCO, 1);
+  // travessão horizontal (um pouco acima do centro, como a cruz do app)
+  const yTravessa = topo + altura * 0.33;
+  const meiaLargura = altura * 0.33;
+  tela.linha(centro - meiaLargura, yTravessa, centro + meiaLargura, yTravessa, barra, BRANCO, 1);
+
+  return tela;
+}
+
 // -------------------------------------------------------------------- executar
 mkdirSync(DESTINO, { recursive: true });
 
@@ -195,6 +222,16 @@ for (const [nome, tamanho, maskable] of alvos) {
   const destino = path.join(DESTINO, nome);
   writeFileSync(destino, png);
   console.log(`  ${nome.padEnd(26)} ${tamanho}x${tamanho} ${(png.length / 1024).toFixed(1)} KB`);
+}
+
+// Badge da notificação (Android): silhueta branca sem fundo — nunca use o
+// ícone colorido aqui, senão o sistema desenha um quadrado branco.
+{
+  const tamanho = 96;
+  const tela = desenharBadge(tamanho);
+  const png = codificarPng(tamanho, tamanho, tela.pixels);
+  writeFileSync(path.join(DESTINO, 'badge-96.png'), png);
+  console.log(`  ${'badge-96.png'.padEnd(26)} ${tamanho}x${tamanho} ${(png.length / 1024).toFixed(1)} KB`);
 }
 
 console.log(`\nÍcones gerados em ${DESTINO}`);
