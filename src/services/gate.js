@@ -19,19 +19,61 @@ import { getDeviceId, storageGetJSON, storageSetJSON, storageRemove } from '../u
 const CHAVE_CACHE = 'biblia.gate.cache';
 const CHAVE_ADMIN = 'biblia.gate.admin';
 
-/** Modelo do aparelho (UA-Data quando existe; senão, heurística do UA). */
-export function modeloDoAparelho() {
+/**
+ * Modelo do aparelho — pede ao navegador os dados de alta entropia
+ * (`userAgentData.getHighEntropyValues`, como as redes sociais fazem) e, se não
+ * houver, cai na heurística do User-Agent.
+ *
+ * O Chrome moderno esconde o modelo no UA (manda “K”): por isso o Client Hints
+ * é o caminho que mostra o nome de verdade (ex.: “Android Pixel 7”).
+ */
+export async function modeloDoAparelho() {
   const dados = navigator.userAgentData;
-  if (dados?.model) return `${dados.platform || ''} ${dados.model}`.trim();
+  if (dados?.getHighEntropyValues) {
+    try {
+      const altos = await dados.getHighEntropyValues(['model', 'platform']);
+      const modelo = String(altos?.model || '').trim();
+      const plataforma = String(altos?.platform || dados.platform || '').trim();
+      if (modelo && modelo.toUpperCase() !== 'K') return `${plataforma} ${modelo}`.trim();
+      if (plataforma) return plataforma; // desktop: só a plataforma
+    } catch {
+      /* navegador sem suporte — segue para o User-Agent */
+    }
+  }
   const ua = navigator.userAgent || '';
   const android = ua.match(/Android[^;]*;\s*([^;)]+)/i);
-  if (android) return android[1].trim();
+  const doUa = android ? android[1].trim() : '';
+  if (doUa && doUa.toUpperCase() !== 'K') return doUa;
   if (/iPhone/i.test(ua)) return 'iPhone';
   if (/iPad/i.test(ua)) return 'iPad';
   if (/Windows/i.test(ua)) return 'Windows';
   if (/Macintosh/i.test(ua)) return 'Mac';
   if (/Linux/i.test(ua)) return 'Linux';
   return 'aparelho';
+}
+
+/**
+ * Cidade/região aproximada (do próprio IP) — mostrada no painel ao lado do IP.
+ * Serviço gratuito e sem cadastro; o resultado fica 24 h no aparelho e, se a
+ * consulta falhar, devolve null (nada quebra).
+ */
+export async function localizacaoAproximada() {
+  const cache = storageGetJSON('biblia.gate.local', null);
+  if (cache?.quando && Date.now() - cache.quando < 24 * 3600 * 1000) return cache.valor;
+  try {
+    const controlador = new AbortController();
+    const timer = setTimeout(() => controlador.abort(), 4500);
+    const dados = await fetch('https://ipwho.is/?fields=success,city,region,country', {
+      signal: controlador.signal,
+    }).then((r) => r.json());
+    clearTimeout(timer);
+    const partes = [dados?.city, dados?.region || dados?.country].filter(Boolean);
+    const valor = partes.length ? partes.join(' · ') : null;
+    if (valor) storageSetJSON('biblia.gate.local', { valor, quando: Date.now() });
+    return valor || cache?.valor || null;
+  } catch {
+    return cache?.valor || null;
+  }
 }
 
 export function tokenDoPainel() {
@@ -71,11 +113,17 @@ export async function verificarAcesso() {
     return cache ? { ...cache, offline: true } : { status: 'pendente', offline: true };
   }
 
+  const [modelo, local] = await Promise.all([
+    modeloDoAparelho().catch(() => null),
+    localizacaoAproximada().catch(() => null),
+  ]);
+
   const { data, error } = await query((sb) =>
     sb.rpc('rpc_gate_verificar', {
       p_device: getDeviceId(),
-      p_modelo: modeloDoAparelho(),
+      p_modelo: modelo,
       p_user_agent: (navigator.userAgent || '').slice(0, 300),
+      p_local: local,
     }),
   );
 
@@ -92,6 +140,7 @@ export async function verificarAcesso() {
     status: info.status,
     ip: info.ip,
     modelo: info.modelo,
+    local: info.local,
     vistoEm: Date.now(),
   });
   return info;
@@ -207,6 +256,7 @@ export async function notificacoesAtivar() {
     });
   }
   const dados = inscricao.toJSON();
+  const modelo = await modeloDoAparelho().catch(() => null);
   const { error } = await query((sb) =>
     sb.rpc('rpc_push_inscrever', {
       p_token: tokenDoPainel(),
@@ -214,7 +264,7 @@ export async function notificacoesAtivar() {
       p_endpoint: dados.endpoint,
       p_p256dh: dados.keys?.p256dh || '',
       p_auth: dados.keys?.auth || '',
-      p_modelo: modeloDoAparelho(),
+      p_modelo: modelo,
       p_plataforma: plataformaDoAparelho(),
     }),
   );
@@ -305,11 +355,12 @@ export async function painelTestar() {
 
 /** Painel: registra este aparelho como “aparelho do dono”. */
 export async function registrarPainelDono() {
+  const modelo = await modeloDoAparelho().catch(() => null);
   const { error } = await query((sb) =>
     sb.rpc('rpc_gate_registrar_dono', {
       p_token: tokenDoPainel(),
       p_device: getDeviceId(),
-      p_modelo: modeloDoAparelho(),
+      p_modelo: modelo,
       p_plataforma: plataformaDoAparelho(),
     }),
   );

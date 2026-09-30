@@ -264,7 +264,8 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
           el('span', { class: 'item-lista__ref' },
             `${ROTULO[item.status] || item.status} · ${item.modelo || 'aparelho não identificado'}`),
           el('span', { class: 'item-lista__meta' },
-            `${item.ip_atual || 'sem IP'} · pediu ${formatarData(Date.parse(item.criado_em))}`
+            `${item.ip_atual || 'sem IP'}${item.local ? ` · 📍 ${item.local}` : ''}`
+            + ` · pediu ${formatarData(Date.parse(item.criado_em))}`
             + ` · últ. acesso ${item.ultimo_acesso ? formatarData(Date.parse(item.ultimo_acesso)) : '—'}`
             + ` · ${item.acessos || 0} aberturas`),
           el('div', { class: 'painel__linha', style: { justifyContent: 'flex-start', flexWrap: 'wrap', gap: '8px' } },
