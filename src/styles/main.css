@@ -344,6 +344,45 @@ a { color: var(--md-primary); }
   color: var(--md-warning);
   line-height: 1.45;
 }
+
+/* ---------- Menu dos 3 temas de leitura (abre no botão do cabeçalho) ----------
+   As cores saem dos tokens do tema ativo — dentro do livro eles são os do tema
+   da leitura (dia · noite · kindle), então o menu combina com a página. */
+.menu-tema {
+  position: fixed;
+  z-index: 60;
+  min-width: 216px;
+  padding: 6px;
+  border-radius: var(--md-shape-md);
+  background: var(--md-surface-2);
+  border: 1px solid var(--md-outline-variant);
+  box-shadow: var(--md-elev-3);
+}
+.menu-tema__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: var(--md-shape-sm);
+  background: transparent;
+  color: var(--md-on-surface);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+.menu-tema__item:hover { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
+.menu-tema__item[data-ativo="true"] {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  font-weight: 700;
+}
+.menu-tema__icone { display: inline-flex; }
+.menu-tema__icone svg { width: 18px; height: 18px; fill: currentColor; }
+.menu-tema__nome { flex: 1; }
+.menu-tema__ok { font-weight: 700; }
 .painel__linha { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .painel__stats { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0; }
 .stat { display: flex; flex-direction: column; gap: 2px; }

@@ -39,8 +39,6 @@ export function renderReader(container, props) {
     onIrCapitulo,
     onCapituloConcluido,
     onCapituloDesmarcado,
-    temaLeitura = 'noite',
-    onMudarTemaLeitura,
   } = props;
 
   limpar(container);
@@ -179,23 +177,6 @@ export function renderReader(container, props) {
       }, 'Próximo ›'),
     ),
     el('div', { class: 'capitulo__marcar' }, botaoLido),
-    // Tema DESTA tela (só leitura): dia · noite · kindle — fica salvo como foi
-    // deixado e não mexe no tema do app nem no painel.
-    el('div', { class: 'leitura-temas', role: 'group', 'aria-label': 'Tema da leitura' },
-      ...[
-        { id: 'dia', rotulo: '☀ Dia', titulo: 'Fundo claro' },
-        { id: 'noite', rotulo: '🌙 Noite', titulo: 'Fundo escuro' },
-        { id: 'kindle', rotulo: '📖 Kindle', titulo: 'Papel sépia com fonte serifada' },
-      ].map((t) =>
-        el('button', {
-          class: 'leitura-temas__item',
-          type: 'button',
-          dataset: { ativo: String(temaLeitura === t.id) },
-          'aria-pressed': String(temaLeitura === t.id),
-          title: t.titulo,
-          onclick: () => onMudarTemaLeitura?.(t.id),
-        }, t.rotulo)),
-    ),
     grade,
   );
 

@@ -164,9 +164,68 @@ function atualizarBotaoTemaLeitura() {
   if (!botao) return;
   const icones = { dia: ICONE_SOL, noite: ICONE_LUA, kindle: ICONE_LIVRO };
   botao.innerHTML = icones[estado.temaLeitura] || ICONE_LIVRO;
-  const rotulo = `Tema da leitura: ${NOME_DO_TEMA[estado.temaLeitura] || 'Kindle'} (toque para trocar)`;
+  const rotulo = `Tema da leitura: ${NOME_DO_TEMA[estado.temaLeitura] || 'Kindle'} (toque para escolher)`;
   botao.setAttribute('aria-label', rotulo);
   botao.title = rotulo;
+}
+
+// ---------------------------------------------------------------------------
+// Menu dos 3 temas de leitura — abre pelo botão da barra, DENTRO do livro
+// ---------------------------------------------------------------------------
+let menuTemaLeitura = null;
+
+function aoClicarForaDoMenu(evento) {
+  if (menuTemaLeitura && !menuTemaLeitura.contains(evento.target)) fecharMenuTemaLeitura();
+}
+
+function aoTeclarEscape(evento) {
+  if (evento.key === 'Escape') fecharMenuTemaLeitura();
+}
+
+function fecharMenuTemaLeitura() {
+  menuTemaLeitura?.remove?.();
+  menuTemaLeitura = null;
+  document.removeEventListener('click', aoClicarForaDoMenu);
+  document.removeEventListener('keydown', aoTeclarEscape);
+}
+
+/** Abre/fecha o menu dos temas ancorado no botão do cabeçalho. */
+function alternarMenuTemaLeitura() {
+  if (menuTemaLeitura) {
+    fecharMenuTemaLeitura();
+    return;
+  }
+  const botao = document.getElementById('btn-tema-leitura');
+  if (!botao) return;
+  const icones = { dia: ICONE_SOL, noite: ICONE_LUA, kindle: ICONE_LIVRO };
+
+  menuTemaLeitura = el('div', { class: 'menu-tema', role: 'menu', 'aria-label': 'Tema da leitura' },
+    ...ORDEM_TEMAS.map((id) =>
+      el('button', {
+        class: 'menu-tema__item',
+        type: 'button',
+        role: 'menuitemradio',
+        'aria-checked': String(estado.temaLeitura === id),
+        dataset: { ativo: String(estado.temaLeitura === id) },
+        onclick: () => {
+          aplicarTemaLeitura(id);
+          toast(`Tema da leitura: ${NOME_DO_TEMA[id]}`, 'info', 1400);
+          fecharMenuTemaLeitura();
+        },
+      },
+        el('span', { class: 'menu-tema__icone', html: icones[id] }),
+        el('span', { class: 'menu-tema__nome' }, NOME_DO_TEMA[id]),
+        estado.temaLeitura === id ? el('span', { class: 'menu-tema__ok' }, '✓') : null,
+      )),
+  );
+
+  document.body.append(menuTemaLeitura);
+  const caixa = botao.getBoundingClientRect();
+  menuTemaLeitura.style.top = `${Math.round(caixa.bottom + 8)}px`;
+  menuTemaLeitura.style.right = `${Math.max(8, Math.round(window.innerWidth - caixa.right))}px`;
+
+  document.addEventListener('click', aoClicarForaDoMenu);
+  document.addEventListener('keydown', aoTeclarEscape);
 }
 
 /** Fora da leitura o tema de leitura não encosta no app (nem no painel). */
@@ -601,8 +660,6 @@ async function renderLeitor() {
     onCapituloDesmarcado: () => desmarcarCapitulo(),
     onMudarCapitulo: (delta) => irCapitulo(delta),
     onIrCapitulo: (numero) => irParaCapituloNumero(numero),
-    temaLeitura: estado.temaLeitura,
-    onMudarTemaLeitura: (valor) => aplicarTemaLeitura(valor),
   });
 
   // Pré-carrega vizinhos do swipe.
@@ -912,6 +969,7 @@ function render() {
   if (btnTemaApp) btnTemaApp.hidden = lendo;
   if (btnTemaLivro) btnTemaLivro.hidden = !lendo;
   atualizarBotaoTemaLeitura();
+  fecharMenuTemaLeitura(); // trocar de tela fecha o menu dos temas
 
   // Portaria: enquanto este aparelho não estiver liberado, nada do app
   // aparece — exceto a rota #/painel, para o dono entrar e liberar aparelhos.
@@ -1054,12 +1112,11 @@ function ligarEventos() {
     toast(paraDia ? 'Modo dia' : 'Modo noite', 'info', 1400);
   });
 
-  // Dentro do livro: o mesmo botão da barra passa a ser o tema da LEITURA
-  // (dia · noite · kindle — kindle = papel sépia, a leitura confortável).
-  document.getElementById('btn-tema-leitura')?.addEventListener('click', () => {
-    const proximo = ORDEM_TEMAS[(ORDEM_TEMAS.indexOf(estado.temaLeitura) + 1) % ORDEM_TEMAS.length];
-    aplicarTemaLeitura(proximo);
-    toast(`Tema da leitura: ${NOME_DO_TEMA[proximo]}`, 'info', 1400);
+  // Dentro do livro: o botão da barra abre os 3 temas de leitura
+  // (☀ dia · 🌙 noite · 📖 kindle) — escolha direta, sem sair da página.
+  document.getElementById('btn-tema-leitura')?.addEventListener('click', (evento) => {
+    evento.stopPropagation(); // o clique não fecha o menu que acabou de abrir
+    alternarMenuTemaLeitura();
   });
 
   // Botão único do cabeçalho: instalar / baixar / verificar (depende do estado).
