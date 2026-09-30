@@ -34,15 +34,16 @@ export function criarNavegacao({
 
   /**
    * Rota limpa (sem “#”): o app pode abrir em /painel. Antes de empilhar um
-   * hash, a URL volta para a base (“/”) — sem isso o endereço viraria
-   * “/painel#/ajustes”.
+   * hash, a entrada atual ganha a URL da PRÓPRIA pasta — a base é preservada
+   * (`/painel#/ajustes`). Trocar para “/” jogaria quem está no painel de volta
+   * para o app: o “voltar” cairia na Bíblia em vez de voltar ao painel.
    */
   function lancarBase() {
     if (hashAtual()) return;
     const caminho = caminhoAtual();
     if (!caminho || caminho === '/') return;
     try {
-      historico?.replaceState?.(historico.state, '', `/${janela.location.search || ''}`);
+      historico?.replaceState?.(historico.state, '', `${caminho}${janela.location.search || ''}`);
     } catch {
       /* ambiente sem replaceState — segue como está */
     }

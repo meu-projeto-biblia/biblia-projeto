@@ -837,12 +837,12 @@ function render() {
   gateAtual?.destruir?.();
   gateAtual = null;
 
-  // Barra de fonte: SEMPRE disponível (Home, leitura e demais telas) — quem não
-  // quiser deixa ela encostada na lateral (sobra a alça). Fica escondida no
-  // bloqueio e no painel do dono (lá não há texto para ajustar).
+  // Barra de fonte: disponível nas telas do app (Home, leitura, favoritos…).
+  // Fica escondida no bloqueio e nas telas “de dono” (painel e Configurações
+  // técnicas), onde não há texto de leitura para ajustar.
   const rail = document.getElementById('font-rail');
   if (rail) {
-    rail.hidden = rota.nome === 'painel';
+    rail.hidden = ['painel', 'ajustes'].includes(rota.nome);
     railFlutuante?.atualizar?.();
   }
 

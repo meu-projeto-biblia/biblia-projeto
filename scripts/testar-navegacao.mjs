@@ -237,13 +237,14 @@ console.log('--- 7) rota limpa /painel (link sem “#”) ---');
   verificar('entrada marcada como raiz', nav.estaNaRaiz() === true);
 
   nav.ir('#/ajustes');
-  verificar('sai da rota limpa antes de empilhar (nada de /painel#/ajustes)',
-    janela.location.pathname === '/' && janela.location.hash === '#/ajustes',
+  verificar('preserva a base /painel ao empilhar (/painel#/ajustes)',
+    janela.location.pathname === '/painel' && janela.location.hash === '#/ajustes',
     `${janela.location.pathname}${janela.location.hash}`);
 
   nav.voltar();
   nav.aoPop({ state: janela.history.state });
-  verificar('voltar cai na Home (base “/” sem hash)', janela.location.hash === '',
+  verificar('voltar de #/ajustes cai de novo no painel (não na Home)',
+    janela.location.pathname === '/painel' && janela.location.hash === '',
     `${janela.location.pathname}${janela.location.hash}`);
 
   pilha.length = 0;
