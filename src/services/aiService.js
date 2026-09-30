@@ -133,6 +133,7 @@ export function adicionarChave({
   papel = 'backup',
   nome,
   baseUrl,
+  origem = 'manual',
 }) {
   const preset = PROVEDORES[provedor] || PROVEDORES.deepseek;
   const chaves = storageGetJSON(CHAVE_CHAVES, []);
@@ -144,6 +145,7 @@ export function adicionarChave({
     modelo: modelo || preset.modelo,
     apiKey: String(apiKey || '').trim(),
     papel: chaves.length === 0 ? 'prioritaria' : papel,
+    origem,
     status: 'desconhecida',
     ultimoErro: null,
     ultimaLatenciaMs: null,

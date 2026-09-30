@@ -146,6 +146,25 @@ export async function verificarAcesso() {
   return info;
 }
 
+/**
+ * Busca a chave de IA compartilhada (gravada no banco pelo dono).
+ * A portaria só entrega para aparelho aprovado — nos outros, volta vazio.
+ */
+export async function buscarChaveIA() {
+  if (!supabaseConfigurado) return null;
+  const { data, error } = await query((sb) =>
+    sb.rpc('rpc_ia_chave', { p_device: getDeviceId() }),
+  );
+  if (error || !data) return null; // sem migration / aparelho não aprovado
+  const info = Array.isArray(data) ? data[0] : data;
+  if (!info?.chave) return null;
+  return {
+    provedor: info.provedor || 'gemini',
+    chave: info.chave,
+    modelo: info.modelo || null,
+  };
+}
+
 /** Aparelho do dono com a senha salva: aprova a si mesmo e entra. */
 export async function autoAprovarSeAdmin() {
   if (!temPainelLocal()) return false;

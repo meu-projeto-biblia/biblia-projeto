@@ -34,7 +34,8 @@ import { ativarRailFlutuante } from './utils/railFlutuante.js';
 import { aoMudarInstalacao, estaInstalado, podeInstalar, instalar, ehIOS } from './utils/install.js';
 import { ativarPullRefresh } from './utils/pullRefresh.js';
 import { renderGate } from './components/Gate.js';
-import { verificarAcesso, temPainelLocal, autoAprovarSeAdmin, painelResumo } from './services/gate.js';
+import { verificarAcesso, temPainelLocal, autoAprovarSeAdmin, painelResumo, buscarChaveIA } from './services/gate.js';
+import { listarChaves, adicionarChave, atualizarChave } from './services/aiService.js';
 import { getPrefs, setPref, getLastPosition, setLastPosition } from './utils/device.js';
 import { el, limpar, definirTitulo, toast, numeroBr, formatarData } from './utils/dom.js';
 
@@ -1155,7 +1156,41 @@ async function iniciar() {
 }
 
 /** Inicialização normal (depois que a portaria libera o aparelho). */
+/**
+ * Aplica a chave de IA compartilhada (a portaria só entrega para aparelho
+ * aprovado). O dono manda: se ele colou uma chave própria, a dele continua
+ * valendo — a do site entra como reserva (ou principal, se não houver outra).
+ */
+async function aplicarChaveIA() {
+  const remota = await buscarChaveIA();
+  if (!remota?.chave) return;
+  const doServidor = listarChaves().find((k) => k.origem === 'servidor');
+  if (doServidor) {
+    const modelo = remota.modelo || doServidor.modelo;
+    if (doServidor.apiKey !== remota.chave || doServidor.modelo !== modelo) {
+      atualizarChave(doServidor.id, {
+        provedor: remota.provedor,
+        apiKey: remota.chave,
+        modelo,
+        status: 'desconhecida',
+      });
+    }
+    return;
+  }
+  adicionarChave({
+    provedor: remota.provedor,
+    apiKey: remota.chave,
+    modelo: remota.modelo || undefined,
+    papel: 'backup',
+    nome: 'Google Gemini (do site)',
+    origem: 'servidor',
+  });
+}
+
 async function iniciarApp() {
+  // Chave de IA do site (não bloqueia a abertura do app nem falha o boot).
+  aplicarChaveIA().catch(() => null);
+
   // Troca de edição do texto (ex.: ARC 2009 → ARC 1948): o IndexedDB já migrou ao
   // abrir o banco (v1→v2); aqui limpamos também os caches do Service Worker para
   // o app não continuar servindo capítulos da edição antiga.
