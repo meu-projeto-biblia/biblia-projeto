@@ -153,6 +153,125 @@ export async function painelLimpar(status = 'bloqueado') {
   return Number(data) || 0;
 }
 
+// ---------------------------------------------------------------------------
+// Notificação padrão do celular (Web Push): o dono ativa no painel e recebe o
+// aviso — no Android quem entrega é o FCM (Google); no iPhone, com o app na
+// tela inicial, é o serviço da Apple. Nada de app extra.
+// ---------------------------------------------------------------------------
+
+/** Registro do Service Worker pronto (com prazo, para não travar o botão). */
+function registroPronto() {
+  return Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise((_, rejeitar) =>
+      setTimeout(() => rejeitar(new Error('serviço de fundo indisponível')), 5000)),
+  ]);
+}
+
+/** Chave pública VAPID (base64url) → bytes para o pushManager. */
+function base64UrlParaBytes(texto) {
+  const limpo = (texto || '').replace(/-/g, '+').replace(/_/g, '/');
+  const base64 = limpo.padEnd(Math.ceil(limpo.length / 4) * 4, '=');
+  const bruto = atob(base64);
+  return Uint8Array.from(bruto, (c) => c.charCodeAt(0));
+}
+
+/** Estado local deste aparelho: 'ativa' | 'desligada' | 'negada' | 'indisponivel'. */
+export async function notificacoesEstado() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return 'indisponivel';
+  if (typeof Notification !== 'undefined' && Notification.permission === 'denied') return 'negada';
+  try {
+    const registro = await registroPronto();
+    const inscricao = await registro.pushManager.getSubscription();
+    return inscricao ? 'ativa' : 'desligada';
+  } catch {
+    return 'desligada';
+  }
+}
+
+/** Ativa a notificação padrão neste aparelho (permissão + inscrição + banco). */
+export async function notificacoesAtivar() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    throw new Error('este navegador não suporta notificações');
+  }
+  const cfg = await painelPushConfig();
+  if (!cfg.publica) throw new Error('chave de notificação ausente no servidor');
+  const permissao = await Notification.requestPermission();
+  if (permissao !== 'granted') throw new Error('permissão negada — libere as notificações do site');
+  const registro = await registroPronto();
+  let inscricao = await registro.pushManager.getSubscription();
+  if (!inscricao) {
+    inscricao = await registro.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: base64UrlParaBytes(cfg.publica),
+    });
+  }
+  const dados = inscricao.toJSON();
+  const { error } = await query((sb) =>
+    sb.rpc('rpc_push_inscrever', {
+      p_token: tokenDoPainel(),
+      p_device: getDeviceId(),
+      p_endpoint: dados.endpoint,
+      p_p256dh: dados.keys?.p256dh || '',
+      p_auth: dados.keys?.auth || '',
+      p_modelo: modeloDoAparelho(),
+      p_plataforma: plataformaDoAparelho(),
+    }),
+  );
+  if (error) throw new Error(error.message);
+  return true;
+}
+
+/** Desliga a notificação neste aparelho (remove a inscrição local e no banco). */
+export async function notificacoesDesativar() {
+  try {
+    const registro = await registroPronto();
+    const inscricao = await registro.pushManager.getSubscription();
+    if (inscricao) await inscricao.unsubscribe();
+  } catch {
+    /* segue para remover no banco */
+  }
+  const { error } = await query((sb) =>
+    sb.rpc('rpc_push_remover', { p_token: tokenDoPainel(), p_device: getDeviceId() }),
+  );
+  if (error) throw new Error(error.message);
+}
+
+/** Painel: configuração (chave pública VAPID + estado + quantos inscritos). */
+export async function painelPushConfig() {
+  const { data, error } = await query((sb) =>
+    sb.rpc('rpc_push_config', { p_token: tokenDoPainel() }),
+  );
+  if (error) throw new Error(error.message);
+  const r = Array.isArray(data) ? data[0] : data;
+  return r || { publica: null, ativo: false, inscritos: 0 };
+}
+
+/** Painel: aparelhos inscritos (quem está recebendo a notificação). */
+export async function painelPushListar() {
+  const { data, error } = await query((sb) =>
+    sb.rpc('rpc_push_listar', { p_token: tokenDoPainel() }),
+  );
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
+/** Painel: envia um teste (todos ou um aparelho específico). */
+export async function painelPushTestar(device) {
+  const { error } = await query((sb) =>
+    sb.rpc('rpc_push_testar', { p_token: tokenDoPainel(), p_device: device || null }),
+  );
+  if (error) throw new Error(error.message);
+}
+
+/** Painel: remove a inscrição de um aparelho. */
+export async function painelPushRemover(device) {
+  const { error } = await query((sb) =>
+    sb.rpc('rpc_push_remover', { p_token: tokenDoPainel(), p_device: device }),
+  );
+  if (error) throw new Error(error.message);
+}
+
 /** Plataforma do aparelho (o painel usa para identificar quem recebe). */
 export function plataformaDoAparelho() {
   const dados = navigator.userAgentData;

@@ -4,7 +4,7 @@
  *  O vite-plugin-pwa injeta a lista de precache em `self.__WB_MANIFEST`.
  * ========================================================================== */
 
-const SW_VERSION = '1.0.2';
+const SW_VERSION = '1.0.3';
 const STATIC_CACHE = `biblia-static-${SW_VERSION}`; // app shell precacheado
 const RUNTIME_CACHE = `biblia-runtime-${SW_VERSION}`; // assets pedidos em runtime
 const DATA_CACHE = `biblia-data-${SW_VERSION}`; // capítulos em JSON (/data/**)
@@ -192,6 +192,41 @@ self.addEventListener('fetch', (event) => {
       } catch {
         return (await caches.match('/index.html')) || Response.error();
       }
+    })(),
+  );
+});
+
+// --------------------------------------------------------------------------
+// Notificação padrão (Web Push): novo pedido de acesso na portaria
+// --------------------------------------------------------------------------
+self.addEventListener('push', (event) => {
+  let dados = {};
+  try {
+    dados = event.data ? event.data.json() : {};
+  } catch {
+    dados = { body: (event.data && event.data.text && event.data.text()) || '' };
+  }
+  event.waitUntil(
+    self.registration.showNotification(dados.title || 'Bíblia ARC — portaria', {
+      body: dados.body || 'Alguém pedindo acesso ao app',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: 'biblia-portaria',
+      renotify: true,
+      data: { url: dados.url || '/painel' },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const alvo = new URL(event.notification.data?.url || '/painel', self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const clientes = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const aberto = clientes.find((cliente) => cliente.url.startsWith(self.location.origin));
+      if (aberto) return aberto.focus();
+      return self.clients.openWindow(alvo);
     })(),
   );
 });

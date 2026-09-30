@@ -4,6 +4,8 @@
  *
  *  • Fila de aparelhos: IP · modelo (ex.: “Pixel 7”) · quando pediu · últimos
  *    acessos — com ✅ liberar, ⛔ bloquear, ⏳ voltar para pendente e 🗑️ excluir.
+ *  • Notificações padrão do celular: ativa neste aparelho, lista quem está
+ *    recebendo (✅/❌ automático, via retorno do serviço de push) e testa um a um.
  *  • Só este aparelho guarda a senha (LocalStorage); quem não tem a senha não
  *    enxerga nada (as RPCs validam o hash no Supabase).
  *  • Também dá acesso às CONFIGURAÇÕES técnicas (Ajustes), que ficam
@@ -20,6 +22,13 @@ import {
   painelResumo,
   painelExcluir,
   painelLimpar,
+  notificacoesEstado,
+  notificacoesAtivar,
+  notificacoesDesativar,
+  painelPushConfig,
+  painelPushListar,
+  painelPushTestar,
+  painelPushRemover,
 } from '../services/gate.js';
 
 const ROTULO = {
@@ -95,6 +104,85 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
   // -------------------------------------------------------------- painel ---
   const resumo = el('div', { class: 'painel__stats' });
   const lista = el('div', { class: 'lista' });
+  // ------------------------------------- notificações (padrão do celular) ---
+  const notifEstado = el('div', { class: 'painel__texto' });
+  const listaPush = el('div', { class: 'lista' });
+
+  const pintarNotifLocal = (estado, cfg) => {
+    const quantos = cfg?.inscritos ? ` · ${cfg.inscritos} aparelho(s) inscrito(s)` : '';
+    const texto = estado === 'ativa' ? '✅ Notificações ativadas neste aparelho'
+      : estado === 'negada' ? '⛔ Permissão bloqueada no navegador — libere nas configurações do site'
+        : estado === 'indisponivel' ? '⚠️ Este navegador não suporta notificações'
+          : '🔕 Notificações desligadas neste aparelho';
+    limpar(notifEstado).append(`${texto}${quantos}`);
+  };
+
+  const pintarPush = (itens) => {
+    limpar(listaPush);
+    if (!itens.length) {
+      listaPush.append(el('p', { class: 'vazio' }, 'Nenhum aparelho recebendo ainda — ative acima.'));
+      return;
+    }
+    itens.forEach((p) => {
+      const status = p.ultimo_ok === true ? '✅ recebendo'
+        : p.ultimo_ok === false ? '❌ não recebeu'
+          : '— ainda sem teste';
+      listaPush.append(
+        el('div', {
+          class: 'item-lista',
+          dataset: { status: p.ultimo_ok === false ? 'bloqueado' : p.ultimo_ok ? 'permitido' : 'pendente' },
+        },
+          el('span', { class: 'item-lista__ref' },
+            `${p.modelo || 'aparelho não identificado'} · ${p.plataforma || '—'}`),
+          el('span', { class: 'item-lista__meta' },
+            `${status}${p.ultimo_envio ? ` · ${formatarData(Date.parse(p.ultimo_envio))}` : ''}`),
+          el('div', { class: 'painel__linha', style: { justifyContent: 'flex-start', gap: '8px' } },
+            el('button', {
+              class: 'btn btn--small btn--outline',
+              type: 'button',
+              onclick: async (evento) => {
+                const alvo = evento.currentTarget;
+                alvo.disabled = true;
+                try {
+                  await painelPushTestar(p.device);
+                  toast('Teste enviado — aguarde alguns segundos e toque em “Atualizar agora”', 'ok', 4600);
+                } catch (falha) {
+                  toast(`Não foi possível testar: ${falha?.message || falha}`, 'erro');
+                }
+                alvo.disabled = false;
+              },
+            }, '🔔 Testar este'),
+            el('button', {
+              class: 'btn btn--small btn--danger',
+              type: 'button',
+              onclick: async (evento) => {
+                const alvo = evento.currentTarget;
+                if (alvo.dataset.confirmar !== 'sim') {
+                  alvo.dataset.confirmar = 'sim';
+                  alvo.textContent = '🗑️ Confirmar?';
+                  setTimeout(() => {
+                    alvo.dataset.confirmar = '';
+                    alvo.textContent = '🗑️ Remover';
+                  }, 4000);
+                  return;
+                }
+                alvo.disabled = true;
+                try {
+                  await painelPushRemover(p.device);
+                  toast('Notificação removida deste aparelho', 'ok', 3000);
+                  await carregar();
+                } catch (falha) {
+                  toast(`Não foi possível remover: ${falha?.message || falha}`, 'erro');
+                  alvo.disabled = false;
+                }
+              },
+            }, '🗑️ Remover'),
+          ),
+        ),
+      );
+    });
+  };
+
   const pintarResumo = (r) => {
     limpar(resumo).append(
       el('div', { class: 'stat' },
@@ -194,9 +282,17 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
 
   async function carregar() {
     try {
-      const [itens, r] = await Promise.all([painelListar(), painelResumo()]);
+      const [itens, r, cfg, inscritos, estadoLocal] = await Promise.all([
+        painelListar(),
+        painelResumo(),
+        painelPushConfig(),
+        painelPushListar(),
+        notificacoesEstado(),
+      ]);
       pintarResumo(r);
       pintarLista(itens);
+      pintarNotifLocal(estadoLocal, cfg);
+      pintarPush(inscritos);
     } catch (falha) {
       if (/token/i.test(falha?.message || '')) {
         sairDoPainel();
@@ -259,6 +355,63 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
       ),
     ),
     lista,
+    el('div', { class: 'painel', style: { marginTop: '14px' } },
+      el('p', { class: 'painel__titulo' }, '🔔 Notificações (padrão do celular)'),
+      el('p', { class: 'painel__texto' },
+        'Avisa quando alguém pedir acesso — chega como qualquer notificação do celular, '
+        + 'mesmo com o app fechado. Ative em cada aparelho que você quer avisar.'),
+      notifEstado,
+      el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' } },
+        el('button', {
+          class: 'btn btn--filled btn--small',
+          type: 'button',
+          onclick: async (evento) => {
+            const alvo = evento.currentTarget;
+            alvo.disabled = true;
+            try {
+              await notificacoesAtivar();
+              toast('Notificações ativadas neste aparelho ✅', 'ok', 3600);
+              await carregar();
+            } catch (falha) {
+              toast(`Não foi possível ativar: ${falha?.message || falha}`, 'erro', 5200);
+            }
+            alvo.disabled = false;
+          },
+        }, '🔔 Ativar neste aparelho'),
+        el('button', {
+          class: 'btn btn--tonal btn--small',
+          type: 'button',
+          onclick: async (evento) => {
+            const alvo = evento.currentTarget;
+            alvo.disabled = true;
+            try {
+              await painelPushTestar(null);
+              toast('Teste enviado para todos os aparelhos inscritos', 'ok', 4200);
+            } catch (falha) {
+              toast(`Não foi possível testar: ${falha?.message || falha}`, 'erro');
+            }
+            alvo.disabled = false;
+          },
+        }, '📣 Testar todos'),
+        el('button', {
+          class: 'btn btn--outline btn--small',
+          type: 'button',
+          onclick: async (evento) => {
+            const alvo = evento.currentTarget;
+            alvo.disabled = true;
+            try {
+              await notificacoesDesativar();
+              toast('Notificações desligadas neste aparelho', 'info', 3200);
+              await carregar();
+            } catch (falha) {
+              toast(`Não foi possível desligar: ${falha?.message || falha}`, 'erro');
+            }
+            alvo.disabled = false;
+          },
+        }, '🔕 Desligar neste aparelho'),
+      ),
+      listaPush,
+    ),
   );
 
   carregar();
