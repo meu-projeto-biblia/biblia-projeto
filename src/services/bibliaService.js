@@ -579,11 +579,41 @@ export async function buscarTextus({ livro_id, capitulo, numero }) {
 }
 
 /** Referências cruzadas de um versículo (tabela `referencias`). */
-/** Junta o versículo de destino (texto + coordenadas) para mostrar e navegar. */
-async function comDestinoDaReferencia(ref) {
-  if (!ref || !ref.versiculo_destino_id) return { ...ref, destino: null };
-  const destino = await get(STORES.versiculos, Number(ref.versiculo_destino_id)).catch(() => null);
-  return { ...ref, destino: destino || null };
+/**
+ * Preenche o versículo de destino de cada referência:
+ *   1. procura no APARELHO (instantâneo e funciona offline);
+ *   2. o que faltar vai numa ÚNICA consulta ao servidor (aba anônima /
+ *      instalação nova, quando nada foi baixado ainda).
+ * As referências ficam cacheadas já com o destino — na próxima vez vem tudo
+ * completo sem consulta nenhuma.
+ */
+async function completarComDestinos(refs) {
+  const saida = [];
+  const faltando = [];
+  for (const r of refs) {
+    const id = Number(r.versiculo_destino_id) || null;
+    // eslint-disable-next-line no-await-in-loop
+    const local = id ? await get(STORES.versiculos, id).catch(() => null) : null;
+    const item = { ...r, destino: local ? { ...local, id } : null };
+    if (!item.destino && id) faltando.push({ id, item });
+    saida.push(item);
+  }
+
+  if (faltando.length && supabaseConfigurado && navigator.onLine) {
+    const ids = faltando.map((f) => f.id);
+    const { data } = await query((sb) =>
+      sb
+        .from('versiculos')
+        .select('id,livro_id,capitulo,versiculo,texto,titulo_subtitulo,paragrafo')
+        .in('id', ids),
+    );
+    const porId = new Map((data || []).map((v) => [Number(v.id), prepararVersiculo(v)]));
+    for (const f of faltando) {
+      const versiculo = porId.get(f.id);
+      if (versiculo) f.item.destino = { ...versiculo, id: f.id };
+    }
+  }
+  return saida;
 }
 
 export async function buscarReferencias(versiculoId) {
@@ -598,7 +628,7 @@ export async function buscarReferencias(versiculoId) {
     if (data?.length) {
       // Cada referência vem com o versículo de destino: é o texto que a tela
       // mostra e o que faz o toque pular direto para lá.
-      const completas = await Promise.all(data.map(comDestinoDaReferencia));
+      const completas = await completarComDestinos(data);
       await putEmLotes(
         STORES.referencias,
         completas.map((r) => ({ ...r, versiculo_origem_id: Number(versiculoId) })),
