@@ -579,6 +579,13 @@ export async function buscarTextus({ livro_id, capitulo, numero }) {
 }
 
 /** Referências cruzadas de um versículo (tabela `referencias`). */
+/** Junta o versículo de destino (texto + coordenadas) para mostrar e navegar. */
+async function comDestinoDaReferencia(ref) {
+  if (!ref || !ref.versiculo_destino_id) return { ...ref, destino: null };
+  const destino = await get(STORES.versiculos, Number(ref.versiculo_destino_id)).catch(() => null);
+  return { ...ref, destino: destino || null };
+}
+
 export async function buscarReferencias(versiculoId) {
   if (supabaseConfigurado && navigator.onLine) {
     const { data } = await query((sb) =>
@@ -589,17 +596,22 @@ export async function buscarReferencias(versiculoId) {
         .order('peso', { ascending: false }),
     );
     if (data?.length) {
+      // Cada referência vem com o versículo de destino: é o texto que a tela
+      // mostra e o que faz o toque pular direto para lá.
+      const completas = await Promise.all(data.map(comDestinoDaReferencia));
       await putEmLotes(
         STORES.referencias,
-        data.map((r) => ({ ...r, versiculo_origem_id: Number(versiculoId) })),
+        completas.map((r) => ({ ...r, versiculo_origem_id: Number(versiculoId) })),
         { tamanhoLote: 100 },
       );
-      return { referencias: data, origem: 'supabase' };
+      return { referencias: completas, origem: 'supabase' };
     }
   }
   const locais = await getAll(STORES.referencias);
   return {
-    referencias: locais.filter((r) => Number(r.versiculo_origem_id) === Number(versiculoId)),
+    referencias: locais
+      .filter((r) => Number(r.versiculo_origem_id) === Number(versiculoId))
+      .sort((a, b) => (b.peso || 0) - (a.peso || 0)),
     origem: 'local',
   };
 }

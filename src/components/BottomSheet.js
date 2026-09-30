@@ -266,10 +266,22 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
           );
         }
         referencias.forEach((r) => {
+          const destino = r.destino;
+          // Clicável: abre o versículo da referência (quando ele está no aparelho).
           lista.append(
-            el('div', { class: 'item-lista' },
+            el(destino ? 'button' : 'div', {
+              class: 'item-lista',
+              type: destino ? 'button' : null,
+              onclick: destino
+                ? () => {
+                    fechar();
+                    onAbrirVersiculo?.(destino);
+                  }
+                : null,
+            },
               el('span', { class: 'item-lista__ref' }, r.rotulo),
-              r.descricao ? el('span', { class: 'item-lista__texto' }, r.descricao) : null,
+              destino ? el('span', { class: 'item-lista__texto' }, destino.texto) : null,
+              r.descricao ? el('span', { class: 'item-lista__meta' }, r.descricao) : null,
             ),
           );
         });
