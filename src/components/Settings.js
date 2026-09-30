@@ -1,15 +1,14 @@
 /**
  * ============================================================================
- *  Settings.js — Ajustes: instalar aplicativo (PWA) → conteúdo offline,
- *  chaves de IA e armazenamento. A configuração técnica (Supabase) e os dados
- *  de diagnóstico ficam no “modo avançado” (7 toques na versão, em Sobre).
+ *  Settings.js — Ajustes: instalar aplicativo (PWA), chaves de IA e Sobre.
+ *  A configuração técnica (Supabase) e os dados de diagnóstico ficam no
+ *  “modo avançado” (7 toques na versão, em Sobre).
  * ============================================================================
  */
-import { el, limpar, numeroBr, formatarData, toast } from '../utils/dom.js';
+import { el, limpar, formatarData, toast } from '../utils/dom.js';
 import { renderHealthChecker } from './HealthChecker.js';
 import { adicionarChave, PROVEDORES, listarChaves } from '../services/aiService.js';
-import { estadoSalvo, medirArmazenamento, verificarDownload, pedirPersistencia } from '../utils/downloader.js';
-import { sincronizarFavoritos } from '../services/bibliaService.js';
+import { estadoSalvo } from '../utils/downloader.js';
 import { configurarSupabase, configuracaoAtual, desconectarSupabase } from '../services/supabaseClient.js';
 import { getUserId, getDeviceId, getPrefs, setPref } from '../utils/device.js';
 import { falarComSw, atualizarAgora } from '../utils/registerSw.js';
@@ -17,17 +16,10 @@ import { estaInstalado, podeInstalar, instalar } from '../utils/install.js';
 
 /**
  * @param {HTMLElement} container
- * @param {{
- *   estadoDownload: object|null,
- *   onIniciarDownload: Function, onCancelarDownload: Function,
- *   onLimparConteudo: Function, onAtualizar: Function
- * }} opts
+ * @param {{ onAtualizar: Function }} opts
  */
 export function renderAjustes(container, opts) {
-  const {
-    onLimparConteudo,
-    onAtualizar,
-  } = opts;
+  const { onAtualizar } = opts;
 
   const montar = () => {
     limpar(container);
@@ -38,40 +30,10 @@ export function renderAjustes(container, opts) {
     if (!estaInstalado() && podeInstalar()) container.append(painelInstalar(() => montar()));
     if (avancado) container.append(painelSupabase(opts, onAtualizar));
     container.append(painelChavesIA(onAtualizar));
-    container.append(painelArmazenamento(onLimparConteudo, onAtualizar, avancado));
     container.append(painelSobre(avancado, () => montar()));
   };
 
   montar();
-
-  // Dados assíncronos (estatísticas reais do dispositivo)
-  Promise.all([medirArmazenamento(), verificarDownload()]).then(([arm, dl]) => {
-    const alvo = container.querySelector('[data-stats-armazenamento]');
-    if (!alvo) return;
-    limpar(alvo).append(
-      el('div', { class: 'stat' },
-        el('span', { class: 'stat__valor' }, arm.usadoMB != null ? `${arm.usadoMB} MB` : '—'),
-        el('span', { class: 'stat__rotulo' }, 'em uso'),
-      ),
-      el('div', { class: 'stat' },
-        el('span', { class: 'stat__valor' }, arm.cotaMB != null ? `${arm.cotaMB} MB` : '—'),
-        el('span', { class: 'stat__rotulo' }, 'cota do navegador'),
-      ),
-      el('div', { class: 'stat' },
-        el('span', { class: 'stat__valor' }, numeroBr(dl.versiculos)),
-        el('span', { class: 'stat__rotulo' }, 'versículos locais'),
-      ),
-      el('div', { class: 'stat' },
-        el('span', { class: 'stat__valor' }, `${dl.livros}/66`),
-        el('span', { class: 'stat__rotulo' }, 'livros com índice'),
-      ),
-      el('div', { class: 'stat' },
-        el('span', { class: 'stat__valor' }, arm.persistente ? 'sim' : 'não'),
-        el('span', { class: 'stat__rotulo' }, 'armazenamento persistente'),
-      ),
-    );
-  });
-
   return { montar };
 }
 
@@ -153,57 +115,6 @@ function painelChavesIA(onAtualizar) {
   const destino = painel.querySelector('[data-health]');
   renderHealthChecker(destino, { onChange: onAtualizar });
   return painel;
-}
-
-/** Painel de armazenamento e manutenção local. */
-function painelArmazenamento(onLimparConteudo, onAtualizar, avancado = false) {
-  // O pedido manual de persistência só existe no modo avançado — no uso normal
-  // ele é feito automaticamente pela própria rotina de download.
-  const botaoPersistencia = avancado
-    ? el('button', {
-      class: 'btn btn--outline btn--small',
-      type: 'button',
-      title: 'Pede armazenamento persistente ao navegador (evita limpeza automática)',
-      onclick: async () => {
-        const ok = await pedirPersistencia();
-        toast(
-          ok ? 'Armazenamento marcado como persistente' : 'O navegador negou a persistência',
-          ok ? 'ok' : 'erro',
-        );
-      },
-    }, 'Pedir persistência')
-    : null;
-
-  return el('section', { class: 'painel' },
-    el('p', { class: 'painel__titulo' }, 'Armazenamento local'),
-    el('div', { class: 'painel__stats', dataset: { statsArmazenamento: 'true' } },
-      el('div', { class: 'stat' },
-        el('span', { class: 'stat__valor' }, '…'),
-        el('span', { class: 'stat__rotulo' }, 'calculando'),
-      ),
-    ),
-    el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' } },
-      el('button', {
-        class: 'btn btn--tonal btn--small',
-        type: 'button',
-        onclick: async () => {
-          const r = await sincronizarFavoritos();
-          toast(`Favoritos sincronizados · enviados: ${r.enviados} · recebidos: ${r.recebidos}`, 'ok');
-        },
-      }, 'Sincronizar favoritos'),
-      el('button', {
-        class: 'btn btn--danger btn--small',
-        type: 'button',
-        onclick: async () => {
-          if (!confirm('Apagar TODOS os dados do aplicativo neste aparelho (Bíblia baixada, favoritos, progresso e caches)?')) return;
-          await onLimparConteudo?.();
-          toast('Conteúdo local apagado', 'info');
-          onAtualizar?.();
-        },
-      }, 'Apagar conteúdo local'),
-      botaoPersistencia,
-    ),
-  );
 }
 
 /** Painel “Sobre” simplificado (o modo avançado revela os dados técnicos). */

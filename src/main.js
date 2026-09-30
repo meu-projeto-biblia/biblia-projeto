@@ -24,7 +24,6 @@ import {
 import { listarProgresso, salvarProgresso, getMeta, textoPrecisaRevalidar, marcarTextoRevalidado } from './services/localDb.js';
 import {
   iniciarDownload,
-  apagarConteudoLocal,
   estadoSalvo,
   verificarDownload,
   descreverEstado,
@@ -692,13 +691,6 @@ async function renderAjustesView() {
   if (rotaAtual().nome !== 'ajustes') return; // saiu da tela enquanto baixava
 
   renderAjustes(view, {
-    onLimparConteudo: async () => {
-      await apagarConteudoLocal();
-      estado.prontos = new Set();
-      estado.progresso = new Map();
-      estado.download = null;
-      await carregarLivrosProntos();
-    },
     // Chamado pelo painel “Conexão Supabase” após salvar/testar com sucesso.
     onSupabaseConfigurado: async () => {
       try {
