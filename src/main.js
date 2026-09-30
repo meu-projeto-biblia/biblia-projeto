@@ -35,7 +35,7 @@ import { aoMudarInstalacao, estaInstalado, podeInstalar, instalar, ehIOS } from 
 import { ativarPullRefresh } from './utils/pullRefresh.js';
 import { renderGate } from './components/Gate.js';
 import { verificarAcesso, temPainelLocal, autoAprovarSeAdmin, painelResumo } from './services/gate.js';
-import { getPrefs, setPref, getLastPosition, setLastPosition, getUserId } from './utils/device.js';
+import { getPrefs, setPref, getLastPosition, setLastPosition } from './utils/device.js';
 import { el, limpar, definirTitulo, toast, numeroBr, formatarData } from './utils/dom.js';
 
 const FONTE_MIN = 14;
@@ -603,7 +603,7 @@ function destacarVersiculo(id) {
 async function renderFavoritosView() {
   definirTitulo({
     titulo: 'Meus favoritos',
-    subtitulo: `UUID anônimo ${getUserId().slice(0, 8)}…`,
+    subtitulo: '',
     voltar: true,
     onVoltar: voltarNoApp,
   });
@@ -674,7 +674,7 @@ async function renderFavoritosView() {
 async function renderAjustesView() {
   definirTitulo({
     titulo: 'Ajustes',
-    subtitulo: 'Offline · IA · armazenamento',
+    subtitulo: '',
     voltar: true,
     onVoltar: voltarNoApp,
   });
