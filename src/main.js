@@ -1003,7 +1003,7 @@ function iniciarSinoDoPainel() {
     }
   };
   verificar();
-  sinoTimer = setInterval(verificar, 60000);
+  sinoTimer = setInterval(verificar, 20000);
 }
 
 /** Revela o app (tira o splash) — usado no fluxo normal e no da portaria. */
