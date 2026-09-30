@@ -335,15 +335,22 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
           pergunta,
           contexto: `${referencia} — ${versiculo.texto}`,
           onTentativa: ({ tipo, chave, indice, total }) => {
-            const simbolo = tipo === 'tentando' ? '⏳' : tipo === 'sucesso' ? '✅' : '⚠️';
+            const simbolo =
+              tipo === 'tentando' ? '⏳'
+                : tipo === 'repetindo' ? '🔁'
+                  : tipo === 'sucesso' ? '✅' : '⚠️';
             rastro.textContent = `${simbolo} ${tipo} ${chave.nome} (${indice + 1}/${total})`;
             rastro.dataset.ativo = String(tipo === 'sucesso');
           },
         });
+        const rotuloOrigem =
+          resposta.origem === 'cache'
+            ? 'resposta salva (cache)'
+            : resposta.chave?.nome || 'fallback offline';
         estado.replaceChildren(
           el('span', { class: 'estudo__badge' },
-            `${resposta.chave?.nome || 'fallback offline'} · ${resposta.ms} ms · ${
-              resposta.tentativas.length || 1} tentativa(s)`),
+            `${rotuloOrigem} · ${resposta.ms} ms · ${
+              resposta.origem === 'cache' ? 'sem gastar cota' : `${resposta.tentativas.length || 1} tentativa(s)`}`),
           el('div', { class: 'estudo__texto', html: markdownSimples(resposta.resposta) }),
         );
         rastro.textContent = resposta.chave

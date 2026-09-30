@@ -18,6 +18,49 @@ const CHAVE_LOG = STORAGE_KEYS.aiLog; // biblia.ai.log
 const LIMITE_LOG = 200;
 const COOLDOWN_429_MS = 60_000; // 429 → espera 1 min antes de tentar de novo
 
+// ---------------------------------------------------------------------------
+// Cota grátis é curta: (1) vale repetir a MESMA chave uma vez quando o provedor
+// responde “limite por minuto”/fila; (2) resposta já gerada para a mesma
+// pergunta + mesmo versículo sai do cache, sem gastar cota nenhuma.
+// ---------------------------------------------------------------------------
+const TENTATIVAS_POR_CHAVE = 2; // 1 tentativa + 1 repetição
+const ESPERA_REPETICAO_MS = 3000;
+const CHAVE_CACHE_IA = 'biblia.ai.cache';
+const LIMITE_CACHE = 80;
+
+/** Espera cancelável (fechar a gaveta interrompe sem travar nada). */
+function esperar(ms, sinal) {
+  return new Promise((resolver) => {
+    const terminar = () => {
+      clearTimeout(timer);
+      sinal?.removeEventListener('abort', terminar);
+      resolver();
+    };
+    const timer = setTimeout(terminar, ms);
+    sinal?.addEventListener('abort', terminar, { once: true });
+  });
+}
+
+/** Repetir a MESMA chave costuma resolver: limite por minuto, fila ou rede. */
+const valeRepetir = (http) => [429, 503, 529, 408, 0].includes(http);
+
+/** Chave do cache: mesma pergunta + mesmo versículo (contexto) = mesma resposta. */
+function chaveDoCacheIA(pergunta, contexto) {
+  const limpo = (texto) => String(texto || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return `${limpo(pergunta)}|${limpo(contexto).slice(0, 140)}`;
+}
+
+/** Apaga as respostas guardadas (a próxima consulta pergunta tudo de novo). */
+export function limparCacheIA() {
+  storageSetJSON(CHAVE_CACHE_IA, {});
+}
+
+/** Quantas respostas estão guardadas no cache. */
+export function totalCacheIA() {
+  return Object.keys(storageGetJSON(CHAVE_CACHE_IA, {})).length;
+}
+
+
 /** Provedores pré-configurados (endpoints compatíveis com OpenAI Chat Completions). */
 export const PROVEDORES = {
   deepseek: {
@@ -347,6 +390,27 @@ export async function enviarRequisicaoEstudo({
   const tentativas = [];
   const t0 = performance.now();
 
+  // Cache primeiro: mesma pergunta + mesmo versículo não gasta cota de novo
+  // (e continua respondendo mesmo com a cota grátis estourada).
+  const idCache = chaveDoCacheIA(pergunta, contexto);
+  const cache = storageGetJSON(CHAVE_CACHE_IA, {});
+  const guardada = cache[idCache];
+  if (guardada?.resposta) {
+    registrarLog({
+      evento: 'cache',
+      mensagem: 'Resposta reaproveitada do cache — sem gastar cota do provedor.',
+    });
+    return {
+      ok: true,
+      resposta: guardada.resposta,
+      chave: null,
+      tentativas,
+      ms: 0,
+      origem: 'cache',
+      modelo: guardada.modelo,
+    };
+  }
+
   if (!fila.length) {
     registrarLog({
       evento: 'sem-chaves',
@@ -369,11 +433,25 @@ export async function enviarRequisicaoEstudo({
     { role: 'user', content: pergunta },
   ];
 
-  // Percorre prioritária → reservas; cada falha troca de chave imediatamente.
+  // Percorre prioritária → reservas. Antes de trocar de chave, repete UMA vez a
+  // mesma quando o erro é de limite/fila (429/503/529): costuma passar em segundos.
   for (let i = 0; i < fila.length; i += 1) {
     const chave = fila[i];
     onTentativa?.({ tipo: 'tentando', chave, indice: i, total: fila.length });
-    const resultado = await chamarProvedor(chave, { mensagens, sinal });
+    let resultado = await chamarProvedor(chave, { mensagens, sinal });
+    for (let r = 1; r < TENTATIVAS_POR_CHAVE && !resultado.ok && valeRepetir(resultado.http); r += 1) {
+      registrarLog({
+        evento: 'repetindo',
+        chaveId: chave.id,
+        provedor: chave.provedor,
+        http: resultado.http,
+        mensagem: `${chave.nome}: nova tentativa em ${ESPERA_REPETICAO_MS / 1000}s (HTTP ${resultado.http}).`,
+      });
+      onTentativa?.({ tipo: 'repetindo', chave, resultado, indice: i, total: fila.length });
+      await esperar(ESPERA_REPETICAO_MS, sinal);
+      if (sinal?.aborted) break;
+      resultado = await chamarProvedor(chave, { mensagens, sinal });
+    }
 
     if (resultado.ok) {
       atualizarChave(chave.id, {
@@ -393,6 +471,24 @@ export async function enviarRequisicaoEstudo({
         mensagem: `${chave.nome} respondeu em ${resultado.ms} ms`,
       });
       onTentativa?.({ tipo: 'sucesso', chave, resultado, indice: i, total: fila.length });
+      // Guarda para as próximas vezes (LRU simples: descarta as respostas mais antigas).
+      try {
+        cache[idCache] = {
+          resposta: resultado.texto,
+          modelo: resultado.modelo || chave.modelo,
+          em: Date.now(),
+        };
+        const ids = Object.keys(cache);
+        if (ids.length > LIMITE_CACHE) {
+          ids
+            .sort((a, b) => (cache[a].em || 0) - (cache[b].em || 0))
+            .slice(0, ids.length - LIMITE_CACHE)
+            .forEach((id) => delete cache[id]);
+        }
+        storageSetJSON(CHAVE_CACHE_IA, cache);
+      } catch {
+        /* sem espaço no aparelho: segue sem cache */
+      }
       return {
         ok: true,
         resposta: resultado.texto,
@@ -432,9 +528,14 @@ export async function enviarRequisicaoEstudo({
     onTentativa?.({ tipo: 'erro', chave, resultado, indice: i, total: fila.length });
   }
 
+  const bateuLimite = tentativas.some((t) => t.http === 429 || t.http === 503);
   registrarLog({
     evento: 'failover-esgotado',
-    mensagem: `Todas as ${fila.length} chaves falharam; resposta offline entregue.`,
+    mensagem:
+      `Todas as ${fila.length} chaves falharam; resposta offline entregue.` +
+      (bateuLimite
+        ? ' Dica: limite gratuito atingido — aguarde alguns minutos ou cadastre uma 2ª chave (ex.: Groq) em Ajustes → Chaves de IA.'
+        : ''),
   });
   return {
     ok: true,
