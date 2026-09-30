@@ -441,23 +441,13 @@ async function renderLeitor() {
   const dados = await carregarCapitulo(livro.id, estado.capitulo);
 
   if (!dados?.versiculos?.length) {
-    const dono = temPainelLocal();
     view.replaceChildren(
       el('div', { class: 'painel' },
         el('p', { class: 'painel__titulo' }, 'Capítulo indisponível offline'),
         el('p', { class: 'painel__texto' },
           navigator.onLine
             ? 'Este capítulo não está no servidor nem no pacote estático. Confirme o schema e o seed (npm run db:seed).'
-            : dono
-              ? 'Conecte-se à internet ou baixe a Bíblia completa em Ajustes → Descarregar Aplicativo.'
-              : 'Conecte-se à internet para abrir este capítulo.'),
-        dono
-          ? el('button', {
-              class: 'btn btn--tonal btn--full',
-              type: 'button',
-              onclick: () => navegar('#/ajustes'),
-            }, 'Ir para Ajustes')
-          : null,
+            : 'Conecte-se à internet para abrir este capítulo.'),
       ),
     );
     return;
@@ -702,31 +692,6 @@ async function renderAjustesView() {
   if (rotaAtual().nome !== 'ajustes') return; // saiu da tela enquanto baixava
 
   renderAjustes(view, {
-    estadoDownload: estado.download,
-    onIniciarDownload: (onProgresso) => {
-      const controle = iniciarDownload({
-        onProgresso: (novo) => {
-          estado.download = novo;
-          onProgresso?.(novo);
-          mostrarProgressoNoBotao((novo?.progresso || 0) * 100);
-        },
-      });
-      estado.controleDownload = controle;
-      controle.promessa.then(async (final) => {
-        estado.download = final;
-        const desc = descreverEstado(final);
-        toast(`${desc.titulo} · ${desc.detalhe}`, final.status === 'erro' ? 'erro' : 'ok', 4200);
-        await carregarLivrosProntos();
-        mostrarProgressoNoBotao(null);
-        renderAjustesView();
-      });
-      return controle;
-    },
-    onCancelarDownload: () => {
-      estado.controleDownload?.cancelar();
-      toast('Download cancelado — dá para retomar de onde parou', 'info');
-      renderAjustesView();
-    },
     onLimparConteudo: async () => {
       await apagarConteudoLocal();
       estado.prontos = new Set();

@@ -1,6 +1,7 @@
 /**
  * ============================================================================
- *  downloader.js — botão "Descarregar Aplicativo" (Etapa 3.3)
+ *  downloader.js — baixa a Bíblia completa para leitura offline (IndexedDB).
+ *  Quem dispara é o botão do cabeçalho do app (instalar/baixar/verificar).
  *
  *  REGRA DE OURO: baixar e inserir LIVRO POR LIVRO, em LOTES curtos, cedendo o
  *  controle ao event loop entre cada lote para não travar a Main Thread de
@@ -242,7 +243,7 @@ export async function apagarConteudoLocal() {
  */
 export function descreverEstado(estado) {
   if (!estado) {
-    return { titulo: 'Não iniciado', detalhe: 'Toque em “Descarregar Aplicativo”', porcentagem: 0 };
+    return { titulo: 'Não iniciado', detalhe: '', porcentagem: 0 };
   }
   const porcentagem = Math.round((estado.progresso || 0) * 100);
   const eta = estado.etaSegundos

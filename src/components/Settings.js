@@ -8,7 +8,7 @@
 import { el, limpar, numeroBr, formatarData, toast } from '../utils/dom.js';
 import { renderHealthChecker } from './HealthChecker.js';
 import { adicionarChave, PROVEDORES, listarChaves } from '../services/aiService.js';
-import { estadoSalvo, medirArmazenamento, verificarDownload, descreverEstado, pedirPersistencia } from '../utils/downloader.js';
+import { estadoSalvo, medirArmazenamento, verificarDownload, pedirPersistencia } from '../utils/downloader.js';
 import { sincronizarFavoritos } from '../services/bibliaService.js';
 import { configurarSupabase, configuracaoAtual, desconectarSupabase } from '../services/supabaseClient.js';
 import { getUserId, getDeviceId, getPrefs, setPref } from '../utils/device.js';
@@ -25,30 +25,17 @@ import { estaInstalado, podeInstalar, instalar } from '../utils/install.js';
  */
 export function renderAjustes(container, opts) {
   const {
-    estadoDownload = null,
-    onIniciarDownload,
-    onCancelarDownload,
     onLimparConteudo,
     onAtualizar,
   } = opts;
 
-  const montar = (extra = {}) => {
+  const montar = () => {
     limpar(container);
     const avancado = Boolean(getPrefs().modoAvancado);
-    // Primeiro o app, depois o conteúdo: enquanto a instalação estiver
-    // disponível e o app ainda não estiver instalado, a seção de download nem
-    // aparece (sem avisos nem bloqueios visíveis). No iOS/navegadores sem
-    // prompt de instalação, o conteúdo fica disponível normalmente.
-    const mostrarConteudo = estaInstalado() || !podeInstalar();
 
     // Já instalado? A seção de instalação simplesmente não aparece (nada de
     // status “instalado” na tela — quem está usando o app já sabe disso).
     if (!estaInstalado() && podeInstalar()) container.append(painelInstalar(() => montar()));
-    if (mostrarConteudo) {
-      container.append(
-        painelDownload(extra.estadoDownload ?? estadoDownload, onIniciarDownload, onCancelarDownload, (e) => montar({ estadoDownload: e })),
-      );
-    }
     if (avancado) container.append(painelSupabase(opts, onAtualizar));
     container.append(painelChavesIA(onAtualizar));
     container.append(painelArmazenamento(onLimparConteudo, onAtualizar, avancado));
@@ -110,60 +97,6 @@ function painelInstalar(recarregar) {
     el('p', { class: 'painel__titulo' }, 'Instalar aplicativo'),
     conteudo,
   );
-}
-
-/** Painel 2: conteúdo offline — barra de progresso e log por livro. */
-function painelDownload(estado, onIniciar, onCancelar, refletir) {
-  const descricao = descreverEstado(estado);
-  const ativo = Boolean(estado?.ativo);
-
-  const painel = el('section', { class: 'painel' },
-    el('p', { class: 'painel__titulo' }, 'Bíblia offline (conteúdo)'),
-    el('div', { class: 'progress progress--grande', role: 'progressbar' },
-      el('div', { class: 'progress__bar', style: { width: `${descricao.porcentagem}%` } })),
-    el('p', { class: 'progress__label', style: { marginTop: '6px' } },
-      `${descricao.porcentagem}% · ${descricao.titulo}`),
-    el('p', { class: 'painel__texto', style: { marginTop: '6px' } }, descricao.detalhe),
-  );
-
-  const acoes = el('div', { class: 'painel__linha', style: { marginTop: '12px' } },
-    el('button', {
-      class: 'btn btn--filled',
-      type: 'button',
-      disabled: ativo,
-      onclick: async (evento) => {
-        evento.target.disabled = true;
-        evento.target.textContent = 'Baixando…';
-        const controle = onIniciar?.((novoEstado) => refletir?.(novoEstado));
-        if (controle?.promessa) await controle.promessa;
-        evento.target.disabled = false;
-        evento.target.textContent = 'Baixar Bíblia completa';
-      },
-    }, estado?.status === 'concluido' ? 'Verificar novamente' : 'Baixar Bíblia completa'),
-    el('button', {
-      class: 'btn btn--danger',
-      type: 'button',
-      disabled: !ativo,
-      onclick: () => onCancelar?.(),
-    }, 'Cancelar'),
-  );
-
-  painel.append(acoes);
-
-  // Log por livro (status em tempo real)
-  const detalhes = estado?.detalhes || [];
-  if (detalhes.length) {
-    const log = el('div', { class: 'log-download' });
-    detalhes.slice(-40).forEach((d) => {
-      const classe = d.status === 'pronto' ? 'ok' : d.status === 'erro' || d.status === 'sem-dados' ? 'erro' : '';
-      const origem = d.origem ? ` [${d.origem}]` : '';
-      const versiculos = d.versiculos ? ` · ${numeroBr(d.versiculos)} vers.` : '';
-      const ms = d.ms ? ` · ${(d.ms / 1000).toFixed(1)}s` : '';
-      log.append(el('div', { class: classe }, `${d.livro.nome}: ${d.status}${origem}${versiculos}${ms}${d.erro ? ` — ${d.erro}` : ''}`));
-    });
-    painel.append(log);
-  }
-  return painel;
 }
 
 /** Painel das chaves de IA (cadastro + Health Checker visual). */
@@ -345,8 +278,6 @@ function painelSobre(avancado = false, aoTrocarModo) {
 
   return painel;
 }
-
-export { estadoSalvo };
 
 // ---------------------------------------------------------------------------
 // Painel "Conexão Supabase" — permite habilitar o backend pelo próprio app
