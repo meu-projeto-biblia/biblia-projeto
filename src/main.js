@@ -169,6 +169,23 @@ function atualizarBotaoTemaLeitura() {
   botao.title = rotulo;
 }
 
+/**
+ * Dono ÚNICO da barra do app — assim ninguém briga por `.hidden`:
+ *   • dentro do livro: favoritos + tema da LEITURA (sem baixar/verificar: ali
+ *     o fluxo é ler, favoritar e ajustar o texto);
+ *   • fora do livro: baixar/verificar + tema do app (dia/noite).
+ */
+function atualizarBotoesDaBarra() {
+  const lendo = ['leitor', 'continuar'].includes(rotaAtual().nome);
+  const btnBaixar = document.getElementById('btn-baixar');
+  const btnTemaApp = document.getElementById('btn-tema');
+  const btnTemaLivro = document.getElementById('btn-tema-leitura');
+  if (btnBaixar) btnBaixar.hidden = !gateLiberado || lendo;
+  if (btnTemaApp) btnTemaApp.hidden = lendo;
+  if (btnTemaLivro) btnTemaLivro.hidden = !lendo;
+  atualizarBotaoTemaLeitura();
+}
+
 // ---------------------------------------------------------------------------
 // Menu dos 3 temas de leitura — abre pelo botão da barra, DENTRO do livro
 // ---------------------------------------------------------------------------
@@ -968,16 +985,10 @@ function render() {
     railFlutuante?.atualizar?.();
   }
 
-  // Tema da LEITURA vale só na tela de leitura (o app/painel seguem o tema do app):
-  // dentro do livro a barra mostra o controle de LEITURA (dia · noite · kindle);
-  // fora dele, o botão do app (dia/noite).
+  // Tema da LEITURA vale só na tela de leitura (o app/painel seguem o tema do
+  // app) e a barra é ajustada de uma vez só: dentro do livro, sem baixar/verificar.
   aplicarTemaDeLeituraNaTela();
-  const lendo = ['leitor', 'continuar'].includes(rota.nome);
-  const btnTemaApp = document.getElementById('btn-tema');
-  const btnTemaLivro = document.getElementById('btn-tema-leitura');
-  if (btnTemaApp) btnTemaApp.hidden = lendo;
-  if (btnTemaLivro) btnTemaLivro.hidden = !lendo;
-  atualizarBotaoTemaLeitura();
+  atualizarBotoesDaBarra();
   fecharMenuTemaLeitura(); // trocar de tela fecha o menu dos temas
 
   // Portaria: enquanto este aparelho não estiver liberado, nada do app
@@ -1193,9 +1204,9 @@ function ligarEventos() {
  *  tela de acesso); Ajustes só pelo painel. Aqui cuidamos apenas do botão de
  *  favoritos (recurso de leitura) e do sino do dono. */
 function atualizarBotoesDeAdmin() {
-  // Ordem da barra: chip de conexão · baixar/verificar · kindle · favoritos.
-  const btnBaixar = document.getElementById('btn-baixar');
-  if (btnBaixar) btnBaixar.hidden = !gateLiberado;
+  // Barra do app: quem decide o que aparece é `atualizarBotoesDaBarra`
+  // (dentro do livro some o baixar/verificar e entra o tema da leitura).
+  atualizarBotoesDaBarra();
   const btnFavoritos = document.getElementById('btn-favoritos');
   if (btnFavoritos) btnFavoritos.hidden = !gateLiberado;
 
