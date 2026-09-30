@@ -28,7 +28,7 @@ import {
   verificarDownload,
   descreverEstado,
 } from './utils/downloader.js';
-import { registrarServiceWorker, swPronto, falarComSw } from './utils/registerSw.js';
+import { registrarServiceWorker, swPronto, falarComSw, definirGuardaDeRecarga, aplicarRecargaAdiada } from './utils/registerSw.js';
 import { criarNavegacao } from './utils/historico.js';
 import { ativarRailFlutuante } from './utils/railFlutuante.js';
 import { aoMudarInstalacao, estaInstalado, podeInstalar, instalar, ehIOS } from './utils/install.js';
@@ -559,6 +559,13 @@ function renderHomeView() {
     voltar: false,
   });
 
+  // A Home aparece na hora (o splash não segura mais a tela): enquanto os livros
+  // não chegam do IndexedDB, mostra um recado curto e se completa sozinha.
+  if (!estado.livros.length) {
+    view.replaceChildren(el('p', { class: 'vazio' }, 'Carregando os livros…'));
+    return;
+  }
+
   leitorAtual.ref = renderHome(view, {
     livros: estado.livros,
     progressoPorLivro: estado.progresso,
@@ -716,7 +723,9 @@ async function renderLeitor({ restaurarPosicao = false } = {}) {
 
   estado.versiculos = dados.versiculos;
   estado.origem = dados.origem || 'local';
-  setLastPosition({ livro_id: livro.id, capitulo: estado.capitulo });
+  // (A posição de leitura NÃO é zerada aqui: quem cuida dela é
+  // `guardarPosicaoDeLeitura`/`restaurarPosicaoDeLeitura` no fim deste método —
+  // antes, esta linha apagava o versículo e a rolagem salvos.)
 
   definirTitulo({
     titulo: `${livro.nome} ${estado.capitulo}`,
@@ -764,6 +773,7 @@ async function renderLeitor({ restaurarPosicao = false } = {}) {
   // Volta para onde a leitura estava (mesmo livro + mesmo capítulo): é o que faz
   // o app “lembrar” a posição — inclusive depois de uma recarga/atualização.
   if (restaurarPosicao) restaurarPosicaoDeLeitura(livro);
+  else guardarPosicaoDeLeitura(); // capítulo novo: registra o começo
 }
 
 /** Fim do texto alcançado: o capítulo conta como lido (barra da Home). */
@@ -1165,10 +1175,12 @@ function recarregarQuandoDer() {
 
 /** Chamado a cada render: aplica a recarga que ficou pendente fora da leitura. */
 function aplicarRecargaPendente() {
-  if (recargaPendente && !estaLendo()) {
+  if (estaLendo()) return;
+  if (recargaPendente) {
     recargaPendente = false;
     window.location.reload();
   }
+  aplicarRecargaAdiada(); // atualização do Service Worker que esperou a leitura
 }
 
 async function verificarVersaoDoServidor({ recarregar = false } = {}) {
@@ -1237,6 +1249,10 @@ function ligarEventos() {
     else guardarPosicaoDeLeitura();
   });
   window.addEventListener('scroll', agendarPosicaoDeLeitura, { passive: true });
+  window.addEventListener('pagehide', guardarPosicaoDeLeitura);
+
+  // Recarga (atualização) só fora da leitura: se estiver lendo, fica adiada.
+  definirGuardaDeRecarga(() => !estaLendo());
 
   document.getElementById('btn-tema')?.addEventListener('click', (evento) => {
     // Dentro do livro quem manda é o tema da LEITURA: mesmo que a troca dos
@@ -1411,6 +1427,10 @@ async function iniciar() {
 
   // Dados locais começam JÁ, em paralelo com a portaria (rede).
   prepararDadosLocais();
+
+  // Nunca mais de 2,5 s de cruz: se algo demorar (rede/IndexedDB), o app aparece
+  // com a Home em “carregando” e os livros entram sozinhos quando ficarem prontos.
+  setTimeout(() => mostrarApp(), 2500);
 
   // --------------------------------------------------------------- portaria
   // Soft gate (services/gate.js): só aparelhos liberados entram; o dono que já

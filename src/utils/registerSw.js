@@ -63,7 +63,7 @@ export async function registrarServiceWorker() {
     document.documentElement.dataset.swControlled = 'true';
     if (tinhaControlador && !recarregando) {
       recarregando = true;
-      window.location.reload();
+      recarregar();
     }
   });
 
@@ -85,12 +85,49 @@ export function aplicarAtualizacao() {
   if (waiting) {
     waiting.postMessage({ type: 'SKIP_WAITING' });
     waiting.addEventListener('statechange', () => {
-      if (waiting.state === 'activated') window.location.reload();
+      if (waiting.state === 'activated') recarregar();
     });
     return true;
   }
-  window.location.reload();
+  recarregar();
   return false;
+}
+
+// ---------------------------------------------------------------------------
+// Recarga educada: quem manda é o app (nunca no meio de uma leitura).
+// O app chama `definirGuardaDeRecarga(() => !estaLendo())`; quando a guarda
+// bloqueia, a recarga fica ADIADA e `aplicarRecargaAdiada()` a executa depois.
+// ---------------------------------------------------------------------------
+let podeRecarregarAgora = () => true;
+let recargaAdiada = false;
+
+/** O app define quando é hora segura de recarregar (ex.: fora da leitura). */
+export function definirGuardaDeRecarga(fn) {
+  podeRecarregarAgora = typeof fn === 'function' ? fn : () => true;
+  if (recargaAdiada && podeRecarregarAgora()) aplicarRecargaAdiada();
+}
+
+/** Existe recarga esperando a hora certa? */
+export function temRecargaAdiada() {
+  return recargaAdiada;
+}
+
+/** Aplica a recarga que ficou esperando (chamado pelo app ao sair da leitura). */
+export function aplicarRecargaAdiada() {
+  if (!recargaAdiada) return false;
+  recargaAdiada = false;
+  window.location.reload();
+  return true;
+}
+
+/** Recarrega agora — ou deixa adiado, se a guarda não permitir. */
+function recarregar() {
+  if (!podeRecarregarAgora()) {
+    recargaAdiada = true;
+    emit('update-pendente', true);
+    return;
+  }
+  window.location.reload();
 }
 
 /** Força a checagem de atualização e recarrega (modo avançado dos Ajustes). */
