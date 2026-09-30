@@ -13,7 +13,7 @@ import { sincronizarFavoritos } from '../services/bibliaService.js';
 import { configurarSupabase, configuracaoAtual, desconectarSupabase } from '../services/supabaseClient.js';
 import { getUserId, getDeviceId, getPrefs, setPref } from '../utils/device.js';
 import { falarComSw, atualizarAgora } from '../utils/registerSw.js';
-import { estaInstalado, podeInstalar, instalar, ehIOS } from '../utils/install.js';
+import { estaInstalado, podeInstalar, instalar } from '../utils/install.js';
 
 /**
  * @param {HTMLElement} container
@@ -43,7 +43,7 @@ export function renderAjustes(container, opts) {
 
     // Já instalado? A seção de instalação simplesmente não aparece (nada de
     // status “instalado” na tela — quem está usando o app já sabe disso).
-    if (!estaInstalado()) container.append(painelInstalar(() => montar()));
+    if (!estaInstalado() && podeInstalar()) container.append(painelInstalar(() => montar()));
     if (mostrarConteudo) {
       container.append(
         painelDownload(extra.estadoDownload ?? estadoDownload, onIniciarDownload, onCancelarDownload, (e) => montar({ estadoDownload: e })),
@@ -88,53 +88,26 @@ export function renderAjustes(container, opts) {
   return { montar };
 }
 
-/** Painel de instalação do PWA — aparece só enquanto o app não está instalado. */
+/** Painel de instalação do PWA — só quando o navegador oferece o prompt. */
 function painelInstalar(recarregar) {
-  const disponivel = podeInstalar();
-
-  const conteudo = el('div');
-  if (disponivel) {
-    conteudo.append(
-      el('button', {
-        class: 'btn btn--filled btn--full',
-        type: 'button',
-        onclick: async (evento) => {
-          evento.target.disabled = true;
-          evento.target.textContent = 'Abrindo instalação…';
-          const resultado = await instalar();
-          if (resultado === 'instalado') toast('Aplicativo instalado!', 'ok');
-          else if (resultado === 'recusado') toast('Instalação cancelada — dá para instalar depois', 'info');
-          else toast('O navegador não abriu o prompt — use o menu do navegador', 'info', 4000);
-          recarregar?.();
-        },
-      }, 'Instalar aplicativo'),
-    );
-  } else if (ehIOS()) {
-    conteudo.append(
-      el('ol', { class: 'lista-passos' },
-        el('li', {}, 'Toque em Compartilhar (o quadrado com a seta ↑) na barra do Safari.'),
-        el('li', {}, 'Escolha “Adicionar à Tela de Início”.'),
-        el('li', {}, 'Abra a Bíblia pelo ícone criado e volte aqui para baixar o conteúdo.'),
-      ),
-    );
-  } else {
-    conteudo.append(
-      el('button', {
-        class: 'btn btn--tonal btn--full',
-        type: 'button',
-        onclick: () => window.location.reload(),
-      }, 'Tentar instalar novamente'),
-      el('p', { class: 'campo__ajuda', style: { marginTop: '8px' } },
-        'O botão “Instalar aplicativo” aparece aqui assim que o navegador liberar. ' +
-        'Você também pode usar o menu do navegador (⋮) → “Instalar aplicativo” / “Adicionar à tela inicial”.'),
-    );
-  }
+  const conteudo = el('div',
+    el('button', {
+      class: 'btn btn--filled btn--full',
+      type: 'button',
+      onclick: async (evento) => {
+        evento.target.disabled = true;
+        evento.target.textContent = 'Abrindo instalação…';
+        const resultado = await instalar();
+        if (resultado === 'instalado') toast('Aplicativo instalado', 'ok');
+        else if (resultado === 'recusado') toast('Instalação cancelada', 'info');
+        else toast('Instalação indisponível neste navegador', 'info', 3600);
+        recarregar?.();
+      },
+    }, 'Instalar aplicativo'),
+  );
 
   return el('section', { class: 'painel' },
     el('p', { class: 'painel__titulo' }, 'Instalar aplicativo'),
-    el('p', { class: 'painel__texto' },
-      'Instale a Bíblia na tela de início para abrir em tela cheia, como um app comum — ' +
-      'e depois baixe o conteúdo para ler sem internet.'),
     conteudo,
   );
 }
@@ -147,8 +120,7 @@ function painelDownload(estado, onIniciar, onCancelar, refletir) {
   const painel = el('section', { class: 'painel' },
     el('p', { class: 'painel__titulo' }, 'Bíblia offline (conteúdo)'),
     el('p', { class: 'painel__texto' },
-      'Grava os 66 livros (31.105 versículos) no aparelho, livro por livro, para leitura 100% ' +
-      'offline. A tela continua responsiva durante o download.'),
+      'Grava os 66 livros no aparelho para leitura 100% offline.'),
     el('div', { class: 'progress progress--grande', role: 'progressbar' },
       el('div', { class: 'progress__bar', style: { width: `${descricao.porcentagem}%` } })),
     el('p', { class: 'progress__label', style: { marginTop: '6px' } },

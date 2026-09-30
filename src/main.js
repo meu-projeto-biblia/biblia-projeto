@@ -180,9 +180,9 @@ async function tocarBaixar() {
       const resultado = await instalar();
       if (resultado === 'instalado') toast('Aplicativo instalado neste aparelho ✅', 'ok', 4200);
       else if (resultado === 'recusado') toast('Instalação cancelada', 'info', 2600);
-      else toast('Use o menu do navegador → “Instalar aplicativo”', 'info', 5200);
+      else toast('Instalação indisponível neste navegador', 'info', 3600);
     } else {
-      toast('No iPhone/iPad: Compartilhar → “Adicionar à Tela de Início”', 'info', 6200);
+      toast('Instalação indisponível neste navegador', 'info', 3600);
     }
     atualizarBotaoBaixar();
     return;

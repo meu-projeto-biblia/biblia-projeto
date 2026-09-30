@@ -90,8 +90,6 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
     limpar(container).append(
       el('div', { class: 'painel' },
         el('p', { class: 'painel__titulo' }, '🔐 Painel do administrador'),
-        el('p', { class: 'painel__texto' },
-          'A senha fica guardada somente neste aparelho. Sem ela, o painel não mostra nada.'),
         el('div', { class: 'campo' }, usuario),
         el('div', { class: 'campo' }, campo),
         botao,
@@ -307,9 +305,6 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
   limpar(container).append(
     el('div', { class: 'painel' },
       el('p', { class: 'painel__titulo' }, '🛡️ Painel do administrador'),
-      el('p', { class: 'painel__texto' },
-        'Aprove só os aparelhos que você conhece. Use 🗑️ Excluir para tirar um aparelho da lista '
-        + '(se ele abrir o app de novo, volta a pedir acesso). A lista atualiza sozinha a cada 20 s.'),
       resumo,
       el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' } },
         el('button', { class: 'btn btn--tonal btn--small', type: 'button', onclick: () => carregar() }, 'Atualizar agora'),
@@ -356,10 +351,7 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
     ),
     lista,
     el('div', { class: 'painel', style: { marginTop: '14px' } },
-      el('p', { class: 'painel__titulo' }, '🔔 Notificações (padrão do celular)'),
-      el('p', { class: 'painel__texto' },
-        'Avisa quando alguém pedir acesso — chega como qualquer notificação do celular, '
-        + 'mesmo com o app fechado. Ative em cada aparelho que você quer avisar.'),
+      el('p', { class: 'painel__titulo' }, '🔔 Notificações'),
       notifEstado,
       el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' } },
         el('button', {
