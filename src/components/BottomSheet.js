@@ -212,7 +212,7 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
         corpo.append(
           el('div', { class: 'section-title' },
             el('h2', {}, 'Passagens semelhantes'),
-            el('span', {}, similares.origem === 'supabase' ? 'pg_trgm (servidor)' : 'busca local'),
+            el('span', {}, similares.origem === 'supabase' ? 'online' : 'no aparelho'),
           ),
         );
 
@@ -255,7 +255,7 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
           grade,
           el('div', { class: 'section-title' },
             el('h2', {}, 'Referências cruzadas'),
-            el('span', {}, origem === 'supabase' ? 'servidor' : 'local'),
+            el('span', {}, origem === 'supabase' ? 'online' : 'no aparelho'),
           ),
         );
         const lista = el('div', { class: 'lista' });
@@ -317,9 +317,8 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
     limpar(corpo);
 
     const estado = el('div', { class: 'estudo' },
-      el('span', { class: 'estudo__badge' }, 'Consultando IA com failover…'),
-      el('div', { class: 'estudo__texto' },
-        'Enviando a pergunta e testando as chaves na ordem de prioridade…'),
+      el('span', { class: 'estudo__badge' }, 'Consultando…'),
+      el('div', { class: 'estudo__texto' }, 'Só um instante — preparando a resposta…'),
     );
     const rastro = el('div', { class: 'estudo__badge', style: { marginTop: '10px' } });
     const campoTexto = el('textarea', { id: 'pergunta-estudo', rows: '2' }, perguntaPadrao);
@@ -334,28 +333,31 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
         const resposta = await enviarRequisicaoEstudo({
           pergunta,
           contexto: `${referencia} — ${versiculo.texto}`,
-          onTentativa: ({ tipo, chave, indice, total }) => {
-            const simbolo =
-              tipo === 'tentando' ? '⏳'
-                : tipo === 'repetindo' ? '🔁'
-                  : tipo === 'sucesso' ? '✅' : '⚠️';
-            rastro.textContent = `${simbolo} ${tipo} ${chave.nome} (${indice + 1}/${total})`;
+          // Textos para o USUÁRIO: nada de nome de chave, modelo ou “failover”
+          // (isso tudo aparece em Ajustes → Configurações técnicas → chaves/log).
+          onTentativa: ({ tipo }) => {
+            const texto =
+              tipo === 'tentando' ? '⏳ Consultando…'
+                : tipo === 'repetindo' ? '🔁 Tentando mais uma vez…'
+                  : tipo === 'sucesso' ? '✅ Pronto'
+                    : '⌛ Tentando outra opção…';
+            rastro.textContent = texto;
             rastro.dataset.ativo = String(tipo === 'sucesso');
           },
         });
-        const rotuloOrigem =
+        const detalhe =
           resposta.origem === 'cache'
-            ? 'resposta salva (cache)'
-            : resposta.chave?.nome || 'fallback offline';
+            ? 'Resposta salva no aparelho'
+            : resposta.origem === 'offline'
+              ? 'Resposta feita no aparelho'
+              : `Respondido em ${(Math.max(resposta.ms, 0) / 1000).toFixed(1).replace('.', ',')} s`;
         estado.replaceChildren(
-          el('span', { class: 'estudo__badge' },
-            `${rotuloOrigem} · ${resposta.ms} ms · ${
-              resposta.origem === 'cache' ? 'sem gastar cota' : `${resposta.tentativas.length || 1} tentativa(s)`}`),
+          el('span', { class: 'estudo__badge' }, detalhe),
           el('div', { class: 'estudo__texto', html: markdownSimples(resposta.resposta) }),
         );
-        rastro.textContent = resposta.chave
-          ? `Chave ativa: ${resposta.chave.nome} (${resposta.chave.modelo})`
-          : 'Todas as chaves falharam — resposta gerada offline no aparelho.';
+        rastro.textContent = resposta.origem === 'offline'
+          ? 'Sem conexão agora — resposta gerada no aparelho.'
+          : '';
         evento.target.disabled = false;
         evento.target.textContent = 'Perguntar de novo';
       },

@@ -272,7 +272,7 @@ export function statusVisual(chave) {
       detalhe: chave.ultimaLatenciaMs ? `${chave.ultimaLatenciaMs} ms` : 'Em uso',
     };
   }
-  return { cor: 'amarelo', rotulo: 'Reserva', detalhe: 'Pronta para assumir no failover' };
+  return { cor: 'amarelo', rotulo: 'Reserva', detalhe: 'Pronta para usar se a principal falhar' };
 }
 
 // ---------------------------------------------------------------------------
