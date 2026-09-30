@@ -368,17 +368,25 @@ const voltarNoApp = () => nav.voltar();
 // deixamos sair (o PWA fecha / o site sai).
 // ---------------------------------------------------------------------------
 let guardaSaida = false;   // existe uma entrada-guarda no topo?
+let guardaRota = null;     // para qual tela-raiz essa guarda foi armada
 let ultimaVolta = 0;       // quando foi o último aviso
 const JANELA_SAIDA = 2000; // ms entre o aviso e o segundo “voltar”
 
 const emTelaRaiz = () => ['home', 'painel'].includes(rotaAtual().nome);
 
-/** Deixa a entrada-guarda no topo (idempotente). */
+/** Deixa a entrada-guarda no topo (idempotente POR TELA). */
 function armarGuardaDeSaida() {
-  if (guardaSaida || !emTelaRaiz()) return;
+  const atual = rotaAtual().nome;
+  if (!['home', 'painel'].includes(atual)) return;
+  // A guarda vale para a tela em que foi armada: ao trocar de tela-raiz
+  // (ex.: Home → Painel) a antiga fica para trás no histórico e uma nova
+  // precisa ir para o topo — senão o “voltar” do painel bateria nela e
+  // voltaria para a Bíblia, sem avisar “Aperte novamente para sair”.
+  if (guardaSaida && guardaRota === atual) return;
   try {
     history.pushState({ app: true, saida: true }, '');
     guardaSaida = true;
+    guardaRota = atual;
   } catch {
     /* sem pushState: o “voltar” sai direto, como antes */
   }
@@ -386,10 +394,14 @@ function armarGuardaDeSaida() {
 
 window.addEventListener('popstate', (evento) => {
   const estado = evento.state || {};
+  const eraGuarda = guardaSaida;
+  // O estado do destino diz onde o histórico parou: se ele É uma guarda,
+  // ficamos “sentados” nela e o próximo “voltar” é que conta.
+  guardaSaida = Boolean(estado.saida);
+  guardaRota = guardaSaida ? rotaAtual().nome : null;
   if (!emTelaRaiz()) return; // fora das telas-raiz é navegação normal
-  if (estado.saida) return; // voltou de outra tela para uma guarda antiga: silencioso
-  if (!guardaSaida) return; // não foi a nossa guarda
-  guardaSaida = false;
+  if (estado.saida) return; // caiu numa guarda antiga: silencioso
+  if (!eraGuarda) return; // não foi a nossa guarda
   if (Date.now() - ultimaVolta < JANELA_SAIDA) {
     history.back(); // segundo “voltar”: sai de verdade
     return;
