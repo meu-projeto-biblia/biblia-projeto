@@ -55,7 +55,7 @@
   --page-pad-top: clamp(12px, 2.5vw, 20px);
   --page-pad-bottom: clamp(24px, 6vw, 48px);
 
-  /* ---- Estado do Modo Kindle (sobrescrito por [data-kindle="true"]) ---- */
+  /* ---- Estado da LEITURA (sobrescrito por [data-leitura="…"] no <html>) ---- */
   --reading-bg: var(--md-surface);
   --reading-fg: var(--md-on-surface);
   --reading-font: var(--font-sans);
@@ -63,13 +63,43 @@
   --reading-line-height: var(--line-height-versiculo);
 }
 
-/* ---------- Modo Kindle (papel sépia) — Etapa 5.2 ---------- */
-[data-kindle="true"] {
-  --reading-bg: #F5F1E6;
-  --reading-fg: #2b2620;
-  --reading-font: var(--font-serif);
-  --reading-line-height: 1.5;
+/* ---------- Tema do APP: DIA (claro) — o padrão do app é NOITE (escuro) ----------
+   O app e o painel têm só estes dois modos. A LEITURA tem os seus três temas
+   (dia · noite · kindle, em reader.css) e é independente: dá para deixar o
+   app/painel no modo dia e a leitura no modo kindle, cada um guardado no seu. */
+[data-tema="dia"] {
+  color-scheme: light;
+  --md-primary: #6750a4;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #eaddff;
+  --md-on-primary-container: #21005d;
+  --md-secondary: #625b71;
+  --md-tertiary: #7d5260;
+  --md-surface: #fef7ff;
+  --md-surface-1: #f7f2fa;
+  --md-surface-2: #f3edf7;
+  --md-surface-3: #eee8f4;
+  --md-surface-container: #f3edf7;
+  --md-surface-variant: #e7e0ec;
+  --md-on-surface: #1d1b20;
+  --md-on-surface-variant: #49454f;
+  --md-outline: #79747e;
+  --md-outline-variant: #cac4d0;
+  --md-error: #b3261e;
+  --md-success: #386a20;
+  --md-warning: #7a5900;
+  --md-elev-1: 0 1px 2px #00000012, 0 1px 3px #0000001f;
+  --md-elev-2: 0 2px 6px #00000014, 0 1px 2px #0000001f;
+  --md-elev-3: 0 6px 16px #0000001f, 0 2px 6px #0000001f;
 }
+[data-tema="dia"] body {
+  background: var(--md-surface);
+  color: var(--md-on-surface);
+}
+[data-tema="dia"] .app-bar { border-bottom-color: #00000014; }
+[data-tema="dia"] .icon-btn:hover { background: #0000000f; }
+
+/* ---------- Os temas da LEITURA (dia · noite · kindle) ficam em reader.css ---------- */
 
 * { box-sizing: border-box; }
 

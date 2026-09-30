@@ -84,7 +84,7 @@
   background: color-mix(in srgb, var(--cor-marca) 14%, transparent);
   box-shadow: inset 3px 0 0 var(--cor-marca);
 }
-[data-kindle="true"] .versiculo[data-cor] {
+[data-leitura="kindle"] .versiculo[data-cor] {
   background: color-mix(in srgb, var(--cor-marca) 26%, transparent);
 }
 .versiculo__numero {
@@ -95,7 +95,7 @@
   vertical-align: 0.25em;
   font-family: var(--font-sans);
 }
-[data-kindle="true"] .versiculo__numero { color: #8a6d3b; }
+[data-leitura="kindle"] .versiculo__numero { color: #8a6d3b; }
 .versiculo--paragrafo { text-indent: 1.2em; }
 
 /* ---------- Navegação de capítulo ---------- */
@@ -160,36 +160,124 @@ button.capitulo__posicao[aria-expanded="true"] {
   border-color: var(--md-primary);
 }
 
-/* ---------- Modo Kindle: fundo sépia, serifada ---------- */
-[data-kindle="true"] body,
-body[data-kindle="true"] {
-  background: #F5F1E6;
-  color: #2b2620;
+/* ---------- Temas da LEITURA: dia · noite · kindle (escolhidos na própria tela)
+   Cada tema traz os tokens COMPLETOS: a leitura não depende do tema do app —
+   dá para deixar o app/painel no modo dia e a leitura no kindle, e vice-versa. */
+[data-leitura="noite"] {
+  color-scheme: dark;
+  --md-primary: #d0bcff;
+  --md-on-primary: #381e72;
+  --md-primary-container: #4f378b;
+  --md-on-primary-container: #eaddff;
+  --md-surface: #121318;
+  --md-surface-1: #1c1d22;
+  --md-surface-2: #212227;
+  --md-surface-3: #26272d;
+  --md-surface-container: #1e1f25;
+  --md-surface-variant: #49454f;
+  --md-on-surface: #e6e1e5;
+  --md-on-surface-variant: #cac4d0;
+  --md-outline: #938f99;
+  --md-outline-variant: #49454f;
+  --reading-bg: #121318;
+  --reading-fg: #e6e1e5;
+  --reading-font: var(--font-sans);
 }
-[data-kindle="true"] .leitor,
-[data-kindle="true"] .texto {
-  background: #F5F1E6;
-  color: #2b2620;
-  font-family: Georgia, "Baskerville", "Times New Roman", "Noto Serif", serif;
+[data-leitura="dia"] {
+  color-scheme: light;
+  --md-primary: #6750a4;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #eaddff;
+  --md-on-primary-container: #21005d;
+  --md-surface: #ffffff;
+  --md-surface-1: #f7f2fa;
+  --md-surface-2: #f3edf7;
+  --md-surface-3: #eee8f4;
+  --md-surface-container: #f3edf7;
+  --md-surface-variant: #e7e0ec;
+  --md-on-surface: #1d1b20;
+  --md-on-surface-variant: #49454f;
+  --md-outline: #79747e;
+  --md-outline-variant: #cac4d0;
+  --reading-bg: #ffffff;
+  --reading-fg: #201c17;
+  --reading-font: var(--font-sans);
+}
+[data-leitura="kindle"] {
+  color-scheme: light;
+  --md-primary: #7b5e2e;
+  --md-on-primary: #fff8e9;
+  --md-primary-container: #e8dfc4;
+  --md-on-primary-container: #2b2620;
+  --md-surface: #F5F1E6;
+  --md-surface-1: #efe9db;
+  --md-surface-2: #e9e2d0;
+  --md-surface-3: #e3dbc8;
+  --md-surface-container: #efe9db;
+  --md-surface-variant: #e8dfc4;
+  --md-on-surface: #2b2620;
+  --md-on-surface-variant: #6b6152;
+  --md-outline: #a89b83;
+  --md-outline-variant: #d9d1c0;
+  --reading-bg: #F5F1E6;
+  --reading-fg: #2b2620;
+  --reading-font: var(--font-serif);
+}
+/* Página inteira enquanto se lê (a App Bar acompanha o tema da leitura). */
+[data-leitura="dia"] body,
+[data-leitura="noite"] body,
+[data-leitura="kindle"] body {
+  background: var(--reading-bg);
+  color: var(--reading-fg);
+}
+[data-leitura] .leitor,
+[data-leitura] .texto {
+  background: var(--reading-bg);
+  color: var(--reading-fg);
+  font-family: var(--reading-font);
   line-height: 1.5;
 }
-[data-kindle="true"] .app-bar {
-  background: #efe9db;
-  border-bottom-color: #d9d1c0;
-  color: #2b2620;
+[data-leitura] .app-bar {
+  background: var(--md-surface-1);
+  border-bottom-color: var(--md-outline-variant);
+  color: var(--md-on-surface);
 }
-[data-kindle="true"] .app-bar__subtitle { color: #6b6152; }
-[data-kindle="true"] .chip { border-color: #c9bfa9; color: #6b6152; }
-[data-kindle="true"] .versiculo--ativo { background: #e8dfc4; }
-[data-kindle="true"] .capitulo__nav .btn {
-  background: #e9e2d0;
-  color: #2b2620;
-  border-color: #d5cbb5;
+[data-leitura] .chip { border-color: var(--md-outline-variant); color: var(--md-on-surface-variant); }
+[data-leitura] .versiculo--ativo { background: var(--md-surface-variant); }
+[data-leitura] .capitulo__nav .btn {
+  background: var(--md-surface-2);
+  color: var(--md-on-surface);
+  border-color: var(--md-outline-variant);
 }
-[data-kindle="true"] .font-rail .fab {
-  background: #efe9db;
-  color: #2b2620;
-  border-color: #d5cbb5;
+[data-leitura] .font-rail .fab {
+  background: var(--md-surface-2);
+  color: var(--md-on-surface);
+  border-color: var(--md-outline-variant);
+}
+
+/* ---------- Botões do tema da leitura (só aparecem na tela de leitura) ---------- */
+.leitura-temas {
+  display: flex;
+  gap: 8px;
+  margin: 2px 0 10px;
+}
+.leitura-temas__item {
+  flex: 1;
+  padding: 9px 6px;
+  border-radius: var(--md-shape-full);
+  border: 1px solid var(--md-outline-variant);
+  background: var(--md-surface-2);
+  color: var(--md-on-surface-variant);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.leitura-temas__item[data-ativo="true"] {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  border-color: var(--md-primary);
+  font-weight: 700;
 }
 
 /* ---------- Barra lateral discreta de fonte (Etapa 5.4) ---------- */

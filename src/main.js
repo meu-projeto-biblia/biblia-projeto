@@ -64,7 +64,8 @@ const estado = {
   testamento: 'TODOS',
   visualizacao: 'grade',
   fonte: 18,
-  kindle: false,
+  tema: 'noite',        // tema do APP: 'dia' (claro) | 'noite' (escuro)
+  temaLeitura: 'noite', // tema da LEITURA: 'dia' | 'noite' | 'kindle'
   download: null,
   controleDownload: null,
   carregando: false,
@@ -97,16 +98,26 @@ const sheet = criarBottomSheet({
 });
 
 // ---------------------------------------------------------------------------
-// Preferências (LocalStorage) — Modo Kindle e tamanho da fonte
+// Preferências (LocalStorage) — tema do app (dia/noite), tema da LEITURA
+// (dia/noite/kindle) e tamanho da fonte. São independentes: dá para ficar no
+// modo dia no app/painel e no modo kindle na leitura, cada um guardando o seu.
 // ---------------------------------------------------------------------------
+const TEMAS_APP = ['dia', 'noite'];
+const TEMAS_LEITURA = ['dia', 'noite', 'kindle'];
+const escolherTema = (valor, lista, padrao) => (lista.includes(valor) ? valor : padrao);
+
 function carregarPreferencias() {
   const prefs = getPrefs();
   estado.fonte = Number(prefs.fonte || 18);
-  estado.kindle = Boolean(prefs.kindle);
+  estado.tema = escolherTema(prefs.tema, TEMAS_APP, 'noite');
+  // Compatibilidade: quem já usava o antigo “Modo Kindle” continua no Kindle.
+  const leituraSalva = prefs.temaLeitura || (prefs.kindle ? 'kindle' : 'noite');
+  estado.temaLeitura = escolherTema(leituraSalva, TEMAS_LEITURA, 'noite');
   estado.testamento = prefs.testamento || 'TODOS';
   estado.visualizacao = prefs.visualizacao === 'lista' ? 'lista' : 'grade';
   aplicarFonte(estado.fonte, { salvar: false });
-  aplicarKindle(estado.kindle, { salvar: false });
+  aplicarTema(estado.tema, { salvar: false });
+  aplicarTemaLeitura(estado.temaLeitura, { salvar: false });
 }
 
 function aplicarFonte(valor, { salvar = true } = {}) {
@@ -119,12 +130,35 @@ function aplicarFonte(valor, { salvar = true } = {}) {
   if (salvar) setPref('fonte', fonte);
 }
 
-function aplicarKindle(ativo, { salvar = true } = {}) {
-  estado.kindle = Boolean(ativo);
-  document.documentElement.dataset.kindle = String(estado.kindle);
-  const botao = document.getElementById('btn-kindle');
-  if (botao) botao.setAttribute('aria-pressed', String(estado.kindle));
-  if (salvar) setPref('kindle', estado.kindle);
+/** Tema do APP: só “dia” (claro) e “noite” (escuro) — vale no app e no painel. */
+function aplicarTema(valor, { salvar = true } = {}) {
+  estado.tema = escolherTema(valor, TEMAS_APP, 'noite');
+  document.documentElement.dataset.tema = estado.tema;
+  const botao = document.getElementById('btn-tema');
+  if (botao) {
+    const vaiParaDia = estado.tema === 'noite';
+    botao.innerHTML = vaiParaDia ? ICONE_SOL : ICONE_LUA;
+    const rotulo = vaiParaDia ? 'Mudar para o modo dia' : 'Mudar para o modo noite';
+    botao.setAttribute('aria-label', rotulo);
+    botao.title = rotulo;
+    botao.setAttribute('aria-pressed', String(estado.tema === 'dia'));
+  }
+  if (salvar) setPref('tema', estado.tema);
+}
+
+/** Tema da LEITURA (dia · noite · kindle): fica salvo e só pinta a leitura. */
+function aplicarTemaLeitura(valor, { salvar = true } = {}) {
+  estado.temaLeitura = escolherTema(valor, TEMAS_LEITURA, 'noite');
+  aplicarTemaDeLeituraNaTela();
+  if (salvar) setPref('temaLeitura', estado.temaLeitura);
+}
+
+/** Fora da leitura o tema de leitura não encosta no app (nem no painel). */
+function aplicarTemaDeLeituraNaTela() {
+  const raiz = document.documentElement;
+  const lendo = ['leitor', 'continuar'].includes(rotaAtual().nome);
+  if (lendo) raiz.dataset.leitura = estado.temaLeitura;
+  else delete raiz.dataset.leitura;
 }
 
 // ---------------------------------------------------------------------------
@@ -145,6 +179,9 @@ function mostrarProgressoNoBotao(porcentagem) {
 // ---------------------------------------------------------------------------
 const ICONE_BAIXAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>';
 const ICONE_VERIFICAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A8 8 0 1 0 19.73 14h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>';
+// Ícones do botão de tema do app (sol = ir para o dia · lua = ir para a noite).
+const ICONE_SOL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.76 4.84l-1.8-1.79-1.41 1.41 1.79 1.79 1.42-1.41zM4 10.5H1v2h3v-2zm9-9.95h-2V3.5h2V.55zm7.45 3.91l-1.41-1.41-1.79 1.79 1.41 1.41 1.79-1.79zm-3.21 13.7l1.79 1.8 1.41-1.41-1.8-1.79-1.4 1.4zM20 10.5v2h3v-2h-3zm-8-5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm-1 16.95h2V19.5h-2v2.95zm-7.45-3.91l1.41 1.41 1.79-1.8-1.41-1.41-1.79 1.8z"/></svg>';
+const ICONE_LUA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>';
 const ROTULO_BAIXAR = {
   instalar: 'Instalar o aplicativo neste aparelho',
   baixar: 'Baixar o conteúdo que falta para ler offline',
@@ -547,6 +584,8 @@ async function renderLeitor() {
     onCapituloDesmarcado: () => desmarcarCapitulo(),
     onMudarCapitulo: (delta) => irCapitulo(delta),
     onIrCapitulo: (numero) => irParaCapituloNumero(numero),
+    temaLeitura: estado.temaLeitura,
+    onMudarTemaLeitura: (valor) => aplicarTemaLeitura(valor),
   });
 
   // Pré-carrega vizinhos do swipe.
@@ -846,6 +885,9 @@ function render() {
     railFlutuante?.atualizar?.();
   }
 
+  // Tema da LEITURA vale só na tela de leitura (o app/painel seguem o tema do app).
+  aplicarTemaDeLeituraNaTela();
+
   // Portaria: enquanto este aparelho não estiver liberado, nada do app
   // aparece — exceto a rota #/painel, para o dono entrar e liberar aparelhos.
   if (!gateLiberado && rota.nome !== 'painel') {
@@ -981,12 +1023,10 @@ function ligarEventos() {
     if (document.visibilityState === 'visible') verificarVersaoDoServidor({ recarregar: true });
   });
 
-  document.getElementById('btn-kindle')?.addEventListener('click', () => {
-    aplicarKindle(!estado.kindle);
-    toast(
-      estado.kindle ? 'Modo Kindle ativado (papel sépia, fonte serifada)' : 'Modo escuro restaurado',
-      'info',
-    );
+  document.getElementById('btn-tema')?.addEventListener('click', () => {
+    const paraDia = estado.tema === 'noite';
+    aplicarTema(paraDia ? 'dia' : 'noite');
+    toast(paraDia ? 'Modo dia' : 'Modo noite', 'info', 1400);
   });
 
   // Botão único do cabeçalho: instalar / baixar / verificar (depende do estado).
