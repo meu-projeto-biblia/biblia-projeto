@@ -59,7 +59,9 @@ export const PROVEDORES = {
     id: 'gemini',
     nome: 'Google Gemini',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    modelo: 'gemini-2.0-flash',
+    // Apelido “latest”: acompanha o modelo flash atual (o gemini-2.0-flash foi
+    // descontinuado em 2026 — com o apelido isso não quebra de novo).
+    modelo: 'gemini-flash-latest',
     docs: 'https://aistudio.google.com/app/apikey',
   },
   ollama: {
