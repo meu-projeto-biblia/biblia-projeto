@@ -4,10 +4,15 @@
  *  O vite-plugin-pwa injeta a lista de precache em `self.__WB_MANIFEST`.
  * ========================================================================== */
 
+// ── O BUILD TROCA ESTE VALOR PELO SELO DA BUILD (vite.config.js) ─────────────
+// É o que faz o navegador perceber que o Service Worker mudou e atualizar o app
+// sozinho (sem “puxar para atualizar”). Não edite à mão.
 const SW_VERSION = '1.0.4';
+// Dados bíblicos: cache com versão própria (não precisa ser refeito a cada build).
+const DATA_VERSION = 'data-1';
 const STATIC_CACHE = `biblia-static-${SW_VERSION}`; // app shell precacheado
 const RUNTIME_CACHE = `biblia-runtime-${SW_VERSION}`; // assets pedidos em runtime
-const DATA_CACHE = `biblia-data-${SW_VERSION}`; // capítulos em JSON (/data/**)
+const DATA_CACHE = `biblia-data-${DATA_VERSION}`; // capítulos em JSON (/data/**)
 const PAGE_CACHE = `biblia-pages-${SW_VERSION}`; // navegações (index.html)
 const OFFLINE_URL = '/offline.html';
 const KEEP_CACHES = [STATIC_CACHE, RUNTIME_CACHE, DATA_CACHE, PAGE_CACHE];

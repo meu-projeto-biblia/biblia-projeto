@@ -65,11 +65,37 @@ function seloDaBuild() {
     enforce: 'post',
     closeBundle: {
       order: 'post',
-      handler() {
+      async handler() {
+        const selo = Date.now();
         const destino = path.resolve(ROOT, 'dist', 'version.json');
-        writeFile(destino, JSON.stringify({ build: Date.now() }), 'utf8').catch(() => null);
+        await writeFile(destino, JSON.stringify({ build: selo }), 'utf8').catch(() => null);
+
+        // O Service Worker TAMBÉM leva o selo da build. Sem isso o arquivo do SW
+        // nunca muda, o navegador não vê atualização e o app fica preso na versão
+        // antiga em cache (só saía com “puxar para atualizar” no aparelho).
+        // Carimbado, o navegador instala o SW novo, ele assume o controle e o app
+        // se recarrega sozinho — como se espera de um PWA.
+        const arquivoSw = path.resolve(ROOT, 'dist', 'service-worker.js');
+        try {
+          const codigo = await readFile(arquivoSw, 'utf8');
+          // O plugin PWA transpila a fonte: no dist vira `var SW_VERSION = "1.0.4";`
+          // (aspas duplas). A regex aceita var/const e aspas simples ou duplas.
+          const carimbado = codigo.replace(
+            /(var|const)\s+SW_VERSION\s*=\s*['"][^'"]*['"];/,
+            (_tudo, tipo) => `${tipo} SW_VERSION = '${selo}';`,
+          );
+          if (carimbado === codigo) {
+            // eslint-disable-next-line no-console
+            console.warn('[biblia] aviso: SW_VERSION não encontrado para carimbar');
+          } else {
+            await writeFile(arquivoSw, carimbado, 'utf8');
+          }
+        } catch {
+          /* sem SW no dist — segue sem carimbo */
+        }
+
         // eslint-disable-next-line no-console
-        console.log('\n[biblia] selo da build gravado em dist/version.json');
+        console.log('\n[biblia] selo da build gravado em dist/version.json + service-worker.js');
       },
     },
   };
