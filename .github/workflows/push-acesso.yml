@@ -1,0 +1,49 @@
+name: push-acesso
+
+# Quem aciona: o BANCO (repository_dispatch, via pg_net) quando um aparelho novo
+# pede acesso — ou você, à mão (workflow_dispatch, para testar).
+on:
+  repository_dispatch:
+    types: [push-acesso]
+  workflow_dispatch:
+    inputs:
+      titulo:
+        description: Título da notificação
+        required: false
+        default: Bíblia ARC — portaria
+      mensagem:
+        description: Mensagem
+        required: false
+        default: Teste de notificação ✅
+      device:
+        description: Aparelho alvo (vazio = todos)
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Instalar o remetente (web-push) e enviar
+        env:
+          VAPID_PUBLIC: ${{ secrets.VAPID_PUBLIC }}
+          VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          TITULO: ${{ github.event.client_payload.titulo || github.event.inputs.titulo }}
+          MENSAGEM: ${{ github.event.client_payload.mensagem || github.event.inputs.mensagem }}
+          DEVICE: ${{ github.event.client_payload.device || github.event.inputs.device }}
+        run: |
+          mkdir -p /tmp/sender && cd /tmp/sender
+          npm init -y > /dev/null
+          npm install web-push@3.6.7 --silent --no-audit --no-fund
+          cp "$GITHUB_WORKSPACE/scripts/enviar-push.mjs" .
+          node enviar-push.mjs
