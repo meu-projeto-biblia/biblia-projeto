@@ -5,10 +5,9 @@
  *  “modo avançado” (7 toques na versão, em Sobre).
  * ============================================================================
  */
-import { el, limpar, formatarData, toast } from '../utils/dom.js';
+import { el, limpar, toast } from '../utils/dom.js';
 import { renderHealthChecker } from './HealthChecker.js';
 import { adicionarChave, PROVEDORES, listarChaves } from '../services/aiService.js';
-import { estadoSalvo } from '../utils/downloader.js';
 import { configurarSupabase, configuracaoAtual, desconectarSupabase } from '../services/supabaseClient.js';
 import { getUserId, getDeviceId, getPrefs, setPref } from '../utils/device.js';
 import { falarComSw, atualizarAgora } from '../utils/registerSw.js';
@@ -122,8 +121,7 @@ function painelSobre(avancado = false, aoTrocarModo) {
   const painel = el('section', { class: 'painel' },
     el('p', { class: 'painel__titulo' }, 'Sobre'),
     el('p', { class: 'campo__ajuda' },
-      'Último download: ', el('b', { dataset: { ultimoDownload: 'true' } }, '…'),
-      ' · Código MIT · texto bíblico © SBB (uso pessoal).'),
+      'Código MIT · texto bíblico © SBB (uso pessoal).'),
   );
 
   // Versão: 7 toques ligam/desligam o modo avançado (config técnica oculta).
@@ -178,14 +176,6 @@ function painelSobre(avancado = false, aoTrocarModo) {
       if (alvo) alvo.textContent = r?.version ? `v${r.version}` : 'inativo';
     });
   }
-
-  // Último download vem do meta do IndexedDB (assíncrono, não bloqueia o render).
-  estadoSalvo()
-    .then((est) => {
-      const alvo = painel.querySelector('[data-ultimo-download]');
-      if (alvo) alvo.textContent = est?.terminadoEm ? formatarData(est.terminadoEm) : '—';
-    })
-    .catch(() => null);
 
   return painel;
 }
