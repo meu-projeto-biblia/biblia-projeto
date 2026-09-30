@@ -34,7 +34,7 @@ import { ativarRailFlutuante } from './utils/railFlutuante.js';
 import { aoMudarInstalacao, estaInstalado, podeInstalar, instalar, ehIOS } from './utils/install.js';
 import { ativarPullRefresh } from './utils/pullRefresh.js';
 import { renderGate } from './components/Gate.js';
-import { verificarAcesso, temPainelLocal, autoAprovarSeAdmin, painelResumo, buscarChavesIA } from './services/gate.js';
+import { verificarAcesso, temPainelLocal, autoAprovarSeAdmin, painelResumo, buscarChavesIA, acessoLembrado } from './services/gate.js';
 import { listarChaves, adicionarChave, atualizarChave, removerChave, PROVEDORES } from './services/aiService.js';
 import { getPrefs, setPref, getLastPosition, setLastPosition } from './utils/device.js';
 import { el, limpar, definirTitulo, toast, numeroBr, formatarData } from './utils/dom.js';
@@ -608,6 +608,65 @@ function ultimaLeitura() {
 // ---------------------------------------------------------------------------
 // Tela: Leitor (Etapa 5)
 // ---------------------------------------------------------------------------
+/** Estamos na tela de leitura? (usado por tema, barra e posição de leitura). */
+const estaLendo = () => ['leitor', 'continuar'].includes(rotaAtual().nome);
+
+// ---------------------------------------------------------------------------
+// Onde a leitura parou — livro + capítulo + versículo visível + rolagem — para
+// voltar exatamente ali (inclusive depois de recarga/atualização do app).
+// ---------------------------------------------------------------------------
+let posicaoTimer = null;
+
+/** Primeiro versículo visível na tela (a âncora da posição). */
+function primeiroVersiculoVisivel() {
+  const linhas = view.querySelectorAll('.versiculo');
+  if (!linhas.length) return null;
+  for (const linha of linhas) {
+    if (linha.getBoundingClientRect().top >= 8) return linha;
+  }
+  return linhas[linhas.length - 1];
+}
+
+/** Guarda a posição atual (chamado ao rolar, ao sair do app e ao trocar tela). */
+function guardarPosicaoDeLeitura() {
+  const livro = estado.livro;
+  if (!livro || !estaLendo()) return;
+  const alvo = primeiroVersiculoVisivel();
+  setLastPosition({
+    livro_id: Number(livro.id),
+    capitulo: Number(estado.capitulo),
+    versiculo_id: alvo ? Number(alvo.dataset.id) || null : null,
+    scrollY: Math.round(window.scrollY || 0),
+  });
+}
+
+/** Agenda o salvamento (não grava a cada pixel de rolagem). */
+function agendarPosicaoDeLeitura() {
+  if (posicaoTimer) return;
+  posicaoTimer = setTimeout(() => {
+    posicaoTimer = null;
+    guardarPosicaoDeLeitura();
+  }, 500);
+}
+
+/** Volta para onde a leitura estava — só quando é o MESMO livro e capítulo. */
+function restaurarPosicaoDeLeitura(livro) {
+  const pos = getLastPosition();
+  if (!pos || Number(pos.livro_id) !== Number(livro.id)) return;
+  if (Number(pos.capitulo) !== Number(estado.capitulo)) return;
+  requestAnimationFrame(() => {
+    const alvo = pos.versiculo_id
+      ? view.querySelector(`.versiculo[data-id="${pos.versiculo_id}"]`)
+      : null;
+    if (alvo) {
+      alvo.scrollIntoView({ block: 'start' });
+      window.scrollBy(0, -64); // desconta a barra do topo
+    } else if (Number.isFinite(pos.scrollY)) {
+      window.scrollTo({ top: pos.scrollY });
+    }
+  });
+}
+
 async function abrirLivro(livro, capitulo = 1) {
   estado.livro = livro;
   estado.capitulo = Math.max(1, Math.min(Number(livro.total_capitulos), Number(capitulo) || 1));
@@ -615,12 +674,16 @@ async function abrirLivro(livro, capitulo = 1) {
   // lendo (ex.: pulo por referência dentro da gaveta), substitui — nunca
   // empilha leitor sobre leitor.
   const hash = `#/livro/${livro.id}/${estado.capitulo}`;
-  if (rotaAtual().nome === 'leitor') substituir(hash);
-  else empilhar(hash);
-  await renderLeitor();
+  if (rotaAtual().nome === 'leitor') {
+    guardarPosicaoDeLeitura(); // antes de trocar de livro, salva o que estava lendo
+    substituir(hash);
+  } else {
+    empilhar(hash);
+  }
+  await renderLeitor({ restaurarPosicao: true });
 }
 
-async function renderLeitor() {
+async function renderLeitor({ restaurarPosicao = false } = {}) {
   const livro = estado.livro;
   if (!livro) {
     navegar('#/', { replace: true });
@@ -697,6 +760,10 @@ async function renderLeitor() {
 
   // Pré-carrega vizinhos do swipe.
   prefetchVizinhos(livro, estado.capitulo, 1);
+
+  // Volta para onde a leitura estava (mesmo livro + mesmo capítulo): é o que faz
+  // o app “lembrar” a posição — inclusive depois de uma recarga/atualização.
+  if (restaurarPosicao) restaurarPosicaoDeLeitura(livro);
 }
 
 /** Fim do texto alcançado: o capítulo conta como lido (barra da Home). */
@@ -759,6 +826,7 @@ async function irCapitulo(delta) {
   estado.capitulo = destino;
   // Substitui a entrada do leitor: o “voltar” cai na tela anterior (Home…),
   // em vez de ficar andando capítulo por capítulo.
+  guardarPosicaoDeLeitura(); // salva ONDE estava antes de virar o capítulo
   substituir(`#/livro/${livro.id}/${destino}`);
   await renderLeitor();
   window.scrollTo({ top: 0 });
@@ -770,6 +838,7 @@ async function irParaCapituloNumero(numero) {
   if (!livro) return;
   const destino = Math.max(1, Math.min(Number(livro.total_capitulos), Number(numero) || 1));
   if (destino === Number(estado.capitulo)) return;
+  guardarPosicaoDeLeitura(); // salva ONDE estava antes de pular de capítulo
   estado.capitulo = destino;
   substituir(`#/livro/${livro.id}/${destino}`);
   await renderLeitor();
@@ -997,6 +1066,7 @@ function render() {
   // app) e a barra é ajustada de uma vez só: dentro do livro, sem baixar/verificar.
   aplicarTemaDeLeituraNaTela();
   atualizarBotoesDaBarra();
+  aplicarRecargaPendente(); // atualização que esperou a leitura terminar
   fecharMenuTemaLeitura(); // trocar de tela fecha o menu dos temas
 
   // Portaria: enquanto este aparelho não estiver liberado, nada do app
@@ -1039,7 +1109,7 @@ function render() {
     if (livro) {
       estado.livro = livro;
       estado.capitulo = Math.max(1, Math.min(Number(livro.total_capitulos), rota.capitulo || 1));
-      renderLeitor();
+      renderLeitor({ restaurarPosicao: true }); // abriu ou recarregou aqui: volta à posição
       return;
     }
   }
@@ -1075,6 +1145,32 @@ let seloDaBuild = null;
  * build nova, recarrega o app — garante atualização mesmo com o PWA “vivo” em
  * memória ou servido por cache. Silencioso: sem rede, segue offline normal.
  */
+// ---------------------------------------------------------------------------
+// Recarga por atualização: NUNCA no meio da leitura. Se uma build nova chegou
+// enquanto o usuário está lendo, a recarga fica pendente e acontece quando ele
+// sai do livro — assim ninguém perde a posição nem vê a cruz do zero sem querer.
+// ---------------------------------------------------------------------------
+let recargaPendente = false;
+
+function recarregarQuandoDer() {
+  if (estaLendo()) {
+    if (!recargaPendente) {
+      recargaPendente = true;
+      toast('Atualização do app pronta — aplico quando você sair da leitura', 'info', 3600);
+    }
+    return;
+  }
+  window.location.reload();
+}
+
+/** Chamado a cada render: aplica a recarga que ficou pendente fora da leitura. */
+function aplicarRecargaPendente() {
+  if (recargaPendente && !estaLendo()) {
+    recargaPendente = false;
+    window.location.reload();
+  }
+}
+
 async function verificarVersaoDoServidor({ recarregar = false } = {}) {
   try {
     const base = import.meta.env.BASE_URL || '/';
@@ -1085,7 +1181,7 @@ async function verificarVersaoDoServidor({ recarregar = false } = {}) {
       seloDaBuild = build;
       return;
     }
-    if (recarregar && build !== seloDaBuild) window.location.reload();
+    if (recarregar && build !== seloDaBuild) recarregarQuandoDer();
   } catch {
     /* sem rede ou sem selo — segue offline normalmente */
   }
@@ -1134,10 +1230,13 @@ function ligarEventos() {
     if (rotaAtual().nome === 'ajustes') renderAjustesView();
   });
 
-  // Build nova publicada? Recarrega quando o app volta ao primeiro plano.
+  // Build nova publicada? Marca para recarregar (fora da leitura) quando o app
+  // volta ao primeiro plano — e, ao sair de cena, guarda onde a leitura parou.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') verificarVersaoDoServidor({ recarregar: true });
+    else guardarPosicaoDeLeitura();
   });
+  window.addEventListener('scroll', agendarPosicaoDeLeitura, { passive: true });
 
   document.getElementById('btn-tema')?.addEventListener('click', (evento) => {
     // Dentro do livro quem manda é o tema da LEITURA: mesmo que a troca dos
@@ -1316,17 +1415,27 @@ async function iniciar() {
   // --------------------------------------------------------------- portaria
   // Soft gate (services/gate.js): só aparelhos liberados entram; o dono que já
   // tem a senha do painel aprova o próprio aparelho automaticamente.
-  try {
-    estadoGate = await verificarAcesso();
-    if (estadoGate.status === 'pendente' && temPainelLocal()) {
-      const liberado = await autoAprovarSeAdmin().catch(() => false);
-      if (liberado) estadoGate = { ...estadoGate, status: 'permitido' };
+  // Já esteve liberado neste aparelho? Abre o app NA HORA — a portaria é
+  // revalidada em segundo plano (se revogarem o acesso, a tela volta sozinha).
+  // Sem isto, a cruz de abertura esperava a rede do Supabase (chegava a 15 s!).
+  const lembrado = acessoLembrado();
+  if (lembrado && lembrado.status === 'permitido') {
+    estadoGate = { ...lembrado };
+    gateLiberado = true;
+    revalidarPortaria();
+  } else {
+    try {
+      estadoGate = await verificarAcesso();
+      if (estadoGate.status === 'pendente' && temPainelLocal()) {
+        const liberado = await autoAprovarSeAdmin().catch(() => false);
+        if (liberado) estadoGate = { ...estadoGate, status: 'permitido' };
+      }
+    } catch (erro) {
+      console.warn('[app] portaria indisponível:', erro);
+      estadoGate = { status: 'sem-gate' };
     }
-  } catch (erro) {
-    console.warn('[app] portaria indisponível:', erro);
-    estadoGate = { status: 'sem-gate' };
+    gateLiberado = estadoGate.status === 'permitido' || estadoGate.status === 'sem-gate';
   }
-  gateLiberado = estadoGate.status === 'permitido' || estadoGate.status === 'sem-gate';
 
   if (!gateLiberado) {
     mostrarApp();
@@ -1337,6 +1446,22 @@ async function iniciar() {
   }
 
   await iniciarApp();
+}
+
+/** Revalida a portaria em segundo plano e aplica o resultado quando chegar. */
+function revalidarPortaria() {
+  verificarAcesso()
+    .then((novo) => {
+      if (!novo) return;
+      estadoGate = novo;
+      const liberadoAgora = novo.status === 'permitido' || novo.status === 'sem-gate';
+      if (!liberadoAgora && gateLiberado) {
+        gateLiberado = false; // acesso caiu: mostra a tela de acesso
+        atualizarBotoesDeAdmin();
+        render();
+      }
+    })
+    .catch(() => null);
 }
 
 /** Inicialização normal (depois que a portaria libera o aparelho). */

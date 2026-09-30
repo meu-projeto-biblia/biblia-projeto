@@ -169,6 +169,15 @@ export async function buscarChavesIA() {
     }));
 }
 
+/**
+ * Último estado conhecido deste aparelho (cache local da portaria).
+ * Serve para abrir o app na hora, sem esperar a rede (a verificação de verdade
+ * continua rodando em segundo plano).
+ */
+export function acessoLembrado() {
+  return storageGetJSON(CHAVE_CACHE, null);
+}
+
 /** Aparelho do dono com a senha salva: aprova a si mesmo e entra. */
 export async function autoAprovarSeAdmin() {
   if (!temPainelLocal()) return false;
