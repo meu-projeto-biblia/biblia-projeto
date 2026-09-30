@@ -15,7 +15,7 @@ import { getPrefs, setPref } from './device.js';
 
 const MARGEM = 8;       // afastamento da borda quando aberta
 const ENCOSTO = 26;     // arrasto mínimo na direção da borda para encostar
-const ALCA = 16;        // px da barra que ficam à mostra quando encostada
+const ALCA = 20;        // px da barra que ficam à mostra quando encostada
 const LIMITE_GESTO = 6; // px até considerar que foi toque (não arrasto)
 
 export function ativarRailFlutuante(elemento) {
@@ -24,7 +24,9 @@ export function ativarRailFlutuante(elemento) {
   const prefs = getPrefs();
   let lado = prefs.railLado === 'esquerda' ? 'esquerda' : 'direita';
   let topo = Number.isFinite(prefs.railTopo) ? Number(prefs.railTopo) : null;
-  let encostada = Boolean(prefs.railEncostada);
+  // Sempre abre VISÍVEL: encostar na lateral é um gesto do momento, não um
+  // estado lembrado entre sessões (ninguém fica com a barra escondida sem saber).
+  let encostada = false;
 
   /** Aplica lado, altura e o estado encostada/aberta. */
   function atualizar({ animar = true } = {}) {
@@ -101,14 +103,14 @@ export function ativarRailFlutuante(elemento) {
         lado = lado === 'direita' ? 'esquerda' : 'direita'; // atravessou a tela
       }
       setPref('railLado', lado);
-      setPref('railEncostada', encostada);
       atualizar();
     } else {
-      // foi toque: nos botões +/– não mexe; fora deles alterna alça/aberta
+      // Toque: só TIRA da lateral (encostar por toque escondia a barra sem
+      // querer — agora só o arrasto contra a borda encosta). Nos botões +/– o
+      // toque é do próprio botão.
       const noBotao = evento?.target?.closest?.('button');
-      if (!noBotao) {
-        encostada = !encostada;
-        setPref('railEncostada', encostada);
+      if (!noBotao && eraEncostada) {
+        encostada = false;
         atualizar();
       }
     }

@@ -230,16 +230,17 @@ body[data-kindle="true"] {
 .font-rail[data-ativo="true"] { opacity: 1; }
 .font-rail[hidden] { display: none; }
 /* Encostada na lateral: sobra só a ALÇA (puxe para trazê-la de volta) */
-.font-rail[data-encostada="true"] { opacity: 0.9; }
+.font-rail[data-encostada="true"] { opacity: 1; }
 .font-rail[data-encostada="true"] > * { pointer-events: none; }
 .font-rail::after {
   content: '';
   position: absolute;
   top: 50%;
-  width: 4px;
-  height: 36px;
+  width: 5px;
+  height: 48px;
   border-radius: 999px;
   background: var(--md-primary);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--md-primary) 65%, transparent);
   transform: translateY(-50%);
   opacity: 0;
   transition: opacity 0.15s ease;
