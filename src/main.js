@@ -174,32 +174,28 @@ function atualizarBotaoTemaLeitura() {
 // ---------------------------------------------------------------------------
 let menuTemaLeitura = null;
 
-function aoClicarForaDoMenu(evento) {
-  if (menuTemaLeitura && !menuTemaLeitura.contains(evento.target)) fecharMenuTemaLeitura();
-}
-
-function aoTeclarEscape(evento) {
-  if (evento.key === 'Escape') fecharMenuTemaLeitura();
-}
-
 function fecharMenuTemaLeitura() {
   menuTemaLeitura?.remove?.();
   menuTemaLeitura = null;
-  document.removeEventListener('click', aoClicarForaDoMenu);
-  document.removeEventListener('keydown', aoTeclarEscape);
 }
 
-/** Abre/fecha o menu dos temas ancorado no botão do cabeçalho. */
-function alternarMenuTemaLeitura() {
+/**
+ * Abre/fecha o menu dos temas. Tem FUNDO próprio (tocar fora fecha) — assim não
+ * depende de listener no document, que era frágil. A âncora é opcional: se o
+ * botão de leitura não estiver visível, o botão do app serve de âncora.
+ */
+function alternarMenuTemaLeitura(ancora) {
   if (menuTemaLeitura) {
     fecharMenuTemaLeitura();
     return;
   }
-  const botao = document.getElementById('btn-tema-leitura');
+  const botao = ancora
+    || document.getElementById('btn-tema-leitura')
+    || document.getElementById('btn-tema');
   if (!botao) return;
   const icones = { dia: ICONE_SOL, noite: ICONE_LUA, kindle: ICONE_LIVRO };
 
-  menuTemaLeitura = el('div', { class: 'menu-tema', role: 'menu', 'aria-label': 'Tema da leitura' },
+  const cartao = el('div', { class: 'menu-tema', role: 'menu', 'aria-label': 'Tema da leitura' },
     ...ORDEM_TEMAS.map((id) =>
       el('button', {
         class: 'menu-tema__item',
@@ -219,13 +215,25 @@ function alternarMenuTemaLeitura() {
       )),
   );
 
-  document.body.append(menuTemaLeitura);
-  const caixa = botao.getBoundingClientRect();
-  menuTemaLeitura.style.top = `${Math.round(caixa.bottom + 8)}px`;
-  menuTemaLeitura.style.right = `${Math.max(8, Math.round(window.innerWidth - caixa.right))}px`;
+  const fundo = el('div', {
+    class: 'menu-tema__fundo',
+    tabindex: '-1',
+    onclick: (evento) => {
+      if (evento.target === fundo) fecharMenuTemaLeitura(); // toque fora do cartão
+    },
+  }, cartao);
 
-  document.addEventListener('click', aoClicarForaDoMenu);
-  document.addEventListener('keydown', aoTeclarEscape);
+  document.body.append(fundo);
+  menuTemaLeitura = fundo;
+
+  const caixa = botao.getBoundingClientRect();
+  cartao.style.top = `${Math.round(caixa.bottom + 8)}px`;
+  cartao.style.right = `${Math.max(8, Math.round(window.innerWidth - caixa.right))}px`;
+
+  fundo.addEventListener('keydown', (evento) => {
+    if (evento.key === 'Escape') fecharMenuTemaLeitura();
+  });
+  fundo.focus?.();
 }
 
 /** Fora da leitura o tema de leitura não encosta no app (nem no painel). */
@@ -941,6 +949,7 @@ function render() {
   // Rota no <main>: o CSS de telas grandes usa [data-rota] para escolher a
   // largura (leitura = coluna confortável; Home/listas = colunas largas).
   view.dataset.rota = rota.nome === 'continuar' ? 'leitor' : rota.nome;
+  document.documentElement.dataset.rota = view.dataset.rota; // diagnóstico (?debug=1)
 
   // Destroi listeners do componente anterior (swipe/teclado/painel/portaria).
   leitorAtual.ref?.destruir?.();
@@ -1071,11 +1080,16 @@ async function verificarVersaoDoServidor({ recarregar = false } = {}) {
  */
 function ativarDebugSePedido() {
   if (!new URLSearchParams(location.search).has('debug')) return;
-  const texto = () =>
-    `larg ${window.innerWidth}px · vis ${Math.round(window.visualViewport?.width || 0)}px`
-    + ` · mq720 ${window.matchMedia?.('(min-width: 720px)').matches ? 'sim' : 'não'}`
-    + ` · rota ${view.dataset.rota || '?'} · build ${seloDaBuild ?? '—'}`
-    + ` · ${navigator.serviceWorker?.controller ? 'sw ativo' : 'sem sw'}`;
+  const texto = () => {
+    const raiz = document.documentElement;
+    const btn = document.getElementById('btn-tema-leitura');
+    return `larg ${window.innerWidth}px · vis ${Math.round(window.visualViewport?.width || 0)}px`
+      + ` · mq720 ${window.matchMedia?.('(min-width: 720px)').matches ? 'sim' : 'não'}`
+      + ` · rota ${view.dataset.rota || '?'} · build ${seloDaBuild ?? '—'}`
+      + ` · ${navigator.serviceWorker?.controller ? 'sw ativo' : 'sem sw'}`
+      + ` · tema ${raiz.dataset.tema || '—'} · leitura ${raiz.dataset.leitura || '—'}`
+      + ` · botão-livro ${btn && !btn.hidden ? 'visível' : 'oculto'}`;
+  };
   const barra = el('div', { class: 'debug-bar' }, texto());
   document.body.append(barra);
   setInterval(() => { barra.textContent = texto(); }, 1000);
@@ -1106,7 +1120,15 @@ function ligarEventos() {
     if (document.visibilityState === 'visible') verificarVersaoDoServidor({ recarregar: true });
   });
 
-  document.getElementById('btn-tema')?.addEventListener('click', () => {
+  document.getElementById('btn-tema')?.addEventListener('click', (evento) => {
+    // Dentro do livro quem manda é o tema da LEITURA: mesmo que a troca dos
+    // botões da barra falhe por qualquer motivo, este botão abre o menu dos três
+    // temas (dia · noite · kindle) — nunca “só dia/noite” dentro do livro.
+    if (['leitor', 'continuar'].includes(rotaAtual().nome)) {
+      evento.stopPropagation();
+      alternarMenuTemaLeitura(evento.currentTarget);
+      return;
+    }
     const paraDia = estado.tema === 'noite';
     aplicarTema(paraDia ? 'dia' : 'noite');
     toast(paraDia ? 'Modo dia' : 'Modo noite', 'info', 1400);

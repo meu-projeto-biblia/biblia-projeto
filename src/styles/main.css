@@ -347,10 +347,16 @@ a { color: var(--md-primary); }
 
 /* ---------- Menu dos 3 temas de leitura (abre no botão do cabeçalho) ----------
    As cores saem dos tokens do tema ativo — dentro do livro eles são os do tema
-   da leitura (dia · noite · kindle), então o menu combina com a página. */
-.menu-tema {
+   da leitura (dia · noite · kindle), então o menu combina com a página.
+   O FUNDO cobre a tela e fecha ao toque (não depende de “clique fora”). */
+.menu-tema__fundo {
   position: fixed;
+  inset: 0;
   z-index: 60;
+  background: transparent;
+}
+.menu-tema {
+  position: absolute;
   min-width: 216px;
   padding: 6px;
   border-radius: var(--md-shape-md);
