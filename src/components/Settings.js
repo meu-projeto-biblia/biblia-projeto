@@ -119,8 +119,6 @@ function painelDownload(estado, onIniciar, onCancelar, refletir) {
 
   const painel = el('section', { class: 'painel' },
     el('p', { class: 'painel__titulo' }, 'Bíblia offline (conteúdo)'),
-    el('p', { class: 'painel__texto' },
-      'Grava os 66 livros no aparelho para leitura 100% offline.'),
     el('div', { class: 'progress progress--grande', role: 'progressbar' },
       el('div', { class: 'progress__bar', style: { width: `${descricao.porcentagem}%` } })),
     el('p', { class: 'progress__label', style: { marginTop: '6px' } },
@@ -189,9 +187,6 @@ function painelChavesIA(onAtualizar) {
 
   const painel = el('section', { class: 'painel', dataset: { chaves: 'painel' } },
     el('p', { class: 'painel__titulo' }, 'Chaves de IA (rotação e failover)'),
-    el('p', { class: 'painel__texto' },
-      'As chaves ficam apenas no LocalStorage deste aparelho. Se a prioritária falhar ' +
-      '(401/429/500 ou queda de rede), a próxima assume automaticamente em milissegundos.'),
     el('div', { class: 'campo' }, el('label', {}, 'Provedor'), selectProvedor),
     el('div', { class: 'campo' }, el('label', {}, 'API key'), campoChave),
     el('div', { class: 'campo' }, el('label', {}, 'Modelo (opcional)'), campoModelo),
@@ -282,9 +277,6 @@ function painelArmazenamento(onLimparConteudo, onAtualizar, avancado = false) {
 function painelSobre(avancado = false, aoTrocarModo) {
   const painel = el('section', { class: 'painel' },
     el('p', { class: 'painel__titulo' }, 'Sobre'),
-    el('p', { class: 'painel__texto' },
-      'Bíblia ARC — Almeida Revista e Corrigida, edição 1948 (o texto usado pela CCB). ' +
-      '66 livros · 31.105 versículos · 1.935 títulos de seção.'),
     el('p', { class: 'campo__ajuda' },
       'Último download: ', el('b', { dataset: { ultimoDownload: 'true' } }, '…'),
       ' · Código MIT · texto bíblico © SBB (uso pessoal).'),
@@ -386,10 +378,6 @@ function painelSupabase(opts, onAtualizar) {
 
   return el('section', { class: 'painel' },
     el('p', { class: 'painel__titulo' }, 'Conexão Supabase (modo avançado)'),
-    el('p', { class: 'painel__texto' },
-      'Cole a URL do projeto e a chave PÚBLICA (publishable/anon) para habilitar leitura remota, ' +
-      'favoritos sincronizados e os RPCs de similaridade/Textus. Nunca use aqui a chave secreta ' +
-      '(sb_secret_…): ela é só para os scripts deste repositório.') ,
     el('p', { class: 'campo__ajuda' }, `Estado atual: ${selo}`),
     el('div', { class: 'campo' }, el('label', {}, 'Project URL'), campoUrl),
     el('div', { class: 'campo' }, el('label', {}, 'Chave pública (anon/publishable)'), campoChave),
