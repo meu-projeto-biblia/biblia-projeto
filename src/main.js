@@ -627,6 +627,14 @@ async function renderLeitor() {
     return;
   }
 
+  // O leitor pode abrir SEM passar pelo `render()` (abrirLivro usa empilhar +
+  // renderLeitor, e empilhar não renderiza por design). Por isso o contexto de
+  // leitura é aplicado aqui: tema da leitura salvo (kindle/dia/noite) no <html>
+  // + a barra certa (sem baixar/verificar, com o botão de tema da leitura).
+  // Sem isto, com o app no modo dia, o livro abria no claro em vez do kindle.
+  aplicarTemaDeLeituraNaTela();
+  atualizarBotoesDaBarra();
+
   view.replaceChildren(el('p', { class: 'vazio' }, 'Abrindo capítulo…'));
   const dados = await carregarCapitulo(livro.id, estado.capitulo);
 
