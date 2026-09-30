@@ -767,7 +767,7 @@ function render() {
   // aparece — exceto a rota #/painel, para o dono entrar e liberar aparelhos.
   if (!gateLiberado && rota.nome !== 'painel') {
     if (rail) rail.hidden = true;
-    definirTitulo({ titulo: 'Acesso restrito', subtitulo: '', voltar: false });
+    mostrarCabecalho(false); // tela de bloqueio: sem cabeçalho do app
     atualizarBotoesDeAdmin();
     gateAtual = renderGate(view, {
       estado: estadoGate,
@@ -778,13 +778,13 @@ function render() {
         mostrarApp();
         iniciarApp().catch((erro) => console.error('[app] falha ao iniciar após liberação:', erro));
       },
-      onPainel: () => navegar('#/painel'),
     });
     return;
   }
 
   // Painel do administrador (a senha fica só neste aparelho).
   if (rota.nome === 'painel') {
+    mostrarCabecalho(true);
     definirTitulo({ titulo: 'Painel', subtitulo: '', voltar: true, onVoltar: voltarNoApp });
     painelAtual = renderPainel(view, {
       onConfiguracoes: () => navegar('#/ajustes'),
@@ -1007,6 +1007,13 @@ function iniciarSinoDoPainel() {
 }
 
 /** Revela o app (tira o splash) — usado no fluxo normal e no da portaria. */
+/** Portaria: a tela de “Acesso restrito” aparece sem o cabeçalho do app. */
+function mostrarCabecalho(mostrar) {
+  const barra = document.getElementById('app-bar');
+  if (barra) barra.hidden = !mostrar;
+}
+
+/** Revela o app (tira o splash) — usado no fluxo normal e no da portaria. */
 function mostrarApp() {
   const splash = document.getElementById('app-splash');
   const app = document.getElementById('app');
@@ -1091,6 +1098,7 @@ async function iniciarApp() {
   estado.download = await estadoSalvo();
   await verificarDownload().catch(() => null);
 
+  mostrarCabecalho(true);
   mostrarApp();
 
   // Rota inicial: permite abrir direto em #/livro/43/3 (deep link do manifesto).

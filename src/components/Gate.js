@@ -2,68 +2,50 @@
  * ============================================================================
  *  Gate.js — tela de “Acesso restrito” (aguardando aprovação do dono)
  *
- *  Mostra o modelo do aparelho + IP registrados, verifica a liberação a cada
- *  15 s e, quando o dono aprovar no painel, entra no app sozinho.
+ *  Só o aviso e o botão “Solicitar acesso”: cada toque — e uma verificação
+ *  automática a cada 15 s — checa se o dono liberou; quando libera, o app
+ *  entra sozinho. O painel do dono abre pela URL /painel.
  * ============================================================================
  */
 import { el, limpar } from '../utils/dom.js';
-import { verificarAcesso, modeloDoAparelho } from '../services/gate.js';
+import { verificarAcesso } from '../services/gate.js';
 
-export function renderGate(container, { estado, onLiberado, onPainel } = {}) {
+export function renderGate(container, { estado, onLiberado } = {}) {
   let atual = estado || { status: 'pendente' };
-  const status = el('p', { class: 'gate__status' });
-  const info = el('div', { class: 'gate__info' });
+  let liberado = false;
 
-  const pintarStatus = () => {
-    status.textContent = atual.status === 'bloqueado'
-      ? '⛔ Este aparelho está bloqueado.'
-      : '⏳ Aguardando liberação…';
-    limpar(info).append(
-      el('span', { class: 'gate__tag' }, `📱 ${atual.modelo || modeloDoAparelho()}`),
-      atual.ip ? el('span', { class: 'gate__tag' }, `🌐 ${atual.ip}`) : null,
-    );
-  };
-
-  const botaoVerificar = el('button', {
-    class: 'btn btn--tonal btn--full',
+  const botao = el('button', {
+    class: 'btn btn--filled btn--full',
     type: 'button',
     onclick: async () => {
-      botaoVerificar.disabled = true;
-      botaoVerificar.textContent = 'Verificando…';
+      botao.disabled = true;
+      botao.textContent = 'Solicitando…';
       await checar();
-      botaoVerificar.disabled = false;
-      botaoVerificar.textContent = 'Verificar novamente';
+      if (!liberado) {
+        botao.disabled = false;
+        botao.textContent = 'Solicitar acesso';
+      }
     },
-  }, 'Verificar novamente');
+  }, 'Solicitar acesso');
 
   const painel = el('div', { class: 'gate' },
     el('div', { class: 'gate__icone' }, '🔒'),
     el('h2', { class: 'gate__titulo' }, 'Acesso restrito'),
-    el('p', { class: 'gate__texto' },
-      'Este aplicativo é de uso privado. O aparelho já foi registrado — a liberação é feita pelo administrador.'),
-    status,
-    info,
-    botaoVerificar,
-    el('button', {
-      class: 'gate__admin',
-      type: 'button',
-      onclick: () => onPainel?.(),
-    }, 'Sou o administrador'),
+    botao,
   );
 
   limpar(container).append(painel);
-  pintarStatus();
 
   let timer = null;
   async function checar() {
     const novo = await verificarAcesso().catch(() => atual);
     if (novo?.status === 'permitido' || novo?.status === 'sem-gate') {
+      liberado = true;
       clearInterval(timer);
       onLiberado?.(novo);
       return;
     }
     atual = novo || atual;
-    pintarStatus();
   }
 
   timer = setInterval(checar, 15000);

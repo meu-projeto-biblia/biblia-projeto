@@ -557,25 +557,8 @@ a { color: var(--md-primary); }
 }
 .gate__icone { font-size: 40px; }
 .gate__titulo { margin: 8px 0 6px; font-size: 1.15rem; }
-.gate__texto { margin: 0 0 14px; font-size: 0.85rem; color: var(--md-on-surface-variant); line-height: 1.5; }
-.gate__status { margin: 10px 0 8px; font-weight: 600; }
-.gate__info { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
-.gate__tag {
-  font-size: 0.72rem;
-  padding: 4px 10px;
-  border: 1px solid var(--md-outline-variant);
-  border-radius: var(--md-shape-full);
-  color: var(--md-on-surface-variant);
-}
-.gate__admin {
-  margin-top: 12px;
-  background: none;
-  border: 0;
-  color: var(--md-primary);
-  font-size: 0.78rem;
-  cursor: pointer;
-  text-decoration: underline;
-}
+/* Tela de bloqueio: só o aviso e o botão “Solicitar acesso”. */
+.gate .btn { margin-top: 10px; }
 
 /* Fila do painel: borda por situação */
 .item-lista[data-status="pendente"] { border-color: color-mix(in srgb, var(--md-warning) 45%, transparent); }
