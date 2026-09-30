@@ -112,6 +112,7 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
   const botaoNotif = el('button', {
     class: 'btn btn--filled btn--small',
     type: 'button',
+    style: { flex: '1 1 0', minWidth: '0' },
     onclick: async (evento) => {
       const alvo = evento.currentTarget;
       alvo.disabled = true;
@@ -134,7 +135,8 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
   });
   const atualizarBotaoNotif = () => {
     const ativa = estadoNotif === 'ativa';
-    botaoNotif.textContent = ativa ? '🔕 Desativar neste aparelho' : '🔔 Ativar neste aparelho';
+    // Rótulo curto para caber ao lado do “Testar todos” (o title explica).
+    botaoNotif.textContent = ativa ? '🔕 Desativar' : '🔔 Ativar';
     botaoNotif.className = `btn btn--small ${ativa ? 'btn--outline' : 'btn--filled'}`;
     botaoNotif.title = ativa
       ? 'Desligar as notificações neste aparelho'
@@ -392,11 +394,12 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
     el('div', { class: 'painel', style: { marginTop: '14px' } },
       el('p', { class: 'painel__titulo' }, '🔔 Notificações'),
       notifEstado,
-      el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' } },
+      el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', marginTop: '10px' } },
         botaoNotif,
         el('button', {
           class: 'btn btn--tonal btn--small',
           type: 'button',
+          style: { flex: '1 1 0', minWidth: '0' },
           onclick: async (evento) => {
             const alvo = evento.currentTarget;
             alvo.disabled = true;
