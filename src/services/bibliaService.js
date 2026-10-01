@@ -568,19 +568,15 @@ async function comNomeDoLivro(lista) {
   }
 }
 
-/** Versículos similares: RPC no Supabase (pg_trgm) → fallback local. */
-export async function buscarSimilares(versiculo, { limite = 10 } = {}) {
-  if (supabaseConfigurado && navigator.onLine) {
-    const { data } = await query((sb) =>
-      sb.rpc('rpc_similaridade', {
-        p_texto: versiculo.texto,
-        p_limite: limite,
-        p_excluir: versiculo.id ?? null,
-        p_fonte: 'arc',
-      }),
-    );
-    if (data?.length) return { resultados: await comNomeDoLivro(data), origem: 'supabase' };
-  }
+/** Cache de sessão das passagens semelhantes — reabrir o mesmo versículo é instantâneo. */
+const similaresOnline = new Map();
+
+/**
+ * Passagens semelhantes usando SÓ o aparelho (IndexedDB), sem rede.
+ * Por quê existe: é instantâneo (~dezenas de ms) e a Similaridade mostra esta
+ * lista primeiro; a versão online chega depois e substitui, sem segurar a tela.
+ */
+export async function buscarSimilaresLocal(versiculo, { limite = 10 } = {}) {
   const candidatos = (await getMeta('similaridade_cache', null)) || (await getAll(STORES.versiculos));
   const amostra = candidatos.slice(0, 4000);
   if (amostra.length && !(await getMeta('similaridade_cache', null))) {
@@ -590,6 +586,29 @@ export async function buscarSimilares(versiculo, { limite = 10 } = {}) {
     resultados: await comNomeDoLivro(similaridadeLocal(versiculo.texto, amostra, limite)),
     origem: 'local',
   };
+}
+
+/** Versículos similares: cache da sessão → RPC no Supabase (pg_trgm) → aparelho. */
+export async function buscarSimilares(versiculo, { limite = 10 } = {}) {
+  const chave = `${Number(versiculo?.id) || 0}|${limite}`;
+  if (similaresOnline.has(chave)) return { ...similaresOnline.get(chave), origem: 'supabase' };
+
+  if (supabaseConfigurado && navigator.onLine) {
+    const { data } = await query((sb) =>
+      sb.rpc('rpc_similaridade', {
+        p_texto: versiculo.texto,
+        p_limite: limite,
+        p_excluir: versiculo.id ?? null,
+        p_fonte: 'arc',
+      }),
+    );
+    if (data?.length) {
+      const resultado = { resultados: await comNomeDoLivro(data), origem: 'supabase' };
+      similaresOnline.set(chave, resultado);
+      return resultado;
+    }
+  }
+  return buscarSimilaresLocal(versiculo, { limite });
 }
 
 /**

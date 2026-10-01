@@ -26,6 +26,7 @@ import { copiarTexto, citarVersiculo } from '../utils/clipboard.js';
 import {
   alternarFavorito,
   buscarSimilares,
+  buscarSimilaresLocal,
   buscarTextus,
   buscarReferencias,
   listarFavoritos,
@@ -279,115 +280,59 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
     grade.append(botaoAcao('✨', 'Estudar', () => abrirEstudo(versiculo, referencia)));
 
     // ⚖ Similaridade — Textus Receptus + passagens paralelas (pg_trgm local/RPC)
+    // Por quê em ETAPAS: a busca de passagens depende da rede (~1 s — mais no
+    // celular) e esperar por ela deixava a gaveta parada em “Buscando…”. Agora a
+    // tela abre imediatamente: (1) o Textus aparece assim que chega; (2) as
+    // passagens do APARELHO aparecem na hora e, quando o servidor responde, a
+    // lista é trocada pela versão online (mais completa) — nada segura nada.
     grade.append(
-      botaoAcao('⚖', 'Similaridade', async () => {
-        mostrarCarregando('Buscando passagens semelhantes e o Textus Receptus…');
-        const [similares, textus] = await Promise.all([
-          buscarSimilares(versiculo, { limite: 8 }),
-          buscarTextus({
-            livro_id: versiculo.livro_id,
-            capitulo: versiculo.capitulo,
-            numero: versiculo.numero,
-            texto: versiculo.texto,
-          }),
-        ]);
+      botaoAcao('⚖', 'Similaridade', () => {
         limpar(corpo);
-        corpo.append(base);
         gaveta.mostrarSubTela(); // sub-tela: o “voltar” devolve as opções antes de fechar
+        corpo.append(base);
 
-        if (textus?.textus) {
-          const tr = textus.textus;
-          const strong = tr.strong_codes || [];
-          corpo.append(
-            el('div', { class: 'painel', style: { marginBottom: '12px' } },
-              el('p', { class: 'painel__titulo' }, 'Textus Receptus × ARC'),
-
-              // 1) o que o Textus diz, em português (leitura fiel ao TR)
-              tr.traducao_literal
-                ? el('p', { class: 'item-lista__ref' }, 'Como o Textus diz (em português)')
-                : null,
-              tr.traducao_literal
-                ? el('p', { class: 'item-lista__texto' }, `“${tr.traducao_literal}”`)
-                : el('p', { class: 'item-lista__meta' },
-                  'Leitura em português do Textus ainda não cadastrada para este versículo.'),
-
-              // 2) o que está na edição que a pessoa está lendo
-              el('p', { class: 'item-lista__ref' }, 'Como está nesta edição (ARC)'),
-              el('p', { class: 'item-lista__texto' }, `“${versiculo.texto}”`),
-
-              // 3) a diferença entre os dois (só quando há o texto em português)
-              textus.diferenca != null
-                ? el('p', {
-                  class: 'item-lista__meta',
-                  title: 'Palavras de conteúdo iguais nos dois textos — sem contar “e”, “de”, “que”, acentos e flexões.',
-                }, `Palavras em comum: ${100 - textus.diferenca}%`)
-                : null,
-              textus.comparacao
-                && (textus.comparacao.soNaEdicao.length || textus.comparacao.soNoTextus.length)
-                ? el('p', { class: 'item-lista__meta' },
-                  'Palavras que mudam — '
-                  + `só na ARC: ${textus.comparacao.soNaEdicao.slice(0, 6).join(', ') || '—'}`
-                  + ` · só no Textus: ${textus.comparacao.soNoTextus.slice(0, 6).join(', ') || '—'}`)
-                : null,
-
-              // 4) o original, com legenda (grego, transliteração e Strong)
-              tr.texto_grego ? el('p', { class: 'grego' }, tr.texto_grego) : null,
-              tr.transliteracao
-                ? el('p', { class: 'item-lista__meta' }, `Grego transliterado: ${tr.transliteracao}`)
-                : null,
-              strong.length
-                ? el('p', { class: 'item-lista__meta' },
-                    `Strong: ${strong.slice(0, 12).join(' · ')}`
-                    + `${strong.length > 12 ? ` … (+${strong.length - 12})` : ''}`)
-                : null,
-              tr.variante ? el('p', { class: 'item-lista__meta' }, tr.variante) : null,
-              el('p', { class: 'item-lista__meta' }, tr.fonte || ''),
-            ),
-          );
-        }
-
+        const blocoTextus = el('div', { class: 'painel', style: { marginBottom: '12px' } });
+        const seloSimilares = el('span', {}, 'procurando…');
+        const listaSimilares = el('div', { class: 'lista' },
+          el('p', { class: 'vazio' }, 'Procurando…'),
+        );
         corpo.append(
+          blocoTextus,
           el('div', { class: 'section-title' },
             el('h2', {}, 'Passagens semelhantes'),
-            el('span', {}, similares.origem === 'supabase' ? 'online' : 'no aparelho'),
+            seloSimilares,
           ),
           el('p', { class: 'item-lista__meta', style: { margin: '0 0 10px' } },
             'Semelhança de texto entre versículos desta edição (ARC). O Textus Receptus aparece acima, com a diferença calculada.'),
+          listaSimilares,
         );
 
-        const lista = el('div', { class: 'lista' });
-        if (!similares.resultados.length) {
-          lista.append(
-            el('p', { class: 'vazio' },
-              'Nenhuma passagem semelhante no conteúdo já baixado. Baixe mais livros ou conecte-se.'),
-          );
-        }
-        similares.resultados.forEach((r) => {
-          lista.append(
-            el('button', {
-              class: 'item-lista',
-              type: 'button',
-              onclick: async () => {
-                // Mesma regra das referências: navega primeiro; a rota substitui
-                // a entrada da gaveta e o “voltar” volta para onde a pessoa lia.
-                let navegou = false;
-                try {
-                  navegou = (await onAbrirVersiculo?.(r)) === true;
-                } catch {
-                  navegou = false; // erro ao abrir o destino: fecha a gaveta mesmo assim
-                }
-                fechar(navegou ? { semVoltarNoHistorico: true } : {});
-              },
-            },
-              el('span', { class: 'item-lista__ref' },
-                `${r.livro || ''} ${r.capitulo}:${r.versiculo ?? r.numero}`.trim()),
-              el('span', { class: 'item-lista__texto' }, r.texto),
-              el('span', { class: 'item-lista__meta' },
-                `similaridade ${Math.round((r.similaridade || 0) * 100)}%`),
-            ),
-          );
-        });
-        corpo.append(lista);
+        // 1) Textus Receptus: uma linha só no servidor/aparelho — chega primeiro.
+        buscarTextus({
+          livro_id: versiculo.livro_id,
+          capitulo: versiculo.capitulo,
+          numero: versiculo.numero,
+          texto: versiculo.texto,
+        })
+          .then((textus) => desenharTextus(blocoTextus, textus, versiculo))
+          .catch(() => desenharTextus(blocoTextus, null, versiculo));
+
+        // 2) Passagens semelhantes: aparelho primeiro (instantâneo), servidor depois.
+        buscarSimilaresLocal(versiculo, { limite: 8 })
+          .then((local) => {
+            if (!listaSimilares.isConnected) return; // a gaveta já mudou de tela
+            desenharSimilares(listaSimilares, seloSimilares, local, 'no aparelho');
+          })
+          .catch(() => null)
+          .finally(() => {
+            buscarSimilares(versiculo, { limite: 8 })
+              .then((online) => {
+                if (!listaSimilares.isConnected) return; // a gaveta já mudou de tela
+                if (online.origem !== 'supabase') return; // a lista local já está boa
+                desenharSimilares(listaSimilares, seloSimilares, online, 'online');
+              })
+              .catch(() => null);
+          });
       }),
     );
 
@@ -584,6 +529,107 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
         onclick: () => aplicar(null),
       }, '✕'),
     );
+  }
+
+  // ------------------------------------------------- similares (etapas da tela)
+  /**
+   * Desenha o bloco “Textus Receptus × ARC”.
+   * Por quê separado: a Similaridade pinta ESTE bloco sozinho, assim que a
+   * consulta do Textus responde (é uma linha só, rápida) — o resto da tela não
+   * espera por ela, e vice-versa.
+   */
+  function desenharTextus(alvo, resultado, versiculo) {
+    const tr = resultado?.textus || null;
+    const strong = tr?.strong_codes || [];
+    limpar(alvo);
+    alvo.append(
+      el('p', { class: 'painel__titulo' }, 'Textus Receptus × ARC'),
+      tr ? null : el('p', { class: 'item-lista__meta' },
+        'Textus Receptus não cadastrado para este versículo.'),
+
+      // 1) o que o Textus diz, em português (leitura fiel ao TR)
+      tr && tr.traducao_literal
+        ? el('p', { class: 'item-lista__ref' }, 'Como o Textus diz (em português)')
+        : null,
+      tr && tr.traducao_literal
+        ? el('p', { class: 'item-lista__texto' }, `“${tr.traducao_literal}”`)
+        : el('p', { class: 'item-lista__meta' },
+          'Leitura em português do Textus ainda não cadastrada para este versículo.'),
+
+      // 2) o que está na edição que a pessoa está lendo
+      el('p', { class: 'item-lista__ref' }, 'Como está nesta edição (ARC)'),
+      el('p', { class: 'item-lista__texto' }, `“${versiculo.texto}”`),
+
+      // 3) a diferença entre os dois (só quando há o texto em português)
+      resultado?.diferenca != null
+        ? el('p', {
+          class: 'item-lista__meta',
+          title: 'Palavras de conteúdo iguais nos dois textos — sem contar “e”, “de”, “que”, acentos e flexões.',
+        }, `Palavras em comum: ${100 - resultado.diferenca}%`)
+        : null,
+      resultado?.comparacao
+        && (resultado.comparacao.soNaEdicao.length || resultado.comparacao.soNoTextus.length)
+        ? el('p', { class: 'item-lista__meta' },
+          'Palavras que mudam — '
+          + `só na ARC: ${resultado.comparacao.soNaEdicao.slice(0, 6).join(', ') || '—'}`
+          + ` · só no Textus: ${resultado.comparacao.soNoTextus.slice(0, 6).join(', ') || '—'}`)
+        : null,
+
+      // 4) o original, com legenda (grego, transliteração e Strong)
+      tr?.texto_grego ? el('p', { class: 'grego' }, tr.texto_grego) : null,
+      tr?.transliteracao
+        ? el('p', { class: 'item-lista__meta' }, `Grego transliterado: ${tr.transliteracao}`)
+        : null,
+      strong.length
+        ? el('p', { class: 'item-lista__meta' },
+            `Strong: ${strong.slice(0, 12).join(' · ')}`
+            + `${strong.length > 12 ? ` … (+${strong.length - 12})` : ''}`)
+        : null,
+      tr?.variante ? el('p', { class: 'item-lista__meta' }, tr.variante) : null,
+      tr?.fonte ? el('p', { class: 'item-lista__meta' }, tr.fonte) : null,
+    );
+  }
+
+  /**
+   * Desenha a lista de “Passagens semelhantes” + o selo de origem.
+   * Por quê separado: a MESMA lista é pintada duas vezes — primeiro com o que
+   * está no aparelho (instantâneo) e depois com o resultado do servidor (mais
+   * completo). Num lugar só, os dois caminhos mostram a mesma coisa.
+   */
+  function desenharSimilares(alvo, selo, resultado, origemTexto) {
+    selo.textContent = origemTexto;
+    limpar(alvo);
+
+    const itens = resultado?.resultados || [];
+    if (!itens.length) {
+      alvo.append(
+        el('p', { class: 'vazio' },
+          'Nenhuma passagem semelhante no conteúdo já baixado. Baixe mais livros ou conecte-se.'),
+      );
+      return;
+    }
+
+    itens.forEach((r) => {
+      const item = el('button', { class: 'item-lista', type: 'button' },
+        el('span', { class: 'item-lista__ref' },
+          `${r.livro || ''} ${r.capitulo}:${r.versiculo ?? r.numero}`.trim()),
+        el('span', { class: 'item-lista__texto' }, r.texto),
+        el('span', { class: 'item-lista__meta' },
+          `similaridade ${Math.round((r.similaridade || 0) * 100)}%`),
+      );
+      item.addEventListener('click', async () => {
+        // Mesma regra das referências: navega PRIMEIRO; a rota nova substitui a
+        // entrada da gaveta e o “voltar” volta para onde a pessoa lia.
+        let navegou = false;
+        try {
+          navegou = (await onAbrirVersiculo?.(r)) === true;
+        } catch {
+          navegou = false; // erro ao abrir o destino: fecha a gaveta mesmo assim
+        }
+        fechar(navegou ? { semVoltarNoHistorico: true } : {});
+      });
+      alvo.append(item);
+    });
   }
 
   // ----------------------------------------------------------------- helpers
