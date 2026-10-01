@@ -211,7 +211,11 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
                 : null,
               (textus.textus.strong_codes || []).length
                 ? el('p', { class: 'item-lista__meta' },
-                    `Strong: ${(textus.textus.strong_codes || []).join(' · ')}`)
+                    (() => {
+                      const lista = textus.textus.strong_codes || [];
+                      const mostrados = lista.slice(0, 12).join(' · ');
+                      return `Strong: ${mostrados}${lista.length > 12 ? ` … (+${lista.length - 12})` : ''}`;
+                    })())
                 : null,
               el('p', { class: 'item-lista__meta' }, textus.textus.fonte || ''),
             ),
