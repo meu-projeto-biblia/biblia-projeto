@@ -500,29 +500,48 @@ export { listarProgresso };
 // Similaridade e Textus Receptus (ações da gaveta — Etapa 6)
 // ---------------------------------------------------------------------------
 /** Similaridade local (Jaccard por tokens) — usada quando não há rede/RPC. */
-/** Semelhança entre DOIS textos (Jaccard de palavras — a mesma medida da busca local). */
-function semelhancaEntreTextos(a, b) {
-  const tokenizar = (t) => new Set(String(t || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
-  const ta = tokenizar(a);
-  const tb = tokenizar(b);
-  if (!ta.size || !tb.size) return null;
-  let inter = 0;
-  ta.forEach((w) => {
-    if (tb.has(w)) inter += 1;
-  });
-  return inter / (ta.size + tb.size - inter || 1);
+/** Palavras vazias: ficam de fora da comparação (todo texto tem “e”, “de”, “que”). */
+const PALAVRAS_VAZIAS = new Set([
+  'a', 'as', 'o', 'os', 'de', 'da', 'das', 'do', 'dos', 'e', 'em', 'no', 'na', 'nos', 'nas',
+  'um', 'uma', 'uns', 'umas', 'ao', 'aos', 'pelo', 'pela', 'pelos', 'pelas', 'que', 'com',
+  'por', 'para', 'se', 'lhe', 'lhes', 'ele', 'ela', 'eles', 'elas', 'dele', 'dela', 'deles',
+  'delas', 'este', 'esta', 'estes', 'estas', 'esse', 'essa', 'esses', 'essas', 'isso', 'aquilo',
+  'nao', 'mas', 'como', 'mais', 'muito', 'muita', 'tambem', 'pois', 'assim', 'seu', 'sua',
+  'seus', 'suas', 'meu', 'minha', 'teu', 'tua', 'vos', 'vosso', 'vossa', 'nosso', 'nossa',
+  'todo', 'toda', 'todos', 'todas', 'ha', 'foi', 'era', 'ser', 'sao', 'estao', 'tem', 'ter',
+]);
+
+/** Palavras de conteúdo de um texto: sem acento, sem pontuação e sem palavras vazias. */
+function palavrasDeConteudo(texto) {
+  const limpo = String(texto || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  return (limpo.match(/[a-z0-9]+/g) || []).filter((p) => p.length > 2 && !PALAVRAS_VAZIAS.has(p));
 }
 
 /**
- * Diferença (0–100%) entre o texto desta edição (ARC) e a **tradução literal do
- * Textus Receptus**. Sem tradução em português não há como comparar: devolve
- * `null` (nada de inventar número comparando português com grego).
+ * Compara o texto desta edição (ARC) com a **leitura em português do Textus
+ * Receptus**: devolve a diferença em % e **quais palavras mudam** — sem isso o
+ * número engana (em versículo curto, duas trocas já viram 40%). Sem texto em
+ * português não há como comparar: devolve `null` (nada de inventar número
+ * comparando português com grego).
  */
-function diferencaDoTextus(textoArc, textus) {
+function comparacaoComTextus(textoArc, textus) {
   if (!textus?.traducao_literal) return null;
-  const semelhanca = semelhancaEntreTextos(textoArc, textus.traducao_literal);
-  if (semelhanca == null) return null;
-  return Math.max(0, Math.min(100, Math.round((1 - semelhanca) * 100)));
+  const a = new Set(palavrasDeConteudo(textoArc));
+  const b = new Set(palavrasDeConteudo(textus.traducao_literal));
+  if (!a.size || !b.size) return null;
+  let iguais = 0;
+  a.forEach((p) => {
+    if (b.has(p)) iguais += 1;
+  });
+  const uniao = a.size + b.size - iguais || 1;
+  return {
+    diferenca: Math.max(0, Math.min(100, Math.round((1 - iguais / uniao) * 100))),
+    soNaEdicao: [...a].filter((p) => !b.has(p)),
+    soNoTextus: [...b].filter((p) => !a.has(p)),
+  };
 }
 
 function similaridadeLocal(texto, candidatos, limite) {
@@ -585,10 +604,12 @@ export async function buscarTextus({ livro_id, capitulo, numero, texto } = {}) {
     );
     if (data?.length) {
       await put(STORES.textus, { ...data[0], livro_id, capitulo, numero });
+      const comparacao = comparacaoComTextus(texto, data[0]);
       return {
         textus: data[0],
         origem: 'supabase',
-        diferenca: diferencaDoTextus(texto, data[0]),
+        diferenca: comparacao?.diferenca ?? null,
+        comparacao,
       };
     }
   }
@@ -599,10 +620,12 @@ export async function buscarTextus({ livro_id, capitulo, numero, texto } = {}) {
       Number(t.capitulo) === Number(capitulo) &&
       Number(t.numero) === Number(numero),
   );
+  const comparacao = comparacaoComTextus(texto, achado);
   return {
     textus: achado || null,
     origem: achado ? 'local' : 'vazio',
-    diferenca: diferencaDoTextus(texto, achado),
+    diferenca: comparacao?.diferenca ?? null,
+    comparacao,
   };
 }
 

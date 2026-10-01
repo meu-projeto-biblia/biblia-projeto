@@ -188,36 +188,52 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
         corpo.append(base);
 
         if (textus?.textus) {
+          const tr = textus.textus;
+          const strong = tr.strong_codes || [];
           corpo.append(
             el('div', { class: 'painel', style: { marginBottom: '12px' } },
-              el('p', { class: 'painel__titulo' }, 'Textus Receptus'),
-              textus.textus.texto_grego
-                ? el('p', { class: 'grego' }, textus.textus.texto_grego)
+              el('p', { class: 'painel__titulo' }, 'Textus Receptus × ARC'),
+
+              // 1) o que o Textus diz, em português (leitura fiel ao TR)
+              tr.traducao_literal
+                ? el('p', { class: 'item-lista__ref' }, 'Como o Textus diz (em português)')
                 : null,
-              textus.textus.transliteracao
-                ? el('p', { class: 'item-lista__meta' }, textus.textus.transliteracao)
-                : null,
-              textus.textus.traducao_literal
-                ? el('p', { class: 'item-lista__texto' }, `“${textus.textus.traducao_literal}”`)
-                : null,
+              tr.traducao_literal
+                ? el('p', { class: 'item-lista__texto' }, `“${tr.traducao_literal}”`)
+                : el('p', { class: 'item-lista__meta' },
+                  'Leitura em português do Textus ainda não cadastrada para este versículo.'),
+
+              // 2) o que está na edição que a pessoa está lendo
+              el('p', { class: 'item-lista__ref' }, 'Como está nesta edição (ARC)'),
+              el('p', { class: 'item-lista__texto' }, `“${versiculo.texto}”`),
+
+              // 3) a diferença entre os dois (só quando há o texto em português)
               textus.diferenca != null
                 ? el('p', {
                   class: 'item-lista__meta',
-                  title: 'Quanto o texto desta edição (ARC) difere da tradução literal do Textus Receptus. 0% = idêntico em palavras.',
-                }, `Diferença do Textus Receptus: ${textus.diferenca}%`)
+                  title: 'Palavras de conteúdo iguais nos dois textos — sem contar “e”, “de”, “que”, acentos e flexões.',
+                }, `Palavras em comum: ${100 - textus.diferenca}%`)
                 : null,
-              textus.textus.variante
-                ? el('p', { class: 'item-lista__meta' }, textus.textus.variante)
-                : null,
-              (textus.textus.strong_codes || []).length
+              textus.comparacao
+                && (textus.comparacao.soNaEdicao.length || textus.comparacao.soNoTextus.length)
                 ? el('p', { class: 'item-lista__meta' },
-                    (() => {
-                      const lista = textus.textus.strong_codes || [];
-                      const mostrados = lista.slice(0, 12).join(' · ');
-                      return `Strong: ${mostrados}${lista.length > 12 ? ` … (+${lista.length - 12})` : ''}`;
-                    })())
+                  'Palavras que mudam — '
+                  + `só na ARC: ${textus.comparacao.soNaEdicao.slice(0, 6).join(', ') || '—'}`
+                  + ` · só no Textus: ${textus.comparacao.soNoTextus.slice(0, 6).join(', ') || '—'}`)
                 : null,
-              el('p', { class: 'item-lista__meta' }, textus.textus.fonte || ''),
+
+              // 4) o original, com legenda (grego, transliteração e Strong)
+              tr.texto_grego ? el('p', { class: 'grego' }, tr.texto_grego) : null,
+              tr.transliteracao
+                ? el('p', { class: 'item-lista__meta' }, `Grego transliterado: ${tr.transliteracao}`)
+                : null,
+              strong.length
+                ? el('p', { class: 'item-lista__meta' },
+                    `Strong: ${strong.slice(0, 12).join(' · ')}`
+                    + `${strong.length > 12 ? ` … (+${strong.length - 12})` : ''}`)
+                : null,
+              tr.variante ? el('p', { class: 'item-lista__meta' }, tr.variante) : null,
+              el('p', { class: 'item-lista__meta' }, tr.fonte || ''),
             ),
           );
         }
