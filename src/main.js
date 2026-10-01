@@ -1481,20 +1481,41 @@ async function iniciar() {
   await iniciarApp();
 }
 
-/** Revalida a portaria em segundo plano e aplica o resultado quando chegar. */
+/**
+ * Revalida a portaria em segundo plano e aplica o resultado quando chegar.
+ *
+ * Cuidado: o app abre na hora com o estado LEMBRADO. Se a revalidação responder
+ * “não liberado” por um tropeço (troca de IP/rede, registro novo), o dono não
+ * pode ser jogado na tela de acesso — antes disso, (1) tenta uma vez mais e
+ * (2) se for o aparelho do dono, aprova a si mesmo de novo.
+ */
 function revalidarPortaria() {
-  verificarAcesso()
-    .then((novo) => {
-      if (!novo) return;
-      estadoGate = novo;
-      const liberadoAgora = novo.status === 'permitido' || novo.status === 'sem-gate';
-      if (!liberadoAgora && gateLiberado) {
-        gateLiberado = false; // acesso caiu: mostra a tela de acesso
-        atualizarBotoesDeAdmin();
-        render();
-      }
-    })
-    .catch(() => null);
+  const conferir = async (tentativa) => {
+    let novo = null;
+    try {
+      novo = await verificarAcesso();
+    } catch {
+      return; // sem resposta: mantém o acesso como está
+    }
+    if (!novo) return;
+    estadoGate = novo;
+    if (novo.status === 'permitido' || novo.status === 'sem-gate') return;
+
+    if (tentativa === 1) {
+      await new Promise((resolver) => setTimeout(resolver, 1500));
+      return conferir(2); // pode ter sido só um tropeço
+    }
+
+    const aprovado = await autoAprovarSeAdmin().catch(() => false);
+    if (aprovado) return; // o próprio dono liberou de novo
+
+    if (gateLiberado) {
+      gateLiberado = false; // aí sim: o acesso caiu de verdade
+      atualizarBotoesDeAdmin();
+      render();
+    }
+  };
+  conferir(1).catch(() => null);
 }
 
 /** Inicialização normal (depois que a portaria libera o aparelho). */
