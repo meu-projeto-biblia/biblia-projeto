@@ -159,6 +159,44 @@ console.log('--- 4) gaveta inferior participa do voltar ---');
   });
   const acao = t.nav.voltar();
   verificar('“‹” fecha a gaveta primeiro', acao === 'gaveta' && fechamentos === 1, acao);
+  verificar('quando a gaveta trata o “voltar”, o nav não dispara back() extra',
+    t.voltasDeHistorico() === 0, String(t.voltasDeHistorico()));
+
+  // Gaveta numa sub-tela (Referências/Similaridade/Estudar): o primeiro “voltar”
+  // devolve as OPÇÕES (sem tocar no histórico) e o segundo fecha a gaveta.
+  const t3 = criarFake('#/livro/19/23');
+  let subTela = true;
+  let gavetaAberta = true;
+  let voltasNaSub = 0;
+  t3.nav.registrarCamada({
+    fechar: () => {
+      if (!gavetaAberta) return false;
+      if (subTela) {
+        subTela = false; // devolveu as opções
+        voltasNaSub += 1;
+        return true;
+      }
+      gavetaAberta = false;
+      return true;
+    },
+    fecharViaHistorico: () => {
+      if (!gavetaAberta) return false;
+      if (subTela) {
+        subTela = false;
+        voltasNaSub += 1;
+        return true;
+      }
+      gavetaAberta = false;
+      return true;
+    },
+  });
+  const passo1 = t3.nav.voltar();
+  verificar('com sub-tela aberta o “‹” devolve as opções (gaveta continua)',
+    passo1 === 'gaveta' && voltasNaSub === 1 && gavetaAberta, `${passo1} ${voltasNaSub}`);
+  verificar('devolver as opções não mexe no histórico',
+    t3.voltasDeHistorico() === 0, String(t3.voltasDeHistorico()));
+  const passo2 = t3.nav.voltar();
+  verificar('o próximo “‹” fecha a gaveta', passo2 === 'gaveta' && !gavetaAberta, passo2);
 
   // Agora o cenário do botão físico do Android com a gaveta aberta:
   const t2 = criarFake('#/livro/19/23');

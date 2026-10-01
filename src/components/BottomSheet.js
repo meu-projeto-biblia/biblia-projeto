@@ -44,6 +44,10 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
   let contexto = null; // { versiculo, referencia }
   let acoesExtras = [];
   let entradaNoHistorico = false; // gaveta empilha 1 entrada para o "voltar" do sistema
+  // Qual tela a gaveta está mostrando: as OPÇÕES (grade + cor) ou uma sub-tela
+  // (Referências / Similaridade / Estudar). O “voltar” com sub-tela aberta
+  // devolve as opções; só o próximo “voltar” fecha a gaveta.
+  let vista = 'acoes'; // 'acoes' | 'sub'
 
   // ------------------------------------------------------------ abrir / fechar
   function abrir({ versiculo, referencia }) {
@@ -60,14 +64,7 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
     document.body.style.overflow = 'hidden';
 
     // Empilha uma entrada: o botão físico do Android fecha a gaveta.
-    if (!entradaNoHistorico) {
-      try {
-        history.pushState({ biblia: 'gaveta' }, '', location.hash || '#/');
-        entradaNoHistorico = true;
-      } catch {
-        entradaNoHistorico = false;
-      }
-    }
+    empilharEntradaNoHistorico();
     renderizarConteudo();
   }
 
@@ -100,6 +97,31 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
   }
 
   const estaAberto = () => !sheet.hidden;
+
+  /** Garante (uma vez) a entrada da gaveta no histórico. */
+  function empilharEntradaNoHistorico() {
+    if (entradaNoHistorico) return false;
+    try {
+      history.pushState({ biblia: 'gaveta' }, '', location.hash || '#/');
+      entradaNoHistorico = true;
+      return true;
+    } catch {
+      entradaNoHistorico = false;
+      return false;
+    }
+  }
+
+  /**
+   * “Voltar” de dentro da gaveta: se ela está numa sub-tela (Referências,
+   * Similaridade ou Estudar), devolve as OPÇÕES e avisa que tratou — o
+   * histórico NÃO é consumido (a entrada da gaveta fica onde está, e o próximo
+   * “voltar” é que fecha). Devolve false quando já está nas opções.
+   */
+  function voltarUmaCamada() {
+    if (vista !== 'sub') return false;
+    renderizarConteudo(); // volta para a grade de ações + linha “Cor”
+    return true;
+  }
 
   btnFechar?.addEventListener('click', fechar);
   backdrop?.addEventListener('click', fechar);
@@ -143,6 +165,7 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
 
   // ---------------------------------------------------------------- conteúdo
   function renderizarConteudo() {
+    vista = 'acoes'; // o conteúdo padrão da gaveta SÃO as opções
     limpar(corpo);
     const { versiculo, referencia } = contexto || {};
     if (!versiculo) return;
@@ -192,6 +215,7 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
         ]);
         limpar(corpo);
         corpo.append(base);
+        vista = 'sub'; // sub-tela: o “voltar” devolve as opções primeiro
 
         if (textus?.textus) {
           const tr = textus.textus;
@@ -295,6 +319,7 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
         mostrarCarregando('Carregando referências cruzadas…');
         const { referencias, origem } = await buscarReferencias(versiculo.id);
         limpar(corpo);
+        vista = 'sub'; // sub-tela: o “voltar” devolve as opções primeiro
         corpo.append(
           grade,
           el('div', { class: 'section-title' },
@@ -378,6 +403,7 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
   async function abrirEstudo(versiculo, referencia) {
     const perguntaPadrao = `Explique ${referencia} em profundidade, destacando contexto e aplicação.`;
     limpar(corpo);
+    vista = 'sub'; // sub-tela: o “voltar” devolve as opções primeiro
 
     const estado = el('div', { class: 'estudo' },
       el('span', { class: 'estudo__badge' }, 'Consultando…'),
@@ -492,6 +518,10 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
     abrir,
     fechar,
     estaAberto,
+    /** Volta de uma sub-tela para as opções (usado pelo “voltar”). */
+    voltarUmaCamada,
+    /** Re-arma a entrada da gaveta no histórico (o sistema consumiu a anterior). */
+    empilharEntradaNoHistorico,
     anexarAcoesExtras: (acoes) => {
       acoesExtras = Array.isArray(acoes) ? acoes : [];
     },

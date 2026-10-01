@@ -486,15 +486,24 @@ const nav = criarNavegacao({
   aoVoltarSemTrilha: () => toast('Você já está na tela inicial', 'info', 1600),
 });
 
-// A gaveta inferior participa do “voltar”: fecha primeiro, sem sair da tela.
+// A gaveta inferior participa do “voltar”: primeiro devolve as OPÇÕES (quando
+// está numa sub-tela: Referências/Similaridade/Estudar) e só depois fecha, sem
+// sair da tela.
 nav.registrarCamada({
   fechar: () => {
     if (!sheet.estaAberto()) return false;
+    if (sheet.voltarUmaCamada?.()) return true; // sub-tela → opções (histórico intacto)
     sheet.fechar(); // a própria gaveta desfaz sua entrada no histórico
     return true;
   },
   fecharViaHistorico: () => {
     if (!sheet.estaAberto()) return false;
+    if (sheet.voltarUmaCamada?.()) {
+      // O sistema JÁ consumiu a entrada da gaveta: re-arma, para que o próximo
+      // “voltar” feche a gaveta (em vez de sair da tela).
+      sheet.empilharEntradaNoHistorico?.();
+      return true;
+    }
     sheet.fechar({ viaHistorico: true });
     return true;
   },
