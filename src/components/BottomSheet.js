@@ -191,7 +191,9 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
           corpo.append(
             el('div', { class: 'painel', style: { marginBottom: '12px' } },
               el('p', { class: 'painel__titulo' }, 'Textus Receptus'),
-              el('p', { class: 'grego' }, textus.textus.texto_grego),
+              textus.textus.texto_grego
+                ? el('p', { class: 'grego' }, textus.textus.texto_grego)
+                : null,
               textus.textus.transliteracao
                 ? el('p', { class: 'item-lista__meta' }, textus.textus.transliteracao)
                 : null,
