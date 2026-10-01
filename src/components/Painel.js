@@ -13,7 +13,6 @@
  * ============================================================================
  */
 import { el, limpar, toast, formatarData } from '../utils/dom.js';
-import { estaInstalado, appInstaladoNoAparelho } from '../utils/install.js';
 import {
   temPainelLocal,
   entrarNoPainel,
@@ -110,19 +109,12 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
   // Um botão só para este aparelho: alterna “Ativar” ⇄ “Desativar” conforme o
   // estado atual (nada de dois botões separados).
   let estadoNotif = 'desligada';
-  let temAppInstalado = false; // app instalado neste aparelho (vem do carregar)
   const botaoNotif = el('button', {
     class: 'btn btn--filled btn--small',
     type: 'button',
     style: { flex: '1 1 0', minWidth: '0' },
     onclick: async (evento) => {
       const alvo = evento.currentTarget;
-      // Navegador + app instalado: pedir a permissão AQUI faz o Android trocar
-      // de tela (abre o PWA sem avisar). Então abrimos o app de propósito.
-      if (noNavegadorComApp()) {
-        window.location.href = '/?source=pwa';
-        return;
-      }
       alvo.disabled = true;
       const ativando = estadoNotif !== 'ativa';
       try {
@@ -141,20 +133,14 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
       alvo.disabled = false;
     },
   });
-  /** Navegador (não instalado) + app instalado + ainda não ativado? */
-  const noNavegadorComApp = () => !estaInstalado() && temAppInstalado && estadoNotif !== 'ativa';
-
   const atualizarBotaoNotif = () => {
     const ativa = estadoNotif === 'ativa';
-    const abrirApp = noNavegadorComApp();
     // Rótulo curto para caber ao lado do “Testar todos” (o title explica).
-    botaoNotif.textContent = abrirApp ? '📲 Abrir o aplicativo' : ativa ? '🔕 Desativar' : '🔔 Ativar';
+    botaoNotif.textContent = ativa ? '🔕 Desativar' : '🔔 Ativar';
     botaoNotif.className = `btn btn--small ${ativa ? 'btn--outline' : 'btn--filled'}`;
-    botaoNotif.title = abrirApp
-      ? 'Abrir o aplicativo instalado para ativar as notificações por lá'
-      : ativa
-        ? 'Desligar as notificações neste aparelho'
-        : 'Ativar as notificações neste aparelho';
+    botaoNotif.title = ativa
+      ? 'Desligar as notificações neste aparelho'
+      : 'Ativar as notificações neste aparelho';
     botaoNotif.hidden = estadoNotif === 'indisponivel';
   };
 
@@ -166,14 +152,6 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
         : estado === 'indisponivel' ? '⚠️ Este navegador não suporta notificações'
           : '🔕 Notificações desligadas neste aparelho';
     limpar(notifEstado).append(`${texto}${quantos}`);
-    // No navegador com o app instalado, pedir a permissão aqui faz o Android
-    // abrir o PWA — avisamos antes e deixamos a abertura como escolha sua.
-    if (noNavegadorComApp()) {
-      notifEstado.append(
-        el('span', { class: 'painel__aviso' },
-          'Você está no navegador e o aplicativo está instalado: toque em “📲 Abrir o aplicativo” e ative por lá — assim o Android não troca de tela sozinho.'),
-      );
-    }
     atualizarBotaoNotif();
   };
 
@@ -343,15 +321,13 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
 
   async function carregar() {
     try {
-      const [itens, r, cfg, inscritos, estadoLocal, appInstalado] = await Promise.all([
+      const [itens, r, cfg, inscritos, estadoLocal] = await Promise.all([
         painelListar(),
         painelResumo(),
         painelPushConfig(),
         painelPushListar(),
         notificacoesEstado(),
-        appInstaladoNoAparelho(),
       ]);
-      temAppInstalado = appInstalado;
       pintarResumo(r);
       pintarLista(itens);
       pintarNotifLocal(estadoLocal, cfg);
