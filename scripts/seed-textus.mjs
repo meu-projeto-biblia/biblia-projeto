@@ -35,7 +35,7 @@ const ORDEM = {
   '2TI': 55, TIT: 56, PHM: 57, HEB: 58, JAS: 59, '1PE': 60, '2PE': 61,
   '1JO': 62, '2JO': 63, '3JO': 64, JUDE: 65, RE: 66,
 };
-const FONTE = 'Textus Receptus (Scrivener 1894) · tradução literal gerada para comparação';
+const FONTE = 'Textus Receptus (Scrivener 1894) · transliterado com Strong (byztxt)';
 
 const env = { ...process.env };
 for (const arquivo of ['.env', '.env.local']) {
@@ -141,23 +141,11 @@ async function principal() {
   }
   console.log(`• já cadastrados no Textus: ${jaTem.size} (serão mantidos como estão)`);
 
-  let literais = {};
-  if (!soCarregar) {
-    if (soGrego) {
-      console.log('• modo --so-grego: pulando a tradução literal');
-    } else if (!env.GROQ_API_KEY) {
-      console.error('✖ Falta GROQ_API_KEY no ambiente (ou use --so-grego).');
-      process.exit(1);
-    } else {
-      literais = await gerarLiterais(itens, env.GROQ_API_KEY);
-    }
-  } else if (existsSync(CHECKPOINT)) {
-    literais = JSON.parse(readFileSync(CHECKPOINT, 'utf8'));
-  }
+  // Sem texto português fiel ao TR: as linhas entram com transliteração + Strong
+  // (a “Diferença do Textus” aparece só nos versículos que já têm esse texto).
 
   const linhas = [];
   let semMapa = 0;
-  let semTraducao = 0;
   for (const v of itens) {
     const livro = ordemParaLivro.get(v.ordem);
     const id = porChave.get(`${livro}|${v.capitulo}|${v.versiculo}`);
@@ -166,18 +154,19 @@ async function principal() {
       continue;
     }
     if (jaTem.has(id)) continue;
-    const literal = literais[`${v.ordem}:${v.capitulo}:${v.versiculo}`] || '';
-    if (!literal) {
-      semTraducao += 1;
-      continue; // sem tradução não há como comparar: não entra
-    }
     const fortes = `{${v.strongs.join(',')}}`;
     const aspas = (t) => `"${String(t).replace(/"/g, '""')}"`;
-    linhas.push([id, livro, v.capitulo, v.versiculo, '', aspas(v.transliteracao), aspas(literal), aspas(fortes), '', aspas(FONTE)].join(','));
+    // colunas: versiculo_id, livro_id, capitulo, versiculo, texto_grego (vazio),
+    //          transliteracao, traducao_literal (vazio por enquanto), strong_codes, variante, fonte
+    linhas.push([
+      id, livro, v.capitulo, v.versiculo, '',
+      aspas(v.transliteracao), '', aspas(fortes), '', aspas(FONTE),
+    ].join(','));
   }
 
   console.log(`• para carregar: ${linhas.length}`);
-  console.log(`  (fora do mapa: ${semMapa} · sem tradução: ${semTraducao})`);
+  console.log(`  (fora do mapa: ${semMapa})`);
+
   if (!linhas.length) {
     console.log('\n✔ nada a carregar por enquanto.');
     return;
@@ -209,70 +198,16 @@ principal().catch((erro) => {
   console.error(`\n✖ ${erro?.message || erro}`);
   process.exit(1);
 });
-// --------------------------------------------------------------------------- IA
-// A traducao literal e o que permite COMPARAR: portugues x grego nao da numero.
-// A entrada vem transliterada (byztxt usa letras latinas: h=η w=ω f=φ c=χ y=θ x=ξ q=ψ v=ν).
-async function traduzirLote(chave, itens) {
-  const linhas = itens.map((v) => v.ordem + ':' + v.capitulo + ':' + v.versiculo + '\t' + v.transliteracao).join('\n');
-  const resposta = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + chave },
-    body: JSON.stringify({
-      model: 'openai/gpt-oss-20b',
-      temperature: 0,
-      max_tokens: 8000,
-      response_format: { type: 'json_object' },
-      messages: [
-        {
-          role: 'system',
-          content: 'Voce traduz grego do Textus Receptus para o portugues de forma ESTRITAMENTE LITERAL, palavra por palavra, mantendo a ordem do original grego (mesmo que soe estranho). O texto de entrada vem TRANSLITERADO em letras latinas (h=η, w=ω, f=φ, c=χ, y=θ, x=ξ, q=ψ, v=ν final). Nao interprete, nao comente, nao coloque numeros de versiculo no texto. Responda SOMENTE um objeto JSON cujas chaves sao exatamente as referencias recebidas.',
-        },
-        { role: 'user', content: 'Traduza literalmente cada linha:\n' + linhas },
-      ],
-    }),
-  });
-  if (!resposta.ok) throw new Error('IA respondeu ' + resposta.status);
-  const json = await resposta.json();
-  const conteudo = (json && json.choices && json.choices[0] && json.choices[0].message && json.choices[0].message.content) || '{}';
-  try {
-    return JSON.parse(conteudo);
-  } catch {
-    return {};
-  }
-}
+// ---------------------------------------------------------------------------
+// NOTA (importante): as colunas `texto_grego` e `traducao_literal` ficam VAZIAS
+// aqui de propósito.
+//   • `texto_grego`: a base pública do byztxt é TRANSLITERADA (letras latinas).
+//     Converter para grego "no escuro" poderia grafar errado o texto sagrado —
+//     melhor deixar vazio e mostrar a transliteração (que é o dado real).
+//   • `traducao_literal`: gerar por IA foi TESTADO e REPROVADO (alucinações:
+//     “κλητός” saiu como “filho de Cleto”). A comparação “% de diferença com o
+//     Textus” só entra quando existir um texto português fiel ao TR — de fonte
+//     humana e confiável. Até lá o app mostra transliteração + Strong, e a
+//     linha “Diferença do Textus Receptus” simplesmente não aparece.
+// ---------------------------------------------------------------------------
 
-let espera = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function gerarLiterais(itens, chave) {
-  const feitos = existsSync(CHECKPOINT) ? JSON.parse(readFileSync(CHECKPOINT, 'utf8')) : {};
-  const ref = (v) => v.ordem + ':' + v.capitulo + ':' + v.versiculo;
-  const faltam = itens.filter((v) => !feitos[ref(v)]);
-  console.log('• traducao literal: ' + Object.keys(feitos).length + ' prontas · ' + faltam.length + ' faltando');
-  const TAM = 40; // lotes maiores = menos requisições (o limite é por minuto)
-  for (let i = 0; i < faltam.length; i += TAM) {
-    const lote = faltam.slice(i, i + TAM);
-    for (let tentativa = 1; tentativa <= 3; tentativa += 1) {
-      try {
-        // eslint-disable-next-line no-await-in-loop
-        const resposta = await traduzirLote(chave, lote);
-        for (const v of lote) {
-          const texto = resposta[ref(v)];
-          if (typeof texto === 'string' && texto.trim()) feitos[ref(v)] = texto.trim();
-        }
-        break;
-      } catch (erro) {
-        if (tentativa === 3) console.warn('  lote ' + i + ' falhou: ' + (erro && erro.message ? erro.message : erro));
-        // eslint-disable-next-line no-await-in-loop
-        else await espera(6000 * tentativa);
-      }
-    }
-    if (i % (TAM * 5) === 0) {
-      writeFileSync(CHECKPOINT, JSON.stringify(feitos), 'utf8');
-      console.log('  ' + (i + lote.length) + '/' + faltam.length + ' · ' + Object.keys(feitos).length + ' prontas');
-    }
-    // eslint-disable-next-line no-await-in-loop
-    await espera(20000); // limita por TOKENS/minuto da IA (cota gratuita)
-  }
-  writeFileSync(CHECKPOINT, JSON.stringify(feitos), 'utf8');
-  return feitos;
-}
