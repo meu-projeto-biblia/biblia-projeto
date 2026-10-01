@@ -15,10 +15,14 @@
  *      volta ao capítulo de origem, nunca direto para a tela inicial); nos chips
  *      do fim do capítulo a rota EMPILHA (mesmo efeito para quem lê);
  *    • memória de posição POR CAPÍTULO (src/utils/device.js): virar a página e
- *      voltar cai no mesmo versículo (limite de 60 capítulos, LRU).
+ *      voltar cai no mesmo versículo (limite de 60 capítulos, LRU);
+ *    • estado da GAVETA (src/utils/gavetaEstado.js): ✕ fecha sempre; “voltar” da
+ *      pessoa anda passo a passo (sub-tela → opções → fecha). É a matriz que
+ *      impede “consertar um e quebrar o outro”.
  * ============================================================================
  */
 import { criarNavegacao } from '../src/utils/historico.js';
+import { criarEstadoDaGaveta } from '../src/utils/gavetaEstado.js';
 import {
   salvarPosicaoDoCapitulo,
   getPosicaoDoCapitulo,
@@ -162,41 +166,26 @@ console.log('--- 4) gaveta inferior participa do voltar ---');
   verificar('quando a gaveta trata o “voltar”, o nav não dispara back() extra',
     t.voltasDeHistorico() === 0, String(t.voltasDeHistorico()));
 
-  // Gaveta numa sub-tela (Referências/Similaridade/Estudar): o primeiro “voltar”
-  // devolve as OPÇÕES (sem tocar no histórico) e o segundo fecha a gaveta.
+  // Gaveta numa sub-tela (Referências/Similaridade/Estudar): QUEM DECIDE é o
+  // estado da gaveta (src/utils/gavetaEstado.js — matriz completa na §12).
+  // Aqui só garantimos que a navegação respeita a decisão da camada.
   const t3 = criarFake('#/livro/19/23');
-  let subTela = true;
-  let gavetaAberta = true;
-  let voltasNaSub = 0;
+  let passos = 0;
+  let aberta3 = true;
   t3.nav.registrarCamada({
     fechar: () => {
-      if (!gavetaAberta) return false;
-      if (subTela) {
-        subTela = false; // devolveu as opções
-        voltasNaSub += 1;
-        return true;
-      }
-      gavetaAberta = false;
+      if (!aberta3) return false;
+      passos += 1; // 1º passo devolve as opções; 2º fecha a gaveta
+      if (passos === 2) aberta3 = false;
       return true;
     },
-    fecharViaHistorico: () => {
-      if (!gavetaAberta) return false;
-      if (subTela) {
-        subTela = false;
-        voltasNaSub += 1;
-        return true;
-      }
-      gavetaAberta = false;
-      return true;
-    },
+    fecharViaHistorico: () => false,
   });
-  const passo1 = t3.nav.voltar();
-  verificar('com sub-tela aberta o “‹” devolve as opções (gaveta continua)',
-    passo1 === 'gaveta' && voltasNaSub === 1 && gavetaAberta, `${passo1} ${voltasNaSub}`);
-  verificar('devolver as opções não mexe no histórico',
-    t3.voltasDeHistorico() === 0, String(t3.voltasDeHistorico()));
-  const passo2 = t3.nav.voltar();
-  verificar('o próximo “‹” fecha a gaveta', passo2 === 'gaveta' && !gavetaAberta, passo2);
+  const p1 = t3.nav.voltar();
+  verificar('gaveta em sub-tela: 1º “‹” devolve as opções (gaveta continua)',
+    p1 === 'gaveta' && aberta3, `${p1} ${aberta3}`);
+  const p2 = t3.nav.voltar();
+  verificar('gaveta em sub-tela: 2º “‹” fecha a gaveta', p2 === 'gaveta' && !aberta3, p2);
 
   // Agora o cenário do botão físico do Android com a gaveta aberta:
   const t2 = criarFake('#/livro/19/23');
@@ -381,6 +370,43 @@ console.log('--- 11) memória de posição POR CAPÍTULO (virar a página e volt
   }
   const total = Object.keys(getPosicoesPorCapitulo()).length;
   verificar('memória limitada aos 60 capítulos mais recentes', total <= 60, String(total));
+}
+
+console.log('--- 12) gaveta: matriz do estado (✕ fecha; “voltar” da pessoa anda passo a passo) ---');
+{
+  // Cobre exatamente o que quebrou nas últimas rodadas: ✕ devolvendo as opções
+  // em vez de fechar, e “voltar” fechando tudo em vez de andar um passo.
+  const g = criarEstadoDaGaveta();
+  verificar('começa fechada, nas opções', !g.estaAberta() && g.vista() === 'acoes', g.descricao());
+
+  g.abrir();
+  verificar('abrir sempre começa nas OPÇÕES', g.estaAberta() && g.vista() === 'acoes', g.descricao());
+  g.mostrarSubTela();
+  verificar('sub-tela marcada', g.vista() === 'sub', g.descricao());
+
+  // ✕ (gesto de fechar) numa sub-tela → FECHA (não devolve as opções!)
+  verificar('✕ pede a volta ao histórico (uma vez)', g.pedirFechamento() === true);
+  verificar('✕ repetido é ignorado (não consome 2 entradas)', g.pedirFechamento() === false);
+  verificar('o popstate do ✕ FECHA a gaveta', g.consumirPop() === 'fechar' && !g.estaAberta(), g.descricao());
+
+  // “voltar” da pessoa (Android) numa sub-tela → devolve as OPÇÕES
+  g.abrir();
+  g.mostrarSubTela();
+  verificar('voltar da pessoa numa sub-tela devolve as OPÇÕES',
+    g.consumirPop() === 'voltar-as-opcoes' && g.estaAberta() && g.vista() === 'acoes', g.descricao());
+  verificar('o próximo voltar fecha a gaveta', g.consumirPop() === 'fechar' && !g.estaAberta(), g.descricao());
+  verificar('popstate com a gaveta fechada não faz nada', g.consumirPop() === 'nada', g.descricao());
+
+  // Fechamento sem histórico (clique numa referência que troca de capítulo)
+  g.abrir();
+  g.mostrarSubTela();
+  g.marcarFechada();
+  verificar('fechar sem histórico limpa a vista', !g.estaAberta() && g.vista() === 'acoes', g.descricao());
+
+  // Abrir de novo depois de tudo: estado limpo
+  g.abrir();
+  verificar('reabrir volta às opções, sem pedido pendente',
+    g.estaAberta() && g.vista() === 'acoes' && !g.pedidoDeFechamentoPendente(), g.descricao());
 }
 
 console.log(`\n════════ ${ok} verificações OK · ${falhas} falhas ════════`);

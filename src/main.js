@@ -486,27 +486,19 @@ const nav = criarNavegacao({
   aoVoltarSemTrilha: () => toast('Você já está na tela inicial', 'info', 1600),
 });
 
-// A gaveta inferior participa do “voltar”: primeiro devolve as OPÇÕES (quando
-// está numa sub-tela: Referências/Similaridade/Estudar) e só depois fecha, sem
-// sair da tela.
+// A gaveta inferior participa do “voltar” — e a regra é UMA por gesto:
+//   • “‹” e botão do Android  → passo a passo (sub-tela → opções → fecha)
+//   • ✕, fundo, Esc, arrastar → fecha de uma vez (ver BottomSheet/gavetaEstado)
+// Toda a decisão mora em `sheet` (src/utils/gavetaEstado.js, com testes); aqui
+// só ligamos a navegação a ela.
 nav.registrarCamada({
   fechar: () => {
     if (!sheet.estaAberto()) return false;
-    if (sheet.voltarUmaCamada?.()) return true; // sub-tela → opções (histórico intacto)
-    sheet.fechar(); // a própria gaveta desfaz sua entrada no histórico
+    if (sheet.voltarParaOpcoes?.()) return true; // sub-tela → opções (histórico intacto)
+    sheet.fechar(); // sem sub-tela: fecha (desfazendo a entrada da gaveta)
     return true;
   },
-  fecharViaHistorico: () => {
-    if (!sheet.estaAberto()) return false;
-    if (sheet.voltarUmaCamada?.()) {
-      // O sistema JÁ consumiu a entrada da gaveta: re-arma, para que o próximo
-      // “voltar” feche a gaveta (em vez de sair da tela).
-      sheet.empilharEntradaNoHistorico?.();
-      return true;
-    }
-    sheet.fechar({ viaHistorico: true });
-    return true;
-  },
+  fecharViaHistorico: () => sheet.fecharPeloSistema?.() === true,
 });
 
 const navegar = (hash, opcoes) => nav.ir(hash, opcoes);

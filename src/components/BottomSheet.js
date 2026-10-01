@@ -5,6 +5,20 @@
  *  Ações: ★ Favoritar (UUID local) · ✨ Estudar (aiService com failover) ·
  *  ⚖ Similaridade (Textus Receptus / pg_trgm) · 🔗 Referências · ⧉ Copiar
  *  + linha “Cor”: marca o versículo (favorito com cor — paleta do schema).
+ *
+ *  ---------------------------------------------------------------------------
+ *  QUEM FAZ O QUÊ (a regra que evita “consertar um e quebrar o outro”)
+ *
+ *  • ✕ do cabeçalho · toque no fundo · Esc · arrastar para baixo
+ *      → FECHAR a gaveta, SEMPRE. Mesmo numa sub-tela: nunca devolve as opções.
+ *  • “‹” da barra do app · botão físico do Android
+ *      → PASSO A PASSO: sub-tela → opções → fecha → (o histórico segue sozinho).
+ *  • Clique numa referência/passagem que NAVEGA
+ *      → fecha e vai para o destino; a rota nova SUBSTITUI a entrada da gaveta,
+ *        então o “voltar” cai no capítulo de onde a pessoa clicou.
+ *
+ *  A decisão (quem pediu: a gaveta ou a pessoa?) mora em
+ *  `src/utils/gavetaEstado.js`, com testes — este arquivo só desenha e chama.
  * ============================================================================
  */
 import { el, limpar, markdownSimples, toast } from '../utils/dom.js';
@@ -18,6 +32,7 @@ import {
 } from '../services/bibliaService.js';
 import { enviarRequisicaoEstudo } from '../services/aiService.js';
 import { getUserId } from '../utils/device.js';
+import { criarEstadoDaGaveta } from '../utils/gavetaEstado.js';
 
 /** Paleta aceita pelo schema (`favoritos.cor`). */
 const CORES = [
@@ -30,7 +45,11 @@ const CORES = [
 
 /**
  * Cria a gaveta (marcação já existente no index.html) e liga os comportamentos.
- * @returns {{ abrir: Function, fechar: Function, estaAberto: Function, anexarAcoesExtras: Function }}
+ * @returns {{
+ *   abrir: Function, fechar: Function, estaAberto: Function,
+ *   voltarParaOpcoes: Function, fecharPeloSistema: Function,
+ *   anexarAcoesExtras: Function, usuarioAnonimo: string
+ * }}
  */
 export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudou, corDoVersiculo } = {}) {
   const sheet = document.getElementById('bottom-sheet');
@@ -43,13 +62,17 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
 
   let contexto = null; // { versiculo, referencia }
   let acoesExtras = [];
-  let entradaNoHistorico = false; // gaveta empilha 1 entrada para o "voltar" do sistema
-  // Qual tela a gaveta está mostrando: as OPÇÕES (grade + cor) ou uma sub-tela
-  // (Referências / Similaridade / Estudar). O “voltar” com sub-tela aberta
-  // devolve as opções; só o próximo “voltar” fecha a gaveta.
-  let vista = 'acoes'; // 'acoes' | 'sub'
+  let entradaNoHistorico = false; // a gaveta tem 1 entrada no histórico? (para o voltar do sistema)
+  const gaveta = criarEstadoDaGaveta(); // aberta? nas opções ou numa sub-tela? (com testes)
 
   // ------------------------------------------------------------ abrir / fechar
+  /**
+   * Abre a gaveta para um versículo.
+   * Por quê empilha entrada no histórico: sem ela, o “voltar” do Android sairia
+   * do app em vez de fechar a gaveta (bug antigo, item 36 do README).
+   * Por quê `gaveta.abrir()` sempre zera a vista: a gaveta reabre nas OPÇÕES —
+   * ninguém quer cair no meio das referências do versículo anterior.
+   */
   function abrir({ versiculo, referencia }) {
     contexto = { versiculo, referencia };
     titulo.textContent = referencia || 'Versículo';
@@ -63,28 +86,44 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
     });
     document.body.style.overflow = 'hidden';
 
-    // Empilha uma entrada: o botão físico do Android fecha a gaveta.
     empilharEntradaNoHistorico();
+    gaveta.abrir();
     renderizarConteudo();
   }
 
   /**
-   * Fecha a gaveta.
+   * Pede o fechamento da gaveta (ponto de entrada de ✕, fundo, Esc e arrastar —
+   * e de `nav.voltar()`, quando não há sub-tela para devolver).
+   *
+   * Por quê passa pelo histórico em vez de só esconder: o popstate confirma a
+   * volta e a trilha fica limpa (sem entrada fantasma que “engole” um toque).
+   *
    * @param {{ viaHistorico?: boolean, semVoltarNoHistorico?: boolean }} opcoes
-   *   viaHistorico=true quando o fechamento veio do popstate (não mexe no
-   *   histórico de novo).
-   *   semVoltarNoHistorico=true quando QUEM fechou já usou a entrada da gaveta:
-   *   é o caso do clique numa referência que navega — a rota nova SUBSTITUI a
-   *   entrada da gaveta, então nada de `history.back()` aqui (um “voltar”
-   *   pendente + a troca de rota deixava o app mostrando o destino com o
-   *   histórico parado no capítulo de origem: o “voltar” caía na tela inicial).
+   *   viaHistorico=true          → quem fechou foi o popstate (não mexe em nada).
+   *   semVoltarNoHistorico=true  → a entrada já foi usada pela própria navegação
+   *     (clique numa referência que troca de capítulo: a rota SUBSTITUI a
+   *     entrada da gaveta). Pedir `history.back()` aqui desalinhava tela e
+   *     histórico — era o bug de “voltar cai na tela inicial”.
    */
   function fechar({ viaHistorico = false, semVoltarNoHistorico = false } = {}) {
-    if (!viaHistorico && !semVoltarNoHistorico && entradaNoHistorico) {
-      // Deixa o popstate concluir o fechamento: mantém o histórico limpo.
-      history.back();
+    if (!gaveta.estaAberta()) return; // já fechou (ou está fechando): ignora
+    if (viaHistorico || semVoltarNoHistorico || !entradaNoHistorico) {
+      fecharDeFato();
       return;
     }
+    // Gesto de fechar: pede a volta UMA vez; toques repetidos são ignorados
+    // (dois `history.back()` seguidos consumiriam o capítulo de trás junto).
+    if (!gaveta.pedirFechamento()) return;
+    history.back();
+  }
+
+  /**
+   * Esconde a gaveta de fato (parte comum de TODO fechamento, venha de onde vier).
+   * Por quê separado: o fechamento tem dois caminhos (imediato ou via popstate) e
+   * os dois precisam deixar o mesmo estado final — entrada solta, estado limpo.
+   */
+  function fecharDeFato() {
+    gaveta.marcarFechada();
     entradaNoHistorico = false;
     backdrop.dataset.aberto = 'false';
     sheet.dataset.aberto = 'false';
@@ -96,9 +135,10 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
     }, 240);
   }
 
-  const estaAberto = () => !sheet.hidden;
+  /** A gaveta está aberta? (usado pela navegação para saber se ela participa do “voltar”). */
+  const estaAberto = () => gaveta.estaAberta();
 
-  /** Garante (uma vez) a entrada da gaveta no histórico. */
+  /** Garante (uma vez) a entrada da gaveta no histórico (ver `abrir`). */
   function empilharEntradaNoHistorico() {
     if (entradaNoHistorico) return false;
     try {
@@ -112,14 +152,41 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
   }
 
   /**
-   * “Voltar” de dentro da gaveta: se ela está numa sub-tela (Referências,
-   * Similaridade ou Estudar), devolve as OPÇÕES e avisa que tratou — o
-   * histórico NÃO é consumido (a entrada da gaveta fica onde está, e o próximo
-   * “voltar” é que fecha). Devolve false quando já está nas opções.
+   * “Voltar” da PESSOA com a gaveta aberta (“‹” ou botão do Android), passo 1:
+   * se a gaveta está numa sub-tela (Referências/Similaridade/Estudar), devolve
+   * as OPÇÕES.
+   * Por quê não mexe no histórico: a entrada da gaveta continua onde está, então
+   * o PRÓXIMO “voltar” é que fecha a gaveta (em vez de pular para a tela anterior).
+   * @returns {boolean} true quando devolveu as opções (a navegação para aqui).
    */
-  function voltarUmaCamada() {
-    if (vista !== 'sub') return false;
+  function voltarParaOpcoes() {
+    if (!gaveta.estaAberta() || gaveta.vista() !== 'sub') return false;
     renderizarConteudo(); // volta para a grade de ações + linha “Cor”
+    return true;
+  }
+
+  /**
+   * Chegou um `popstate`: o histórico JÁ consumiu a entrada da gaveta.
+   * Por quê existe: o resultado depende de QUEM pediu a volta —
+   *   • a própria gaveta (✕/fundo/Esc/arrastar) → FECHA (nunca devolve as opções);
+   *   • a pessoa (botão do Android) numa sub-tela → devolve as OPÇÕES e RE-ARMA
+   *     a entrada (sem isso, o próximo “voltar” sairia da tela em vez de fechar).
+   * @returns {boolean} true quando a gaveta tratou (a navegação não repinta a rota).
+   */
+  function fecharPeloSistema() {
+    // O sistema JÁ consumiu a entrada da gaveta: o registro local acompanha —
+    // é o que permite re-armar de verdade na volta passo-a-passo (senão a
+    // gaveta acharia que ainda tem entrada para desfazer e o 2º “voltar”
+    // sairia da tela em vez de fechar).
+    entradaNoHistorico = false;
+    const acao = gaveta.consumirPop();
+    if (acao === 'nada') return false;
+    if (acao === 'voltar-as-opcoes') {
+      renderizarConteudo();
+      empilharEntradaNoHistorico();
+      return true;
+    }
+    fecharDeFato();
     return true;
   }
 
@@ -165,7 +232,7 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
 
   // ---------------------------------------------------------------- conteúdo
   function renderizarConteudo() {
-    vista = 'acoes'; // o conteúdo padrão da gaveta SÃO as opções
+    gaveta.mostrarAcoes(); // desenhar o conteúdo padrão = estar nas OPÇÕES
     limpar(corpo);
     const { versiculo, referencia } = contexto || {};
     if (!versiculo) return;
@@ -215,7 +282,7 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
         ]);
         limpar(corpo);
         corpo.append(base);
-        vista = 'sub'; // sub-tela: o “voltar” devolve as opções primeiro
+        gaveta.mostrarSubTela(); // sub-tela: o “voltar” devolve as opções antes de fechar
 
         if (textus?.textus) {
           const tr = textus.textus;
@@ -319,7 +386,7 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
         mostrarCarregando('Carregando referências cruzadas…');
         const { referencias, origem } = await buscarReferencias(versiculo.id);
         limpar(corpo);
-        vista = 'sub'; // sub-tela: o “voltar” devolve as opções primeiro
+        gaveta.mostrarSubTela(); // sub-tela: o “voltar” devolve as opções antes de fechar
         corpo.append(
           grade,
           el('div', { class: 'section-title' },
@@ -399,11 +466,16 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
   }
 
   // ------------------------------------------------------------------ estudar
-  /** Painel de estudo: monta a pergunta, dispara o failover e mostra o rastro. */
+  /**
+   * Painel de estudo (IA): monta a pergunta, dispara o failover e mostra o rastro.
+   * Por quê o rastro em linguagem simples: a resposta pode passar por tentativas
+   * (⏳/🔁/✅) e quem lê não precisa ver nome de chave, modelo ou “failover” —
+   * esses detalhes ficam em Ajustes → Configurações técnicas.
+   */
   async function abrirEstudo(versiculo, referencia) {
     const perguntaPadrao = `Explique ${referencia} em profundidade, destacando contexto e aplicação.`;
     limpar(corpo);
-    vista = 'sub'; // sub-tela: o “voltar” devolve as opções primeiro
+    gaveta.mostrarSubTela(); // sub-tela: o “voltar” devolve as opções antes de fechar
 
     const estado = el('div', { class: 'estudo' },
       el('span', { class: 'estudo__badge' }, 'Consultando…'),
@@ -464,7 +536,11 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
   }
 
   // ------------------------------------------------------------- linha “Cor”
-  /** Paleta de marcação: pinta o versículo (favorito com cor). */
+  /**
+   * Paleta de marcação do versículo.
+   * Por quê a cor vive no FAVORITO: o schema guarda `favoritos.cor` — marcar uma
+   * cor cria/atualiza o favorito (e o ✕ da linha remove a marcação).
+   */
   function linhaDeCores(versiculo, referencia) {
     const atual = corDoVersiculo?.(Number(versiculo.id)) || null;
     const aplicar = async (cor) => {
@@ -500,11 +576,21 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
   }
 
   // ----------------------------------------------------------------- helpers
+  /**
+   * Mostra “Carregando…” no lugar do conteúdo.
+   * Por quê: dá resposta imediata ao toque — a consulta (rede/banco) pode demorar,
+   * e sem isso a gaveta parecia travada.
+   */
   function mostrarCarregando(texto) {
     limpar(corpo);
     corpo.append(el('p', { class: 'item-lista__meta' }, texto));
   }
 
+  /**
+   * Cria um botão da grade de ações (ícone + rótulo + handler).
+   * Por quê uma fábrica: as ações têm a mesma cara e o mesmo comportamento de
+   * toque — assim ninguém esquece de ligar o clique nem de usar o rótulo certo.
+   */
   function botaoAcao(icone, rotulo, executar) {
     const botao = el('button', { class: 'acao', type: 'button' },
       el('span', { class: 'acao__icone', 'aria-hidden': 'true' }, icone),
@@ -518,10 +604,10 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
     abrir,
     fechar,
     estaAberto,
-    /** Volta de uma sub-tela para as opções (usado pelo “voltar”). */
-    voltarUmaCamada,
-    /** Re-arma a entrada da gaveta no histórico (o sistema consumiu a anterior). */
-    empilharEntradaNoHistorico,
+    /** Passo 1 do “voltar” da pessoa: sub-tela → opções (ver a função). */
+    voltarParaOpcoes,
+    /** Trata o popstate: ✕ fecha; voltar do Android anda passo a passo. */
+    fecharPeloSistema,
     anexarAcoesExtras: (acoes) => {
       acoesExtras = Array.isArray(acoes) ? acoes : [];
     },
