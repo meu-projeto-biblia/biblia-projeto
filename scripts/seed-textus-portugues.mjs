@@ -35,7 +35,7 @@ const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FONTE_PT = path.join(RAIZ, '.cache', 'pt_aa.json');
 const FONTE_TXT = path.join(RAIZ, '.cache', 'almeida-ltr.txt');
 const CSV = path.join(RAIZ, '.cache', 'textus-portugues.csv');
-const NOTA = 'Almeida (edição atualizada) — leitura baseada no Textus Receptus · comparação';
+const NOTA = 'Almeida (edição atualizada) — referência de comparação';
 
 const env = { ...process.env };
 for (const arquivo of ['.env', '.env.local']) {
