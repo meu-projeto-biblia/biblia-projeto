@@ -675,19 +675,20 @@ function restaurarPosicaoDeLeitura(livro) {
   });
 }
 
-async function abrirLivro(livro, capitulo = 1) {
+async function abrirLivro(livro, capitulo = 1, { novaEntrada = false } = {}) {
+  const jaNoLeitor = rotaAtual().nome === 'leitor';
+  // Salva onde a pessoa estava ANTES de mexer no capítulo (a posição usa o
+  // capítulo atual — gravar depois guardaria o capítulo errado).
+  if (jaNoLeitor) guardarPosicaoDeLeitura();
   estado.livro = livro;
   estado.capitulo = Math.max(1, Math.min(Number(livro.total_capitulos), Number(capitulo) || 1));
-  // Primeira entrada do leitor empilha (voltar = tela anterior). Se já estamos
-  // lendo (ex.: pulo por referência dentro da gaveta), substitui — nunca
-  // empilha leitor sobre leitor.
+  // Primeira entrada do leitor empilha (voltar = tela anterior). Troca de
+  // capítulo dentro do leitor SUBSTITUI — nunca leitor sobre leitor —, mas um
+  // pulo por referência vindo de fora da gaveta (chips no fim do capítulo)
+  // EMPILHA: o “voltar” precisa cair no capítulo de onde a referência foi aberta.
   const hash = `#/livro/${livro.id}/${estado.capitulo}`;
-  if (rotaAtual().nome === 'leitor') {
-    guardarPosicaoDeLeitura(); // antes de trocar de livro, salva o que estava lendo
-    substituir(hash);
-  } else {
-    empilhar(hash);
-  }
+  if (jaNoLeitor && !novaEntrada) substituir(hash);
+  else empilhar(hash);
   await renderLeitor({ restaurarPosicao: true });
 }
 
@@ -766,7 +767,8 @@ async function renderLeitor({ restaurarPosicao = false } = {}) {
     onCapituloDesmarcado: () => desmarcarCapitulo(),
     onMudarCapitulo: (delta) => irCapitulo(delta),
     onIrCapitulo: (numero) => irParaCapituloNumero(numero),
-    onAbrirReferencia: (destino) => irParaVersiculo(destino),
+    // Referências do capítulo (chips no fim da leitura): pulo EMPILHA a rota.
+    onAbrirReferencia: (destino) => irParaVersiculo(destino, { novaEntrada: true }),
   });
 
   // Referências do capítulo: chega depois (sem travar a leitura) e entra no
@@ -846,10 +848,10 @@ async function irCapitulo(delta) {
     return;
   }
 
+  guardarPosicaoDeLeitura(); // salva ONDE estava antes de virar o capítulo
   estado.capitulo = destino;
   // Substitui a entrada do leitor: o “voltar” cai na tela anterior (Home…),
   // em vez de ficar andando capítulo por capítulo.
-  guardarPosicaoDeLeitura(); // salva ONDE estava antes de virar o capítulo
   substituir(`#/livro/${livro.id}/${destino}`);
   await renderLeitor();
   window.scrollTo({ top: 0 });
@@ -868,16 +870,27 @@ async function irParaCapituloNumero(numero) {
   window.scrollTo({ top: 0 });
 }
 
-/** Abre (ou apenas destaca) um versículo vindo de busca/similaridade. */
-async function irParaVersiculo(versiculo) {
-  if (!versiculo?.livro_id) return;
+/**
+ * Abre (ou apenas destaca) um versículo vindo de busca/similaridade/referência.
+ * @param {object} versiculo item com livro_id/capitulo/id
+ * @param {{ novaEntrada?: boolean }} opcoes
+ *   novaEntrada=true EMPILHA a rota — usado no pulo por referência fora da
+ *   gaveta (chips do fim do capítulo), para o “voltar” voltar ao capítulo de
+ *   onde a pessoa clicou. Dentro da gaveta a rota SUBSTITUI a entrada da
+ *   gaveta (ela já está no histórico esperando ser consumida).
+ * @returns {Promise<boolean>} true se NAVEGOU (mudou de lugar) — quem chamou
+ *   precisa saber para não mexer no histórico de novo.
+ */
+async function irParaVersiculo(versiculo, { novaEntrada = false } = {}) {
+  if (!versiculo?.livro_id) return false;
   const livro = estado.livros.find((l) => Number(l.id) === Number(versiculo.livro_id));
-  if (!livro) return;
+  if (!livro) return false;
 
   const mesmoLugar =
     Number(livro.id) === Number(estado.livro?.id) && Number(versiculo.capitulo) === Number(estado.capitulo);
-  if (!mesmoLugar) await abrirLivro(livro, versiculo.capitulo);
+  if (!mesmoLugar) await abrirLivro(livro, versiculo.capitulo, { novaEntrada });
   destacarVersiculo(versiculo.id);
+  return !mesmoLugar;
 }
 
 function destacarVersiculo(id) {

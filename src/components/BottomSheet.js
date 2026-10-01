@@ -73,11 +73,17 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
 
   /**
    * Fecha a gaveta.
-   * @param {{ viaHistorico?: boolean }} opcoes  viaHistorico=true quando o
-   *   fechamento veio do popstate (não mexe no histórico de novo).
+   * @param {{ viaHistorico?: boolean, semVoltarNoHistorico?: boolean }} opcoes
+   *   viaHistorico=true quando o fechamento veio do popstate (não mexe no
+   *   histórico de novo).
+   *   semVoltarNoHistorico=true quando QUEM fechou já usou a entrada da gaveta:
+   *   é o caso do clique numa referência que navega — a rota nova SUBSTITUI a
+   *   entrada da gaveta, então nada de `history.back()` aqui (um “voltar”
+   *   pendente + a troca de rota deixava o app mostrando o destino com o
+   *   histórico parado no capítulo de origem: o “voltar” caía na tela inicial).
    */
-  function fechar({ viaHistorico = false } = {}) {
-    if (!viaHistorico && entradaNoHistorico) {
+  function fechar({ viaHistorico = false, semVoltarNoHistorico = false } = {}) {
+    if (!viaHistorico && !semVoltarNoHistorico && entradaNoHistorico) {
       // Deixa o popstate concluir o fechamento: mantém o histórico limpo.
       history.back();
       return;
@@ -259,9 +265,16 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
             el('button', {
               class: 'item-lista',
               type: 'button',
-              onclick: () => {
-                fechar();
-                onAbrirVersiculo?.(r);
+              onclick: async () => {
+                // Mesma regra das referências: navega primeiro; a rota substitui
+                // a entrada da gaveta e o “voltar” volta para onde a pessoa lia.
+                let navegou = false;
+                try {
+                  navegou = (await onAbrirVersiculo?.(r)) === true;
+                } catch {
+                  navegou = false; // erro ao abrir o destino: fecha a gaveta mesmo assim
+                }
+                fechar(navegou ? { semVoltarNoHistorico: true } : {});
               },
             },
               el('span', { class: 'item-lista__ref' },
@@ -304,9 +317,17 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
               class: 'item-lista',
               type: destino ? 'button' : null,
               onclick: destino
-                ? () => {
-                    fechar();
-                    onAbrirVersiculo?.(destino);
+                ? async () => {
+                    // Navega PRIMEIRO: a rota nova substitui a entrada da gaveta
+                    // e o “voltar” do sistema cai na referência anterior (o
+                    // capítulo de onde a pessoa clicou) — e não na tela inicial.
+                    let navegou = false;
+                    try {
+                      navegou = (await onAbrirVersiculo?.(destino)) === true;
+                    } catch {
+                      navegou = false; // erro ao abrir o destino: fecha a gaveta mesmo assim
+                    }
+                    fechar(navegou ? { semVoltarNoHistorico: true } : {});
                   }
                 : null,
             },

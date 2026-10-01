@@ -10,7 +10,10 @@
  *    • raiz do app preservada ao substituir (deep link nunca “cai fora”);
  *    • “‹” fecha a gaveta → volta na trilha → vai para a Home → avisa;
  *    • popstate do sistema fecha camada sem repintar a rota;
- *    • navegação com replace não cresce a trilha.
+ *    • navegação com replace não cresce a trilha;
+ *    • pulo por REFERÊNCIA: na gaveta a rota substitui a entrada dela (o “voltar”
+ *      volta ao capítulo de origem, nunca direto para a tela inicial); nos chips
+ *      do fim do capítulo a rota EMPILHA (mesmo efeito para quem lê).
  * ============================================================================
  */
 import { criarNavegacao } from '../src/utils/historico.js';
@@ -31,6 +34,7 @@ const verificar = (nome, condicao, extra = '') => {
 function fakeJanela(hashInicial = '#/') {
   const pilha = [{ state: null, hash: hashInicial }];
   let indice = 0;
+  let voltas = 0;
   const janela = {
     location: {
       get hash() {
@@ -47,6 +51,7 @@ function fakeJanela(hashInicial = '#/') {
         pilha[indice] = { state, hash: url };
       },
       back() {
+        voltas += 1;
         if (indice > 0) indice -= 1;
       },
       get state() {
@@ -62,6 +67,8 @@ function fakeJanela(hashInicial = '#/') {
     hash: () => pilha[indice].hash,
     estado: () => pilha[indice].state,
     tamanho: () => indice + 1,
+    /** Quantos history.back() foram pedidos (um “voltar” pendente desalinha a tela). */
+    voltasDeHistorico: () => voltas,
     /** Evento popstate do estado ATUAL (uso após nav.voltar(), que já voltou). */
     eventoAtual: () => ({ state: pilha[indice].state }),
     /** Simula o botão físico do Android: volta 1 posição e devolve o popstate. */
@@ -162,6 +169,54 @@ console.log('--- 4) gaveta inferior participa do voltar ---');
   const retorno = t2.nav.aoPop({ state: { app: true, rota: '#/livro/19/23' } });
   verificar('popstate fecha a gaveta sem repintar a rota', retorno === 'camada-fechada' && viaHist === 1, retorno);
   verificar('nenhum render extra foi disparado', t2.renders.length === 0, String(t2.renders.length));
+}
+
+console.log('--- 8) pulo por REFERÊNCIA (gaveta): o “voltar” volta para onde a pessoa lia ---');
+{
+  // Como o app faz: Home → leitor (EMPILHA) → gaveta (pushState cru, na mesma URL).
+  const t = criarFake('#/');
+  t.nav.ir('#/livro/40/5');
+  t.janela.history.pushState({ biblia: 'gaveta' }, '', '#/livro/40/5');
+
+  // Clique numa referência que LEVA a outro lugar: a rota SUBSTITUI a entrada da
+  // gaveta. Nada de history.back() aqui — era o “voltar” pendente somado à troca
+  // de rota que deixava a tela no destino com o histórico na origem (e o
+  // primeiro “‹” caía na tela inicial dos livros).
+  t.nav.substituir('#/livro/45/3');
+  verificar('nenhum “voltar” pendente ao navegar pela gaveta',
+    t.voltasDeHistorico() === 0, String(t.voltasDeHistorico()));
+  verificar('a entrada da gaveta virou a rota de destino (sem duplicar entrada)',
+    t.estado()?.rota === '#/livro/45/3' && !t.estado()?.biblia && t.tamanho() === 3,
+    `${JSON.stringify(t.estado())} · tamanho ${t.tamanho()}`);
+
+  const primeira = t.nav.voltar();
+  verificar('“‹” volta ao capítulo de onde a referência foi aberta',
+    primeira === 'historico' && t.hash() === '#/livro/40/5', `${primeira} ${t.hash()}`);
+  const segunda = t.nav.voltar();
+  verificar('só o próximo “‹” cai na tela inicial',
+    segunda === 'historico' && t.hash() === '#/', `${segunda} ${t.hash()}`);
+}
+
+console.log('--- 9) referências do CAPÍTULO (chips no fim da leitura): pulo EMPILHA ---');
+{
+  const t = criarFake('#/');
+  t.nav.ir('#/livro/40/5');
+  t.nav.empilhar('#/livro/45/3'); // novaEntrada=true → empilha
+  verificar('chips empilham (Home + capítulo de origem + destino)',
+    t.tamanho() === 3, String(t.tamanho()));
+  const volta = t.nav.voltar();
+  verificar('“‹” volta ao capítulo de origem (e não à Home)',
+    volta === 'historico' && t.hash() === '#/livro/40/5', `${volta} ${t.hash()}`);
+}
+
+console.log('--- 10) referência no MESMO capítulo: sem navegação, a gaveta desfaz a própria entrada ---');
+{
+  const t = criarFake('#/');
+  t.nav.ir('#/livro/40/5');
+  t.janela.history.pushState({ biblia: 'gaveta' }, '', '#/livro/40/5');
+  t.janela.history.back(); // é o que o fechar() da gaveta faz quando NÃO navegou
+  verificar('gaveta some sozinha e o “‹” segue para a tela anterior',
+    t.voltasDeHistorico() === 1 && t.tamanho() === 2, `${t.voltasDeHistorico()} ${t.tamanho()}`);
 }
 
 console.log('--- 5) replace não cresce a trilha ---');
