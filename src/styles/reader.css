@@ -344,6 +344,13 @@ button.capitulo__posicao[aria-expanded="true"] {
   opacity: 0;
   transition: opacity 0.15s ease;
 }
+/* Lado ESQUERDO: gruda na borda esquerda. A regra base do `.font-rail` tem
+   `right` — sem este `right: auto` a barra ficava com os DOIS lados presos e
+   esticava ao ser levada para a esquerda. */
+.font-rail[data-lado="esquerda"] {
+  right: auto;
+  left: max(8px, var(--safe-left));
+}
 .font-rail[data-lado="direita"]::after { right: 5px; }
 .font-rail[data-lado="esquerda"]::after { left: 5px; }
 .font-rail[data-encostada="true"]::after { opacity: 1; }

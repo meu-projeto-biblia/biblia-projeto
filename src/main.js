@@ -1196,17 +1196,36 @@ function aplicarRecargaPendente() {
   aplicarRecargaAdiada(); // atualização do Service Worker que esperou a leitura
 }
 
+/** Selo da build já aplicada (evita recarregar em laço pelo mesmo selo). */
+const CHAVE_BUILD_APLICADA = 'biblia.buildAplicada';
+
 async function verificarVersaoDoServidor({ recarregar = false } = {}) {
   try {
     const base = import.meta.env.BASE_URL || '/';
-    const resposta = await fetch(`${base}version.json`.replace('//', '/'), { cache: 'no-store' });
+    // O `?b=` fura o cache do CDN: sem ele, dois nós de borda podiam devolver
+    // selos diferentes e o app recarregava “do nada” a cada volta ao app.
+    const url = `${base}version.json?b=${Date.now()}`.replace('//', '/');
+    const resposta = await fetch(url, { cache: 'no-store' });
     if (!resposta.ok) return;
     const { build } = await resposta.json();
+    if (!build) return;
     if (!seloDaBuild) {
       seloDaBuild = build;
       return;
     }
-    if (recarregar && build !== seloDaBuild) recarregarQuandoDer();
+    if (!recarregar || build === seloDaBuild) return;
+    // Atualização de verdade: aplica UMA vez por selo (nada de laço).
+    const jaAplicada = Number(localStorage.getItem(CHAVE_BUILD_APLICADA) || 0);
+    if (jaAplicada === Number(build)) {
+      seloDaBuild = build; // já aplicamos esta build: não insiste
+      return;
+    }
+    try {
+      localStorage.setItem(CHAVE_BUILD_APLICADA, String(build));
+    } catch {
+      /* sem espaço no aparelho: segue */
+    }
+    recarregarQuandoDer();
   } catch {
     /* sem rede ou sem selo — segue offline normalmente */
   }
