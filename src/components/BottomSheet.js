@@ -307,15 +307,20 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
           listaSimilares,
         );
 
-        // 1) Textus Receptus: uma linha só no servidor/aparelho — chega primeiro.
-        buscarTextus({
-          livro_id: versiculo.livro_id,
-          capitulo: versiculo.capitulo,
-          numero: versiculo.numero,
-          texto: versiculo.texto,
-        })
-          .then((textus) => desenharTextus(blocoTextus, textus, versiculo))
-          .catch(() => desenharTextus(blocoTextus, null, versiculo));
+        // 1) Textus Receptus: só o NOVO TESTAMENTO tem (livros 40+). No Antigo
+        //    nem vale a viagem à rede — o bloco já mostra a nota explicando.
+        if (Number(versiculo.livro_id) >= 40) {
+          buscarTextus({
+            livro_id: versiculo.livro_id,
+            capitulo: versiculo.capitulo,
+            numero: versiculo.numero,
+            texto: versiculo.texto,
+          })
+            .then((textus) => desenharTextus(blocoTextus, textus, versiculo))
+            .catch(() => desenharTextus(blocoTextus, null, versiculo));
+        } else {
+          desenharTextus(blocoTextus, null, versiculo);
+        }
 
         // 2) Passagens semelhantes: aparelho primeiro (instantâneo), servidor depois.
         buscarSimilaresLocal(versiculo, { limite: 8 })
@@ -534,29 +539,48 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
   // ------------------------------------------------- similares (etapas da tela)
   /**
    * Desenha o bloco “Textus Receptus × ARC”.
+   *
    * Por quê separado: a Similaridade pinta ESTE bloco sozinho, assim que a
    * consulta do Textus responde (é uma linha só, rápida) — o resto da tela não
    * espera por ela, e vice-versa.
+   *
+   * ⚠️ Cuidado ao mexer: os filhos condicionais vão numa LISTA que passa por
+   * `.filter(Boolean)` antes do `append`. `Element.append(null)` vira o TEXTO
+   * “null” na tela (o `el()` filtra, o `append` cru não) — foi assim que
+   * apareceram vários “null” no Antigo Testamento, que não tem Textus.
    */
   function desenharTextus(alvo, resultado, versiculo) {
     const tr = resultado?.textus || null;
     const strong = tr?.strong_codes || [];
-    limpar(alvo);
-    alvo.append(
+    // O Textus Receptus (grego) cobre só o NOVO TESTAMENTO — livros 40+.
+    const doNovoTestamento = Number(versiculo?.livro_id) >= 40;
+
+    const partes = [
       el('p', { class: 'painel__titulo' }, 'Textus Receptus × ARC'),
-      tr ? null : el('p', { class: 'item-lista__meta' },
-        'Textus Receptus não cadastrado para este versículo.'),
+
+      // Antigo Testamento: não existe Textus — uma linha só, sem rodeios.
+      !doNovoTestamento
+        ? el('p', { class: 'item-lista__meta' },
+          'O Textus Receptus (grego) cobre só o Novo Testamento — este versículo é do Antigo.')
+        : null,
+      doNovoTestamento && !tr
+        ? el('p', { class: 'item-lista__meta' },
+          'Textus Receptus não cadastrado para este versículo.')
+        : null,
 
       // 1) o que o Textus diz, em português (leitura fiel ao TR)
-      tr && tr.traducao_literal
+      tr?.traducao_literal
         ? el('p', { class: 'item-lista__ref' }, 'Como o Textus diz (em português)')
         : null,
-      tr && tr.traducao_literal
+      tr?.traducao_literal
         ? el('p', { class: 'item-lista__texto' }, `“${tr.traducao_literal}”`)
-        : el('p', { class: 'item-lista__meta' },
-          'Leitura em português do Textus ainda não cadastrada para este versículo.'),
+        : null,
+      tr && !tr.traducao_literal
+        ? el('p', { class: 'item-lista__meta' },
+          'Leitura em português do Textus ainda não cadastrada para este versículo.')
+        : null,
 
-      // 2) o que está na edição que a pessoa está lendo
+      // 2) o que está na edição que a pessoa está lendo (aparece sempre)
       el('p', { class: 'item-lista__ref' }, 'Como está nesta edição (ARC)'),
       el('p', { class: 'item-lista__texto' }, `“${versiculo.texto}”`),
 
@@ -587,7 +611,10 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
         : null,
       tr?.variante ? el('p', { class: 'item-lista__meta' }, tr.variante) : null,
       tr?.fonte ? el('p', { class: 'item-lista__meta' }, tr.fonte) : null,
-    );
+    ].filter(Boolean); // ← sem isto, o append escreve “null” na tela
+
+    limpar(alvo);
+    alvo.append(...partes);
   }
 
   /**
