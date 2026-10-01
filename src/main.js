@@ -30,6 +30,7 @@ import {
   descreverEstado,
 } from './utils/downloader.js';
 import { registrarServiceWorker, swPronto, falarComSw, definirGuardaDeRecarga, aplicarRecargaAdiada } from './utils/registerSw.js';
+import { criarGuardaDeSaida } from './utils/guardaSaida.js';
 import { criarNavegacao } from './utils/historico.js';
 import { ativarRailFlutuante } from './utils/railFlutuante.js';
 import { aoMudarInstalacao, estaInstalado, podeInstalar, instalar, ehIOS } from './utils/install.js';
@@ -503,55 +504,55 @@ const substituir = (hash) => nav.substituir(hash);
 const voltarNoApp = () => nav.voltar();
 
 // ---------------------------------------------------------------------------
-// Sair do app: 1º “voltar” avisa, 2º fecha (padrão Android)
+// Sair do app: “aperte novamente para sair” — SÓ nas telas sem para onde voltar
 //
-// Home e Painel são telas-raiz (não têm para onde voltar dentro do app). Para
-// segurar o usuário, deixamos UMA entrada-guarda no histórico: o próximo
-// “voltar” chega como popstate (sem sair); se vier outro em até 2 s, aí sim
-// deixamos sair (o PWA fecha / o site sai).
+// Regra (definida pelo dono): o “voltar” do aparelho só pode FECHAR o app
+// quando a tela visível não tem para onde voltar dentro do app —
+//     • Home (a lista de livros)  • Painel (tela inicial, independente)
+//     • tela de autorização (“acesso restrito”)
+// Em qualquer outra tela (leitura, favoritos, ajustes…), o “voltar” é SEMPRE
+// navegação interna: nunca conta para sair — nem com a gaveta aberta, nem
+// apertando rápido várias vezes.
+//
+// A decisão (e o estado) mora em `src/utils/guardaSaida.js`, com testes; aqui
+// só ligamos o histórico e o aviso.
 // ---------------------------------------------------------------------------
-let guardaSaida = false;   // existe uma entrada-guarda no topo?
-let guardaRota = null;     // para qual tela-raiz essa guarda foi armada
-let ultimaVolta = 0;       // quando foi o último aviso
-const JANELA_SAIDA = 2000; // ms entre o aviso e o segundo “voltar”
+const guardaSaida = criarGuardaDeSaida();
 
-const emTelaRaiz = () => ['home', 'painel'].includes(rotaAtual().nome);
-
-/** Deixa a entrada-guarda no topo (idempotente POR TELA). */
+/**
+ * Põe (ou dispensa) a entrada-guarda no histórico conforme a tela DESENHADA.
+ * Fora das telas-raiz a guarda é desarmada — uma guarda que ficou para trás no
+ * histórico não pode disparar o “sair” com o app no meio da leitura.
+ */
 function armarGuardaDeSaida() {
-  const atual = rotaAtual().nome;
-  if (!['home', 'painel'].includes(atual)) return;
-  // A guarda vale para a tela em que foi armada: ao trocar de tela-raiz
-  // (ex.: Home → Painel) a antiga fica para trás no histórico e uma nova
-  // precisa ir para o topo — senão o “voltar” do painel bateria nela e
-  // voltaria para a Bíblia, sem avisar “Aperte novamente para sair”.
-  if (guardaSaida && guardaRota === atual) return;
+  if (guardaSaida.sincronizar().acao !== 'armar') return;
   try {
     history.pushState({ app: true, saida: true }, '');
-    guardaSaida = true;
-    guardaRota = atual;
   } catch {
     /* sem pushState: o “voltar” sai direto, como antes */
   }
 }
 
 window.addEventListener('popstate', (evento) => {
-  const estado = evento.state || {};
-  const eraGuarda = guardaSaida;
-  // O estado do destino diz onde o histórico parou: se ele É uma guarda,
-  // ficamos “sentados” nela e o próximo “voltar” é que conta.
-  guardaSaida = Boolean(estado.saida);
-  guardaRota = guardaSaida ? rotaAtual().nome : null;
-  if (!emTelaRaiz()) return; // fora das telas-raiz é navegação normal
-  if (estado.saida) return; // caiu numa guarda antiga: silencioso
-  if (!eraGuarda) return; // não foi a nossa guarda
-  if (Date.now() - ultimaVolta < JANELA_SAIDA) {
-    history.back(); // segundo “voltar”: sai de verdade
+  // A tela que vale é a que estava DESENHADA antes deste “voltar” (o render da
+  // rota nova acontece depois, no listener do nav).
+  const telaAntes = guardaSaida.telaVisivel();
+  const acao = guardaSaida.aoPop({ state: evento.state || {}, telaAntes });
+
+  if (acao === 'sair') {
+    history.back(); // segundo “voltar” numa tela-raiz: fecha de verdade
+    // Se o app não fechar (caso raro em que ainda há histórico), a próxima
+    // volta avisa de novo em vez de sair direto.
+    armarGuardaDeSaida();
     return;
   }
-  ultimaVolta = Date.now();
-  toast('Aperte novamente para sair', 'info', 1800);
-  armarGuardaDeSaida();
+  if (acao === 'avisar') {
+    toast('Aperte novamente para sair', 'info', 1800);
+    armarGuardaDeSaida();
+    return;
+  }
+  if (acao === 'armar') armarGuardaDeSaida();
+  // 'nada': navegação interna — quem repinta a rota é o listener do nav.
 });
 
 // ---------------------------------------------------------------------------
@@ -1091,12 +1092,17 @@ function render() {
   const rota = rotaAtual();
 
   // Telas-raiz (Home/Painel): mantém a guarda do “aperte novamente para sair”.
-  armarGuardaDeSaida();
-
   // Rota no <main>: o CSS de telas grandes usa [data-rota] para escolher a
   // largura (leitura = coluna confortável; Home/listas = colunas largas).
   view.dataset.rota = rota.nome === 'continuar' ? 'leitor' : rota.nome;
   document.documentElement.dataset.rota = view.dataset.rota; // diagnóstico (?debug=1)
+
+  // Guarda de saída (“aperte novamente para sair”): vale SÓ nas telas sem para
+  // onde voltar (Home · Painel · autorização). A tela que conta é esta, a
+  // DESENHADA — nunca a URL, que pode estar desalinhada depois de fechar a
+  // gaveta ou trocar de rota.
+  guardaSaida.definirTela(view.dataset.rota);
+  armarGuardaDeSaida();
 
   // Destroi listeners do componente anterior (swipe/teclado/painel/portaria).
   leitorAtual.ref?.destruir?.();
@@ -1128,6 +1134,10 @@ function render() {
     if (rail) rail.hidden = true;
     mostrarCabecalho(false); // tela de bloqueio: sem cabeçalho do app
     atualizarBotoesDeAdmin();
+    // A tela de autorização também é raiz: não há para onde voltar dentro do
+    // app, então o “aperte novamente para sair” vale aqui.
+    guardaSaida.definirTela('gate');
+    armarGuardaDeSaida();
     gateAtual = renderGate(view, {
       estado: estadoGate,
       onLiberado: (novo) => {

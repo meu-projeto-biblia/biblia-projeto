@@ -22,6 +22,7 @@
  * ============================================================================
  */
 import { criarNavegacao } from '../src/utils/historico.js';
+import { criarGuardaDeSaida } from '../src/utils/guardaSaida.js';
 import { criarEstadoDaGaveta } from '../src/utils/gavetaEstado.js';
 import {
   salvarPosicaoDoCapitulo,
@@ -417,6 +418,66 @@ console.log('--- 12) gaveta: matriz do estado (✕/“‹” andam passo a passo
   g.abrir();
   verificar('reabrir volta às opções, sem pedido pendente',
     g.estaAberta() && g.vista() === 'acoes' && !g.pedidoDeFechamentoPendente(), g.descricao());
+}
+
+console.log('--- 13) guarda de saída: o app só FECHA nas telas sem para onde voltar ---');
+{
+  const g = criarGuardaDeSaida();
+  // Simula a ligação do main.js: 'armar', 'avisar' e 'sair' re-armam a guarda
+  // (o main.js empurra uma nova entrada depois de cada um desses casos).
+  // Recebe os MESMOS argumentos do módulo: { state, telaAntes }.
+  const armar = () => g.sincronizar().acao === 'armar';
+  const pop = ({ state, telaAntes }) => {
+    const acao = g.aoPop({ state, telaAntes });
+    if (acao !== 'nada') armar();
+    return acao;
+  };
+
+  // Home: arma a guarda no render.
+  g.definirTela('home');
+  verificar('na Home a guarda é armada', armar());
+  verificar('re-render na Home não duplica a guarda', g.sincronizar().acao === 'nada');
+
+  // Dentro do app: NUNCA conta para sair (nem com gaveta aberta, nem rápido).
+  g.definirTela('leitor');
+  verificar('sair da tela-raiz desarma a guarda',
+    g.sincronizar().acao === 'nada' && g.estado().armada === false, JSON.stringify(g.estado()));
+  verificar('voltar DENTRO do app não conta para sair',
+    pop({ state: { app: true, rota: '#/livro/19/23' }, telaAntes: 'leitor' }) === 'nada');
+  verificar('... nem vários toques rápidos seguidos',
+    [1, 2, 3, 4].every(
+      () => pop({ state: { app: true, rota: '#/livro/19/24' }, telaAntes: 'leitor' }) === 'nada',
+    ));
+
+  // Voltou para a Home: a regra do “aperte novamente” volta a valer.
+  g.definirTela('home');
+  verificar('voltar para a Home arma a guarda de novo', armar());
+  verificar('1º toque na Home apenas avisa',
+    pop({ state: { app: true, raiz: true }, telaAntes: 'home' }) === 'avisar');
+  verificar('2º toque em até 2 s manda sair',
+    pop({ state: { app: true, raiz: true }, telaAntes: 'home' }) === 'sair');
+  verificar('depois do “sair”, o próximo toque só avisa (não sai direto)',
+    pop({ state: { app: true, raiz: true }, telaAntes: 'home' }) === 'avisar');
+
+  // Painel (tela independente) e autorização também são raízes.
+  g.definirTela('painel');
+  verificar('Painel é tela-raiz', g.naRaiz() && armar());
+  g.definirTela('gate');
+  verificar('tela de autorização é tela-raiz', g.naRaiz() && armar());
+  g.definirTela('favoritos');
+  verificar('Favoritos (e leitura/ajustes) NÃO são raiz', g.naRaiz() === false);
+  verificar('em Favoritos o voltar é navegação interna',
+    pop({ state: { app: true, rota: '#/favoritos' }, telaAntes: 'favoritos' }) === 'nada');
+
+  // Guarda antiga no meio do caminho: re-arma e NÃO conta como toque de saída.
+  g.definirTela('home');
+  armar();
+  const acaoGuardaAntiga = pop({ state: { app: true, saida: true }, telaAntes: 'home' });
+  verificar('guarda antiga no caminho → re-arma (não sai)',
+    acaoGuardaAntiga === 'armar', String(acaoGuardaAntiga));
+  const acaoDepoisDaAntiga = pop({ state: { app: true, raiz: true }, telaAntes: 'home' });
+  verificar('... e o toque seguinte na Home volta a avisar',
+    acaoDepoisDaAntiga === 'avisar', String(acaoDepoisDaAntiga));
 }
 
 console.log(`\n════════ ${ok} verificações OK · ${falhas} falhas ════════`);
