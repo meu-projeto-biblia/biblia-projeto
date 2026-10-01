@@ -90,6 +90,10 @@ let gateLiberado = false; // false até a portaria liberar este aparelho
 let sinoTimer = null; // sino de pedidos do painel
 let sinoUltimoPendentes = 0;
 const sheet = criarBottomSheet({
+  // A gaveta NUNCA pede a volta ao histórico por conta própria: ela usa este
+  // caminho seguro, que RECUSA a volta quando a trilha do app já acabou — é
+  // isso que fechava o app no Android (itens 73/75/76 do README).
+  voltarNoHistorico,
   onAbrirVersiculo: (v) => irParaVersiculo(v),
   corDoVersiculo: (id) => estado.cores.get(Number(id)) || null,
   onMarcarCor: (dados) => marcarCorNoVersiculo(dados),
@@ -518,6 +522,31 @@ const voltarNoApp = () => nav.voltar();
 // só ligamos o histórico e o aviso.
 // ---------------------------------------------------------------------------
 const guardaSaida = criarGuardaDeSaida();
+
+/**
+ * Pede UMA volta ao histórico — mas **nunca** quando a trilha do app já acabou.
+ *
+ * POR QUE ISTO EXISTE (leia antes de trocar por `history.back()` cru):
+ * no Android (PWA instalado/WebAPK), um `history.back()` com a WebView **no fim
+ * da trilha** é o que FECHA o app. Era por aí que ele se fechava “sozinho”
+ * dentro do livro (itens 73 e 75 do README): alguma camada pedia a volta, a
+ * trilha já estava no fim, e quem fechava era o sistema.
+ *
+ * Regra: se existe entrada acima da base do app, pede a volta (navegação
+ * interna de verdade). Se NÃO existe, avisa quem chamou (`aoAcabar`) — quem
+ * chama decide outro destino (voltar às opções, ir para a Home), jamais sair.
+ *
+ * @param {{ aoAcabar?: Function }} opcoes
+ * @returns {boolean} true quando a volta foi realmente pedida ao histórico
+ */
+function voltarNoHistorico({ aoAcabar } = {}) {
+  if (nav.estaNaRaiz?.()) {
+    if (typeof aoAcabar === 'function') aoAcabar();
+    return false;
+  }
+  history.back();
+  return true;
+}
 
 /**
  * A tela DESENHADA é a fonte da verdade da guarda de saída — e ela muda também
@@ -1097,6 +1126,14 @@ async function renderAjustesView() {
     },
     onAtualizar: () => atualizarBotaoBaixar(),
   });
+
+  // Selo da build em uso — o primeiro lugar a olhar quando “o problema continua”:
+  // confirma QUAL versão está rodando no aparelho (pode ser o app antigo em
+  // cache, antes de a atualização ser aplicada). Buscado na hora se preciso.
+  if (!seloDaBuild) await verificarVersaoDoServidor().catch(() => null);
+  view.append(el('p', { class: 'item-lista__meta' },
+    `Build em uso: ${seloDaBuild || '—'}`
+    + `${recargaPendente ? ' · atualização pronta (aplico ao sair da leitura)' : ''}`));
 }
 
 /** Painel do dono — o componente só é baixado quando a rota é aberta. */

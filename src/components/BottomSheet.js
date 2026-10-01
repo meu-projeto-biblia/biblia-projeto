@@ -46,13 +46,34 @@ const CORES = [
 
 /**
  * Cria a gaveta (marcação já existente no index.html) e liga os comportamentos.
+ * @param {{
+ *   voltarNoHistorico?: Function,
+ *   onAbrirVersiculo?: Function, onMarcarCor?: Function,
+ *   onFavoritoMudou?: Function, corDoVersiculo?: Function
+ * }} opcoes
+ *   `voltarNoHistorico` é o caminho SEGURO de voltar que o main.js injeta: ele
+ *   recusa a volta quando a trilha do app já acabou (um `history.back()` ali é
+ *   o que FECHA o app no Android). Sem ele, a gaveta fecha direto — nunca pede
+ *   uma volta que poderia sair do app.
  * @returns {{
  *   abrir: Function, fechar: Function, estaAberto: Function,
  *   voltarParaOpcoes: Function, fecharPeloSistema: Function,
  *   anexarAcoesExtras: Function, usuarioAnonimo: string
  * }}
  */
-export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudou, corDoVersiculo } = {}) {
+export function criarBottomSheet({
+  voltarNoHistorico,
+  onAbrirVersiculo,
+  onMarcarCor,
+  onFavoritoMudou,
+  corDoVersiculo,
+} = {}) {
+  /** Pedido de volta pelo caminho seguro (ver o JSDoc da fábrica). */
+  const pedirVoltaSegura = ({ aoAcabar } = {}) => {
+    if (typeof voltarNoHistorico === 'function') return voltarNoHistorico({ aoAcabar });
+    if (typeof aoAcabar === 'function') aoAcabar();
+    return false;
+  };
   const sheet = document.getElementById('bottom-sheet');
   const backdrop = document.getElementById('sheet-backdrop');
   const corpo = document.getElementById('sheet-body');
@@ -98,6 +119,8 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
    *
    * Por quê passa pelo histórico em vez de só esconder: o popstate confirma a
    * volta e a trilha fica limpa (sem entrada fantasma que “engole” um toque).
+   * E a volta vai pelo `voltarNoHistorico` injetado — NUNCA um `history.back()`
+   * cru: no fim da trilha é isso que FECHA o app no Android (item 76).
    *
    * @param {{ viaHistorico?: boolean, semVoltarNoHistorico?: boolean }} opcoes
    *   viaHistorico=true          → quem fechou foi o popstate (não mexe em nada).
@@ -113,9 +136,11 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
       return;
     }
     // Gesto de fechar: pede a volta UMA vez; toques repetidos são ignorados
-    // (dois `history.back()` seguidos consumiriam o capítulo de trás junto).
+    // (duas voltas seguidas consumiriam o capítulo de trás junto). A volta vai
+    // pelo caminho SEGURO: com a trilha do app já no fim, fecha direto em vez
+    // de pedir uma volta que o sistema usaria para FECHAR o app (item 76).
     if (!gaveta.pedirFechamento()) return;
-    history.back();
+    pedirVoltaSegura({ aoAcabar: fecharDeFato });
   }
 
   /**
@@ -169,8 +194,9 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
       return true;
     }
     // 'fechar': pede a volta ao histórico (o popstate conclui o fechamento) — ou
-    // fecha direto, quando a entrada da gaveta não existe mais.
-    if (entradaNoHistorico) history.back();
+    // fecha direto, quando a entrada da gaveta não existe mais ou quando a
+    // trilha do app já acabou (aí a volta FECHARIA o app; item 76).
+    if (entradaNoHistorico) pedirVoltaSegura({ aoAcabar: fecharDeFato });
     else fecharDeFato();
     return true;
   }

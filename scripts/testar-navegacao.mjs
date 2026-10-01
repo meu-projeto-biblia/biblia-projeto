@@ -531,9 +531,65 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
       armar();
     };
 
+    let voltasProibidas = 0; // o app pediu volta com a trilha JÁ no fim (é o que fecha o app)
+
+    /**
+     * O `voltarNoHistorico()` do main.js: pede UMA volta — mas nunca com a
+     * trilha no fim. Se já acabou, avisa quem chamou para fazer outra coisa
+     * (fechar a gaveta direto, ir para a Home) — jamais sair do app.
+     */
+    const voltarNoHistorico = ({ aoAcabar } = {}) => {
+      if (f.nav.estaNaRaiz()) {
+        voltasProibidas += 1;
+        if (typeof aoAcabar === 'function') aoAcabar();
+        return false;
+      }
+      f.janela.history.back();
+      // O navegador dispara o `popstate`: o app trata (é o que fecha a gaveta).
+      tratarPop({ state: f.estado() });
+      return true;
+    };
+
+    /** O `popstate` do aparelho, com os dois listeners do main.js na ordem real. */
+    function tratarPop(evento) {
+      const telaAntes = tela;
+      const acao = guarda.aoPop({ state: evento.state || {}, telaAntes });
+      if (acao === 'sair') {
+        f.janela.history.back();
+        return 'sair';
+      }
+      if (acao === 'avisar') {
+        avisos.push(telaAntes);
+        armar();
+        return 'avisou';
+      }
+      if (acao === 'home') {
+        f.nav.substituir('#/');
+        desenhar('home');
+        return 'home';
+      }
+      // 'nada': navegação interna — a gaveta (se aberta) e a rota seguem.
+      if (gaveta.estaAberta()) {
+        gavetaNoHistorico = false; // o sistema consumiu a entrada da gaveta
+        const passo = gaveta.consumirPop();
+        if (passo === 'voltar-as-opcoes') {
+          f.janela.history.pushState({ biblia: 'gaveta' }, '', f.hash());
+          gavetaNoHistorico = true;
+          return 'gaveta-as-opcoes';
+        }
+        return 'gaveta-fechou';
+      }
+      desenhar(telaDaUrl(f.hash()));
+      return 'rota';
+    }
+
     return {
       f, guarda, gaveta, avisos, saidas, desenhar,
       tela: () => tela,
+      /** Fora das telas-raiz a trilha TEM de ter entrada acima da base. */
+      trilhaViva: () => f.tamanho() > 1,
+      voltasProibidas: () => voltasProibidas,
+      voltarNoHistorico,
       /** `abrirLivro()`: empilha a rota e desenha a leitura (sem passar pelo render). */
       abrirLivro: (hash = '#/livro/19/23') => {
         f.nav.empilhar(hash);
@@ -547,42 +603,20 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
         gaveta.abrir();
       },
       subTelaDaGaveta: () => gaveta.mostrarSubTela(),
-      /** O `popstate` do aparelho, com os dois listeners do main.js na ordem real. */
+      /** Gesto de dispensar (fundo/Esc/arrastar): fecha pelo caminho SEGURO. */
+      fecharGavetaPorGesto: () => {
+        if (!gaveta.estaAberta()) return false;
+        gaveta.pedirFechamento();
+        return voltarNoHistorico({ aoAcabar: () => gaveta.marcarFechada() });
+      },
+      /** O `popstate` do aparelho (botão físico/gesto do sistema). */
       voltarDoSistema: () => {
         const evento = f.voltarSistema();
         if (evento.saiu) {
           saidas.push(tela); // a trilha acabou: o sistema fecha o app
           return 'saiu';
         }
-        const telaAntes = tela;
-        const acao = guarda.aoPop({ state: evento.state || {}, telaAntes });
-        if (acao === 'sair') {
-          f.janela.history.back();
-          return 'sair';
-        }
-        if (acao === 'avisar') {
-          avisos.push(telaAntes);
-          armar();
-          return 'avisou';
-        }
-        if (acao === 'home') {
-          f.nav.substituir('#/');
-          desenhar('home');
-          return 'home';
-        }
-        // 'nada': navegação interna — a gaveta (se aberta) e a rota seguem.
-        if (gaveta.estaAberta()) {
-          gavetaNoHistorico = false; // o sistema consumiu a entrada da gaveta
-          const passo = gaveta.consumirPop();
-          if (passo === 'voltar-as-opcoes') {
-            f.janela.history.pushState({ biblia: 'gaveta' }, '', f.hash());
-            gavetaNoHistorico = true;
-            return 'gaveta-as-opcoes';
-          }
-          return 'gaveta-fechou';
-        }
-        desenhar(telaDaUrl(f.hash()));
-        return 'rota';
+        return tratarPop(evento);
       },
     };
   }
@@ -670,6 +704,113 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
       app.avisos.length === 0 && app.saidas.length === 0, JSON.stringify([app.avisos, app.saidas]));
     verificar('Painel → Configurações: o “voltar” devolve a tela do painel',
       r1 === 'rota' && app.tela() === 'painel', `${r1} ${app.tela()}`);
+  }
+
+  // -------------------------------------------------------------------------
+  // 15) INVARIANTE (a que impede o app de se fechar sozinho):
+  //     fora das telas-raiz a trilha NUNCA pode acabar — e o app NUNCA pode
+  //     pedir uma volta ao histórico com a trilha no fim. No Android é isso que
+  //     FECHA o app; por isso cada passo destes cenários é conferido.
+  // -------------------------------------------------------------------------
+  const exigirTrilhaViva = (app, onde) => verificar(
+    `trilha viva fora da raiz — ${onde}`,
+    app.guarda.naRaiz() || app.trilhaViva(),
+    `tela=${app.tela()} entradas=${app.f.tamanho()}`,
+  );
+  const exigirSemVoltaProibida = (app, onde) => verificar(
+    `o app nunca pediu volta com a trilha no fim — ${onde}`,
+    app.voltasProibidas() === 0,
+    String(app.voltasProibidas()),
+  );
+
+  // (a) Livro aberto (sem render da rota) + gaveta numa sub-tela + toques rápidos.
+  {
+    const app = criarApp();
+    app.desenhar('home');
+    app.abrirLivro();
+    app.abrirGaveta();
+    app.subTelaDaGaveta();
+    exigirTrilhaViva(app, 'livro + gaveta + sub-tela');
+    const r1 = app.voltarDoSistema();
+    const r2 = app.voltarDoSistema();
+    exigirTrilhaViva(app, 'após 2 toques rápidos');
+    verificar('2 toques rápidos: nenhum aviso DENTRO do livro',
+      app.avisos.length === 0, JSON.stringify(app.avisos));
+    verificar('2 toques rápidos: o app não fechou e a pessoa segue no capítulo',
+      app.saidas.length === 0 && app.tela() === 'leitor',
+      `${JSON.stringify(app.saidas)} ${app.tela()}`);
+    const r3 = app.voltarDoSistema();
+    const r4 = app.voltarDoSistema();
+    exigirTrilhaViva(app, 'após 4 toques rápidos');
+    verificar('o aviso “aperte novamente” só aparece depois de chegar na Home',
+      app.avisos.length === 1 && app.avisos[0] === 'home',
+      `${r1}/${r2}/${r3}/${r4} ${JSON.stringify(app.avisos)}`);
+    verificar('mesmo com 4 toques rápidos o app NÃO fechou no livro',
+      app.saidas.length === 0, JSON.stringify(app.saidas));
+    exigirSemVoltaProibida(app, 'livro + gaveta');
+  }
+
+  // (b) Gesto de dispensar a gaveta (fundo/Esc/arrastar) + toques rápidos.
+  {
+    const app = criarApp();
+    app.desenhar('home');
+    app.abrirLivro();
+    app.abrirGaveta();
+    app.fecharGavetaPorGesto();
+    exigirTrilhaViva(app, 'depois de dispensar a gaveta');
+    for (const i of [1, 2, 3]) {
+      app.voltarDoSistema();
+      exigirTrilhaViva(app, `dispensar + ${i}º toque`);
+    }
+    exigirSemVoltaProibida(app, 'dispensar a gaveta');
+    verificar('dispensar a gaveta no livro: o app não fechou',
+      app.saidas.length === 0, JSON.stringify(app.saidas));
+  }
+
+  // (c) Link direto no capítulo: a base do app É o capítulo.
+  {
+    const app = criarApp({ hashInicial: '#/livro/43/3' });
+    app.desenhar('leitor');
+    exigirTrilhaViva(app, 'link direto no capítulo');
+    for (const i of [1, 2, 3]) {
+      app.voltarDoSistema();
+      exigirTrilhaViva(app, `link direto + ${i}º toque`);
+    }
+    exigirSemVoltaProibida(app, 'link direto');
+    verificar('link direto: o app não fechou', app.saidas.length === 0, JSON.stringify(app.saidas));
+  }
+
+  // (d) Pulos por referência (empilham capítulos) + toques rápidos.
+  {
+    const app = criarApp();
+    app.desenhar('home');
+    app.abrirLivro('#/livro/19/23');
+    app.abrirLivro('#/livro/43/3');
+    app.abrirLivro('#/livro/45/8');
+    exigirTrilhaViva(app, 'três capítulos empilhados');
+    for (const i of [1, 2, 3]) {
+      app.voltarDoSistema();
+      exigirTrilhaViva(app, `capítulos + ${i}º toque`);
+    }
+    exigirSemVoltaProibida(app, 'pulos por referência');
+    verificar('capítulos empilhados: o app não fechou',
+      app.saidas.length === 0, JSON.stringify(app.saidas));
+  }
+
+  // (e) Painel → Configurações técnicas (sub-tela) + toques rápidos.
+  {
+    const app = criarApp({ hashInicial: '#/painel' });
+    app.desenhar('painel');
+    app.f.nav.empilhar('#/ajustes');
+    app.desenhar('ajustes');
+    exigirTrilhaViva(app, 'painel → configurações');
+    for (const i of [1, 2, 3]) {
+      app.voltarDoSistema();
+      exigirTrilhaViva(app, `painel + ${i}º toque`);
+    }
+    exigirSemVoltaProibida(app, 'painel → configurações');
+    verificar('painel → configurações: o app não fechou',
+      app.saidas.length === 0, JSON.stringify(app.saidas));
   }
 }
 
