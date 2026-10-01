@@ -181,6 +181,7 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
             livro_id: versiculo.livro_id,
             capitulo: versiculo.capitulo,
             numero: versiculo.numero,
+            texto: versiculo.texto,
           }),
         ]);
         limpar(corpo);
@@ -196,6 +197,12 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
                 : null,
               textus.textus.traducao_literal
                 ? el('p', { class: 'item-lista__texto' }, `“${textus.textus.traducao_literal}”`)
+                : null,
+              textus.diferenca != null
+                ? el('p', {
+                  class: 'item-lista__meta',
+                  title: 'Quanto o texto desta edição (ARC) difere da tradução literal do Textus Receptus. 0% = idêntico em palavras.',
+                }, `Diferença do Textus Receptus: ${textus.diferenca}%`)
                 : null,
               textus.textus.variante
                 ? el('p', { class: 'item-lista__meta' }, textus.textus.variante)
@@ -214,6 +221,8 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
             el('h2', {}, 'Passagens semelhantes'),
             el('span', {}, similares.origem === 'supabase' ? 'online' : 'no aparelho'),
           ),
+          el('p', { class: 'item-lista__meta', style: { margin: '0 0 10px' } },
+            'Semelhança de texto entre versículos desta edição (ARC). O Textus Receptus aparece acima, com a diferença calculada.'),
         );
 
         const lista = el('div', { class: 'lista' });

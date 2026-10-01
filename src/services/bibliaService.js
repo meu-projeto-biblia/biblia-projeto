@@ -500,19 +500,35 @@ export { listarProgresso };
 // Similaridade e Textus Receptus (ações da gaveta — Etapa 6)
 // ---------------------------------------------------------------------------
 /** Similaridade local (Jaccard por tokens) — usada quando não há rede/RPC. */
-function similaridadeLocal(texto, candidatos, limite) {
+/** Semelhança entre DOIS textos (Jaccard de palavras — a mesma medida da busca local). */
+function semelhancaEntreTextos(a, b) {
   const tokenizar = (t) => new Set(String(t || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
-  const alvo = tokenizar(texto);
-  if (!alvo.size) return [];
+  const ta = tokenizar(a);
+  const tb = tokenizar(b);
+  if (!ta.size || !tb.size) return null;
+  let inter = 0;
+  ta.forEach((w) => {
+    if (tb.has(w)) inter += 1;
+  });
+  return inter / (ta.size + tb.size - inter || 1);
+}
+
+/**
+ * Diferença (0–100%) entre o texto desta edição (ARC) e a **tradução literal do
+ * Textus Receptus**. Sem tradução em português não há como comparar: devolve
+ * `null` (nada de inventar número comparando português com grego).
+ */
+function diferencaDoTextus(textoArc, textus) {
+  if (!textus?.traducao_literal) return null;
+  const semelhanca = semelhancaEntreTextos(textoArc, textus.traducao_literal);
+  if (semelhanca == null) return null;
+  return Math.max(0, Math.min(100, Math.round((1 - semelhanca) * 100)));
+}
+
+function similaridadeLocal(texto, candidatos, limite) {
+  if (semelhancaEntreTextos(texto, texto) == null) return [];
   return candidatos
-    .map((v) => {
-      const t = tokenizar(v.texto);
-      let inter = 0;
-      alvo.forEach((w) => {
-        if (t.has(w)) inter += 1;
-      });
-      return { ...v, similaridade: inter / (alvo.size + t.size - inter || 1) };
-    })
+    .map((v) => ({ ...v, similaridade: semelhancaEntreTextos(texto, v.texto) || 0 }))
     .filter((v) => v.similaridade > 0.12)
     .sort((a, b) => b.similaridade - a.similaridade)
     .slice(0, limite);
@@ -557,15 +573,23 @@ export async function buscarSimilares(versiculo, { limite = 10 } = {}) {
   };
 }
 
-/** Textus Receptus de um versículo (RPC → IndexedDB → null). */
-export async function buscarTextus({ livro_id, capitulo, numero }) {
+/**
+ * Textus Receptus de um versículo (RPC → IndexedDB → null).
+ * Quando recebe o `texto` da ARC, devolve também a **diferença** (0–100%) entre
+ * a edição lida e a tradução literal do Textus.
+ */
+export async function buscarTextus({ livro_id, capitulo, numero, texto } = {}) {
   if (supabaseConfigurado && navigator.onLine) {
     const { data } = await query((sb) =>
       sb.rpc('rpc_textus', { p_livro: livro_id, p_capitulo: capitulo, p_versiculo: numero }),
     );
     if (data?.length) {
       await put(STORES.textus, { ...data[0], livro_id, capitulo, numero });
-      return { textus: data[0], origem: 'supabase' };
+      return {
+        textus: data[0],
+        origem: 'supabase',
+        diferenca: diferencaDoTextus(texto, data[0]),
+      };
     }
   }
   const locais = await getAll(STORES.textus);
@@ -575,7 +599,11 @@ export async function buscarTextus({ livro_id, capitulo, numero }) {
       Number(t.capitulo) === Number(capitulo) &&
       Number(t.numero) === Number(numero),
   );
-  return { textus: achado || null, origem: achado ? 'local' : 'vazio' };
+  return {
+    textus: achado || null,
+    origem: achado ? 'local' : 'vazio',
+    diferenca: diferencaDoTextus(texto, achado),
+  };
 }
 
 /** Referências cruzadas de um versículo (tabela `referencias`). */
