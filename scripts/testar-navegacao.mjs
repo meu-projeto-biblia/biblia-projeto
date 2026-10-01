@@ -451,6 +451,8 @@ console.log('--- 13) guarda de saída: o app só FECHA nas telas sem para onde v
     ));
   verificar('... nem quando o “voltar” cai numa guarda antiga',
     pop({ state: { app: true, saida: true }, telaAntes: 'leitor' }) === 'nada');
+  verificar('cair numa entrada sem state (base sem marca) na leitura → Home',
+    pop({ state: {}, telaAntes: 'leitor' }) === 'home');
   verificar('cair na BASE do app na leitura → Home (nunca sai daqui)',
     pop({ state: { app: true, raiz: true }, telaAntes: 'leitor' }) === 'home');
 
@@ -520,12 +522,22 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
       f.janela.history.pushState({ app: true }, '', f.hash());
       return true;
     };
+    /** O `tirarGuardaDoTopo()` do main.js: guarda “esquecida” no topo com uma
+     * tela de dentro na frente deixa de ser guarda (é o que fazia o “aperte
+     * novamente” disparar dentro do livro). */
+    const tirarGuardaDoTopo = () => {
+      if (guarda.naRaiz()) return false;
+      if (!f.estado()?.saida) return false;
+      f.janela.history.replaceState({ app: true, rota: f.hash() }, '', f.hash());
+      return true;
+    };
     /** O `armarGuardaDeSaida()` do main.js: guarda nas raízes + piso da trilha. */
     const armar = () => {
       if (guarda.sincronizar().acao === 'armar') {
         f.janela.history.pushState({ app: true, saida: true }, '', f.hash());
         return;
       }
+      tirarGuardaDoTopo();
       if (pisoAutomatico) garantirPiso();
     };
     /** `marcarTelaDesenhada()`: TODO desenho de tela passa por aqui. */
@@ -592,9 +604,12 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
       tela: () => tela,
       /** Fora das telas-raiz a trilha TEM de ter entrada acima da base. */
       trilhaViva: () => f.tamanho() > 1,
+      /** A entrada no topo é uma guarda de saída? (não pode ser, dentro do app) */
+      topoEhGuarda: () => Boolean(f.estado()?.saida),
       voltasProibidas: () => voltasProibidas,
       voltarNoHistorico,
       garantirPiso,
+      tirarGuardaDoTopo,
       /** `abrirLivro()`: empilha a rota e desenha a leitura (sem passar pelo render). */
       abrirLivro: (hash = '#/livro/19/23') => {
         f.nav.empilhar(hash);
@@ -623,6 +638,7 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
         }
         const resultado = tratarPop(evento);
         if (pisoAutomatico) garantirPiso(); // auto-cura: repõe o piso, se ficou no fim
+        tirarGuardaDoTopo(); // e a guarda não pode ficar aqui dentro
         return resultado;
       },
     };
@@ -852,7 +868,35 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
     exigirSemVoltaProibida(app, 'auto-cura');
   }
 
-  // (f) Painel → Configurações técnicas (sub-tela) + toques rápidos.
+  // (f) GUARDA “ESQUECIDA” NO TOPO (o que uma versão antiga em cache deixava):
+  // com a leitura na frente, uma entrada-guarda no topo é exatamente o que fazia
+  // o “Aperte novamente para sair” disparar DENTRO do livro (relato do dono).
+  // O app tira a marca sozinho — e nada dispara aqui dentro.
+  {
+    const app = criarApp();
+    app.desenhar('home');
+    app.abrirLivro();
+    // Simula o topo deixado por uma build antiga, com a leitura na frente:
+    app.f.janela.history.replaceState({ app: true, saida: true }, '', app.f.hash());
+    verificar('estado de risco: guarda no topo com a leitura na frente',
+      app.topoEhGuarda() && app.guarda.telaVisivel() === 'leitor', String(app.topoEhGuarda()));
+    app.desenhar('leitor'); // todo desenho passa por tirarGuardaDoTopo()
+    verificar('o app tira a guarda do topo (nada de aviso dentro do livro)',
+      app.topoEhGuarda() === false);
+    const r1 = app.voltarDoSistema();
+    const telaAposR1 = app.tela();
+    const r2 = app.voltarDoSistema();
+    verificar('o 1º “voltar” leva à Home (sem aviso e sem sair do app)',
+      r1 !== 'sair' && r1 !== 'avisou' && telaAposR1 === 'home' && app.saidas.length === 0,
+      `${r1}/${telaAposR1} ${JSON.stringify(app.saidas)}`);
+    verificar('o “aviso” do toque seguinte acontece na HOME (nunca dentro do livro)',
+      app.avisos.length <= 1 && app.avisos.every((t) => t === 'home') && app.saidas.length === 0,
+      `${r2} ${JSON.stringify([app.avisos, app.saidas])}`);
+    exigirTrilhaViva(app, 'guarda esquecida no topo');
+    exigirSemVoltaProibida(app, 'guarda esquecida no topo');
+  }
+
+  // (g) Painel → Configurações técnicas (sub-tela) + toques rápidos.
   {
     const app = criarApp({ hashInicial: '#/painel' });
     app.desenhar('painel');

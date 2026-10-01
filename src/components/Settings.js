@@ -14,7 +14,10 @@ import { getPrefs } from '../utils/device.js';
 
 /**
  * @param {HTMLElement} container
- * @param {{ onAtualizar: Function, buildAtual?: string, atualizacaoPendente?: boolean }} opts
+ * @param {{
+ *   onAtualizar: Function, buildAtual?: string,
+ *   atualizacaoPendente?: boolean, ultimosVoltares?: string[]
+ * }} opts
  */
 export function renderAjustes(container, opts) {
   const { onAtualizar } = opts;
@@ -42,7 +45,7 @@ export function renderAjustes(container, opts) {
  * porque o PWA estava rodando o bundle antigo guardado em cache. Sem o selo e
  * sem um botão de limpar cache, ficamos caçando bug no lugar errado.
  */
-function painelAtualizacao({ buildAtual, atualizacaoPendente } = {}) {
+function painelAtualizacao({ buildAtual, atualizacaoPendente, ultimosVoltares } = {}) {
   return el('section', { class: 'painel' },
     el('p', { class: 'painel__titulo' }, 'Atualização do app'),
     el('p', { class: 'item-lista__meta' },
@@ -69,6 +72,16 @@ function painelAtualizacao({ buildAtual, atualizacaoPendente } = {}) {
         },
       }, 'Limpar cache e recarregar'),
     ),
+    // Diagnóstico do “voltar”: tela + decisão de cada toque recente. “avisar”
+    // em qualquer tela que NÃO seja Home/Painel/autorização é bug — o rastro
+    // mostra exatamente onde aconteceu.
+    ...(ultimosVoltares?.length
+      ? [
+        el('p', { class: 'campo__ajuda' }, 'Últimos toques de “voltar”:'),
+        el('div', { class: 'item-lista__meta', style: { display: 'grid', gap: '2px' } },
+          ...ultimosVoltares.map((linha) => el('span', {}, linha))),
+      ]
+      : []),
   );
 }
 

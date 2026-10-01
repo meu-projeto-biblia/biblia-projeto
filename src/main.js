@@ -569,6 +569,27 @@ function marcarTelaDesenhada(nome) {
 }
 
 /**
+ * Tira a marca de guarda de uma entrada que ficou no topo com uma tela de
+ * DENTRO do app na frente.
+ *
+ * POR QUE ISTO EXISTE: uma entrada-guarda “esquecida” no topo é justamente o
+ * que fazia o “Aperte novamente para sair” disparar **dentro do livro** (era o
+ * relato: o 1º “voltar” avisava e o 2º fechava tudo). Aqui a marca `saida` é
+ * substituída por uma entrada comum do app — assim aquele toque deixa de ter
+ * como contar como saída, em qualquer caminho (desenho da tela ou `popstate`).
+ */
+function tirarGuardaDoTopo() {
+  if (guardaSaida.naRaiz()) return false; // nas raízes a guarda é bem-vinda
+  if (!history.state?.saida) return false;
+  try {
+    history.replaceState({ app: true, rota: location.hash || '#/' }, '');
+    return true;
+  } catch {
+    return false; // sem replaceState: segue como está
+  }
+}
+
+/**
  * Põe (ou dispensa) a entrada-guarda no histórico conforme a tela DESENHADA.
  * Fora das telas-raiz a guarda é desarmada — uma guarda que ficou para trás no
  * histórico não pode disparar o “sair” com o app no meio da leitura.
@@ -582,6 +603,7 @@ function armarGuardaDeSaida() {
     }
     return;
   }
+  tirarGuardaDoTopo();
   garantirPisoDaTrilha();
 }
 
@@ -610,11 +632,21 @@ function garantirPisoDaTrilha() {
   }
 }
 
+/** Últimos “voltar” decididos (diagnóstico em Ajustes — 8 mais recentes). */
+const ULTIMOS_VOLTARES = [];
+
+function registrarVoltar(tela, acao) {
+  const hora = new Date().toLocaleTimeString('pt-BR');
+  ULTIMOS_VOLTARES.unshift(`${hora} · tela ${tela} · ${acao}`);
+  if (ULTIMOS_VOLTARES.length > 8) ULTIMOS_VOLTARES.length = 8;
+}
+
 window.addEventListener('popstate', (evento) => {
   // A tela que vale é a que estava DESENHADA antes deste “voltar” (o render da
   // rota nova acontece depois, no listener do nav).
   const telaAntes = guardaSaida.telaVisivel();
   const acao = guardaSaida.aoPop({ state: evento.state || {}, telaAntes });
+  registrarVoltar(telaAntes, acao);
 
   if (acao === 'sair') {
     // Segundo toque na tela-raiz: deixa sair. NADA de re-armar aqui — uma
@@ -637,7 +669,11 @@ window.addEventListener('popstate', (evento) => {
     armarGuardaDeSaida();
     return;
   }
-  // 'nada': navegação interna — quem repinta a rota é o listener do nav.
+  // 'nada': navegação interna — quem repinta a rota é o listener do nav. Se a
+  // entrada em que caímos for uma guarda antiga e a tela for de DENTRO do app,
+  // ela deixa de ser guarda: o “Aperte novamente para sair” não tem como
+  // disparar aqui dentro (item 78 — era o relato do dono).
+  tirarGuardaDoTopo();
 });
 
 // ---------------------------------------------------------------------------
@@ -1148,6 +1184,9 @@ async function renderAjustesView() {
     // Buscado na hora, se ainda não temos.
     buildAtual: seloDaBuild || '—',
     atualizacaoPendente: recargaPendente,
+    // Diagnóstico: os últimos “voltar” decididos (tela + ação). Se um dia o
+    // “aperte novamente” aparecer onde não devia, aqui está o rastro.
+    ultimosVoltares: [...ULTIMOS_VOLTARES],
   });
 }
 

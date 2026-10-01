@@ -116,9 +116,13 @@ export function criarGuardaDeSaida({
       // rápidos DENTRO do app nunca somem para o “sair”.
       if (!telasRaiz.includes(telaAntes)) {
         ultimoAviso = 0;
-        // …mas se este “voltar” caiu na BASE do app, o próximo toque sairia
-        // dele: com uma tela que tem para onde voltar, o destino é a Home.
-        return state.raiz ? 'home' : 'nada';
+        // Caiu na BASE do app (a entrada-raiz do histórico OU qualquer entrada
+        // que o app NÃO empilhou — cobre o caso de a marca de raiz não ter sido
+        // posta: bootstrap interrompido, versão antiga em cache, restauração)?
+        // Com uma tela que tem para onde voltar, o destino é a Home — o app
+        // NUNCA deixa a pessoa ser empurrada para fora da leitura.
+        const naBaseDoApp = Boolean(state.raiz) || !state.app;
+        return naBaseDoApp ? 'home' : 'nada';
       }
 
       // Numa tela-raiz: qualquer “voltar” que chegue aqui é toque de saída —
