@@ -181,6 +181,32 @@ export function limparCachesDoSw() {
   return falarComSw({ type: 'CLEAR_ALL' });
 }
 
+/**
+ * SAÍDA DE EMERGÊNCIA para quando o aparelho fica preso numa build antiga.
+ *
+ * Por quê existe: o PWA instalado (WebAPK) pode continuar rodando o bundle
+ * velho guardado pelo Service Worker — e aí um bug já corrigido “continua
+ * aparecendo” no celular. Limpar o cache e desregistrar o SW força o próximo
+ * carregamento a vir da rede.
+ *
+ * ⚠️ Isto NÃO apaga os dados do aparelho: os livros baixados e as posições
+ * ficam no IndexedDB (fora dos caches do SW).
+ */
+export async function forcarAtualizacaoTotal() {
+  try {
+    await limparCachesDoSw();
+  } catch {
+    /* sem SW ativo: segue para o reload */
+  }
+  try {
+    const registros = (await navigator.serviceWorker?.getRegistrations?.()) || [];
+    await Promise.all(registros.map((registro) => registro.unregister().catch(() => null)));
+  } catch {
+    /* sem Service Worker: segue para o reload */
+  }
+  recarregar(); // respeita a guarda: nunca no meio da leitura
+}
+
 export function swPronto() {
   return Boolean(navigator.serviceWorker?.controller);
 }

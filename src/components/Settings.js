@@ -9,11 +9,12 @@ import { el, limpar, toast } from '../utils/dom.js';
 import { renderHealthChecker } from './HealthChecker.js';
 import { adicionarChave, PROVEDORES } from '../services/aiService.js';
 import { configurarSupabase, configuracaoAtual, desconectarSupabase } from '../services/supabaseClient.js';
+import { atualizarAgora, forcarAtualizacaoTotal } from '../utils/registerSw.js';
 import { getPrefs } from '../utils/device.js';
 
 /**
  * @param {HTMLElement} container
- * @param {{ onAtualizar: Function }} opts
+ * @param {{ onAtualizar: Function, buildAtual?: string, atualizacaoPendente?: boolean }} opts
  */
 export function renderAjustes(container, opts) {
   const { onAtualizar } = opts;
@@ -25,11 +26,50 @@ export function renderAjustes(container, opts) {
     // A instalação do PWA fica no botão do cabeçalho do app — aqui não entra
     // (esta tela é só chaves de IA + o modo avançado técnico).
     if (avancado) container.append(painelSupabase(opts, onAtualizar));
+    container.append(painelAtualizacao(opts));
     container.append(painelChavesIA(onAtualizar));
   };
 
   montar();
   return { montar };
+}
+
+/**
+ * Painel “Atualização do app” — mostra QUAL build está rodando neste aparelho e
+ * dá a saída de emergência quando ele fica preso numa versão antiga.
+ *
+ * Por quê existe: um conserto já publicado continuou “aparecendo” no celular só
+ * porque o PWA estava rodando o bundle antigo guardado em cache. Sem o selo e
+ * sem um botão de limpar cache, ficamos caçando bug no lugar errado.
+ */
+function painelAtualizacao({ buildAtual, atualizacaoPendente } = {}) {
+  return el('section', { class: 'painel' },
+    el('p', { class: 'painel__titulo' }, 'Atualização do app'),
+    el('p', { class: 'item-lista__meta' },
+      `Build em uso: ${buildAtual || '—'}`
+      + (atualizacaoPendente ? ' · atualização pronta (aplico ao sair da leitura)' : '')),
+    el('p', { class: 'campo__ajuda' },
+      'Se o app estiver se comportando como a versão anterior, toque em “Limpar cache e recarregar”.'),
+    el('div', { class: 'campo', style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+      el('button', {
+        class: 'btn btn--tonal',
+        type: 'button',
+        onclick: async () => {
+          toast('Buscando a versão mais nova…', 'info', 1600);
+          await atualizarAgora();
+        },
+      }, 'Atualizar agora'),
+      el('button', {
+        class: 'btn btn--tonal',
+        type: 'button',
+        title: 'Limpa o cache do app (os livros já baixados continuam guardados)',
+        onclick: async () => {
+          toast('Limpando o cache do app e recarregando…', 'info', 2200);
+          await forcarAtualizacaoTotal();
+        },
+      }, 'Limpar cache e recarregar'),
+    ),
+  );
 }
 
 /** Painel das chaves de IA (cadastro + Health Checker visual). */

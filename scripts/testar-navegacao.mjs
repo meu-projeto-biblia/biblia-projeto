@@ -505,7 +505,7 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
    * aparelho: se a trilha do app ACABOU, quem fecha é o sistema — e é isso que
    * não pode acontecer com o livro na tela.
    */
-  function criarApp({ hashInicial = '#/' } = {}) {
+  function criarApp({ hashInicial = '#/', pisoAutomatico = true } = {}) {
     const f = criarFake(hashInicial);
     const guarda = criarGuardaDeSaida();
     const gaveta = criarEstadoDaGaveta();
@@ -514,15 +514,19 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
     let tela = 'home';
     let gavetaNoHistorico = false;
 
+    /** O `garantirPisoDaTrilha()` do main.js (auto-cura da trilha). */
+    const garantirPiso = () => {
+      if (guarda.naRaiz() || !f.nav.estaNaRaiz()) return false;
+      f.janela.history.pushState({ app: true }, '', f.hash());
+      return true;
+    };
     /** O `armarGuardaDeSaida()` do main.js: guarda nas raízes + piso da trilha. */
     const armar = () => {
       if (guarda.sincronizar().acao === 'armar') {
         f.janela.history.pushState({ app: true, saida: true }, '', f.hash());
         return;
       }
-      if (!guarda.naRaiz() && f.nav.estaNaRaiz()) {
-        f.janela.history.pushState({ app: true }, '', f.hash());
-      }
+      if (pisoAutomatico) garantirPiso();
     };
     /** `marcarTelaDesenhada()`: TODO desenho de tela passa por aqui. */
     const desenhar = (nome) => {
@@ -590,6 +594,7 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
       trilhaViva: () => f.tamanho() > 1,
       voltasProibidas: () => voltasProibidas,
       voltarNoHistorico,
+      garantirPiso,
       /** `abrirLivro()`: empilha a rota e desenha a leitura (sem passar pelo render). */
       abrirLivro: (hash = '#/livro/19/23') => {
         f.nav.empilhar(hash);
@@ -616,7 +621,9 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
           saidas.push(tela); // a trilha acabou: o sistema fecha o app
           return 'saiu';
         }
-        return tratarPop(evento);
+        const resultado = tratarPop(evento);
+        if (pisoAutomatico) garantirPiso(); // auto-cura: repõe o piso, se ficou no fim
+        return resultado;
       },
     };
   }
@@ -750,6 +757,32 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
     exigirSemVoltaProibida(app, 'livro + gaveta');
   }
 
+  // (a) O relato EXATO: Similaridade → voltar → Referências → voltar → voltar
+  // (o 3º deveria fechar a “aba de opções” e a pessoa seguir no capítulo).
+  {
+    const app = criarApp();
+    app.desenhar('home');
+    app.abrirLivro();
+    app.abrirGaveta();
+    app.subTelaDaGaveta(); // Similaridade
+    const r1 = app.voltarDoSistema();
+    exigirTrilhaViva(app, 'depois de voltar da Similaridade');
+    app.subTelaDaGaveta(); // Referências
+    const r2 = app.voltarDoSistema();
+    exigirTrilhaViva(app, 'depois de voltar das Referências');
+    const r3 = app.voltarDoSistema();
+    verificar('Similaridade→voltar devolve as OPÇÕES', r1 === 'gaveta-as-opcoes', r1);
+    verificar('Referências→voltar devolve as OPÇÕES', r2 === 'gaveta-as-opcoes', r2);
+    verificar('o 3º “voltar” fecha a gaveta e a pessoa SEGUE no capítulo',
+      r3 === 'gaveta-fechou' && app.tela() === 'leitor' && !app.gaveta.estaAberta(),
+      `${r3} ${app.tela()} ${app.gaveta.descricao()}`);
+    verificar('esse 3º “voltar” NÃO fechou o app', app.saidas.length === 0, JSON.stringify(app.saidas));
+    verificar('nenhum aviso de saída apareceu nesse caminho',
+      app.avisos.length === 0, JSON.stringify(app.avisos));
+    exigirTrilhaViva(app, 'fim da sequência do relato');
+    exigirSemVoltaProibida(app, 'sequência do relato');
+  }
+
   // (b) Gesto de dispensar a gaveta (fundo/Esc/arrastar) + toques rápidos.
   {
     const app = criarApp();
@@ -797,7 +830,29 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
       app.saidas.length === 0, JSON.stringify(app.saidas));
   }
 
-  // (e) Painel → Configurações técnicas (sub-tela) + toques rápidos.
+  // (e) AUTO-CURA: se a trilha ficar no fim fora das telas-raiz (trilha
+  // desalinhada, restauração, gesto do sistema), o app repõe o piso sozinho —
+  // o próximo “voltar” não pode cair fora do app.
+  {
+    // Trilha desalinhada de propósito: `pisoAutomatico: false` simula o estado
+    // que vem de fora (versão antiga em cache, restauração, gesto do sistema) —
+    // a base do histórico é a própria leitura, sem NENHUMA entrada acima.
+    const app = criarApp({ hashInicial: '#/livro/43/3', pisoAutomatico: false });
+    app.desenhar('leitor');
+    verificar('trilha no fim com a leitura na tela (situação de risco)',
+      app.f.tamanho() === 1 && app.guarda.naRaiz() === false,
+      `${app.f.tamanho()} ${app.guarda.naRaiz()}`);
+    const reposto = app.garantirPiso();
+    verificar('o app repõe o piso da trilha (auto-cura)', reposto && app.f.tamanho() === 2,
+      `${reposto} ${app.f.tamanho()}`);
+    const r = app.voltarDoSistema();
+    verificar('com o piso reposto, o “voltar” NÃO fecha o app',
+      r !== 'saiu' && app.saidas.length === 0, `${r} ${JSON.stringify(app.saidas)}`);
+    exigirTrilhaViva(app, 'auto-cura');
+    exigirSemVoltaProibida(app, 'auto-cura');
+  }
+
+  // (f) Painel → Configurações técnicas (sub-tela) + toques rápidos.
   {
     const app = criarApp({ hashInicial: '#/painel' });
     app.desenhar('painel');

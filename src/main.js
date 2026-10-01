@@ -582,17 +582,31 @@ function armarGuardaDeSaida() {
     }
     return;
   }
-  // PISO DA TRILHA — com uma tela que TEM para onde voltar (leitura, gaveta…),
-  // o app precisa de pelo menos UMA entrada acima da base. Sem isto o 1º
-  // “voltar” já cairia fora do app (a WebView no fim da trilha = o sistema
-  // fecha o app). Acontece no link direto: o app abre no capítulo e a base do
-  // histórico É o capítulo — não sobrou nada para o “voltar” consumir.
-  if (!guardaSaida.naRaiz() && nav.estaNaRaiz?.()) {
-    try {
-      history.pushState({ app: true }, '');
-    } catch {
-      /* sem pushState: segue como está */
-    }
+  garantirPisoDaTrilha();
+}
+
+/**
+ * AUTO-CURA DA TRILHA — com uma tela que TEM para onde voltar (leitura, gaveta,
+ * painel numa sub-tela…), o app precisa de **ao menos uma entrada acima da
+ * base** do histórico. Sem ela o 1º “voltar” já cai fora do app — e no Android
+ * (PWA instalado) isso FECHA o app: é o mecanismo por trás dos itens 73/75/76.
+ *
+ * Acontece de verdade em dois casos: (1) link direto — o app abre no capítulo e
+ * a base do histórico *é* o capítulo; (2) trilha desalinhada por qualquer
+ * caminho (gesto do sistema, restauração, versão antiga em cache). Por isso,
+ * além do desenho da tela, todo `popstate` passa por aqui: se a trilha ficou no
+ * fim fora das telas-raiz, o piso é reposto na hora.
+ *
+ * @returns {boolean} true quando o piso foi reposto
+ */
+function garantirPisoDaTrilha() {
+  if (guardaSaida.naRaiz()) return false; // telas-raiz: quem manda é a guarda
+  if (!nav.estaNaRaiz()) return false; // já há entrada acima da base
+  try {
+    history.pushState({ app: true }, '');
+    return true;
+  } catch {
+    return false; // sem pushState: segue como está
   }
 }
 
@@ -1113,6 +1127,10 @@ async function renderAjustesView() {
   }
   if (rotaAtual().nome !== 'ajustes') return; // saiu da tela enquanto baixava
 
+  // O selo da build em uso é buscado na hora (se ainda não temos) para o painel
+  // “Atualização do app” já mostrar QUAL versão está rodando aqui.
+  if (!seloDaBuild) await verificarVersaoDoServidor().catch(() => null);
+
   renderAjustes(view, {
     // Chamado pelo painel “Conexão Supabase” após salvar/testar com sucesso.
     onSupabaseConfigurado: async () => {
@@ -1125,15 +1143,12 @@ async function renderAjustesView() {
       }
     },
     onAtualizar: () => atualizarBotaoBaixar(),
+    // Selo da build em uso (o primeiro lugar a olhar quando “o problema
+    // continua”: pode ser o app antigo em cache antes de a atualização entrar).
+    // Buscado na hora, se ainda não temos.
+    buildAtual: seloDaBuild || '—',
+    atualizacaoPendente: recargaPendente,
   });
-
-  // Selo da build em uso — o primeiro lugar a olhar quando “o problema continua”:
-  // confirma QUAL versão está rodando no aparelho (pode ser o app antigo em
-  // cache, antes de a atualização ser aplicada). Buscado na hora se preciso.
-  if (!seloDaBuild) await verificarVersaoDoServidor().catch(() => null);
-  view.append(el('p', { class: 'item-lista__meta' },
-    `Build em uso: ${seloDaBuild || '—'}`
-    + `${recargaPendente ? ' · atualização pronta (aplico ao sair da leitura)' : ''}`));
 }
 
 /** Painel do dono — o componente só é baixado quando a rota é aberta. */
@@ -1382,6 +1397,10 @@ function ligarEventos() {
   // Rotas: `hashchange` (link direto/URL editada) e `popstate` (voltar do sistema).
   window.addEventListener('hashchange', () => render());
   window.addEventListener('popstate', (evento) => nav.aoPop(evento));
+  // Depois de CADA “voltar”: se a trilha ficou no fim com uma tela que tem para
+  // onde voltar, o piso é reposto na hora (auto-cura) — o próximo toque nunca
+  // pode cair fora do app (é isso que o fecha no Android; itens 73/75/76).
+  window.addEventListener('popstate', () => garantirPisoDaTrilha());
   document.addEventListener('biblia:voltar', voltarNoApp);
 
   // Instalação do PWA (src/utils/install.js): marca o <html> para o CSS de
