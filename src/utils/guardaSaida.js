@@ -12,18 +12,27 @@
  *
  *  Em QUALQUER outra tela (leitura, favoritos, ajustes…) o “voltar” é SEMPRE
  *  navegação interna — nunca conta para sair, mesmo apertando rápido várias
- *  vezes e mesmo com a gaveta aberta.
+ *  vezes, com a gaveta aberta, com abas/sub-telas abertas ou depois de pular
+ *  de capítulo por referência.
  *
  *  Como funciona: em cada tela-raiz deixamos UMA entrada-guarda no histórico
  *  (`{ app: true, saida: true }`). O “voltar” cai nela em vez de sair; aí:
  *      1º toque  → avisa “Aperte novamente para sair” e re-arma a guarda;
- *      2º toque (até `janelaMs`) → deixa sair de verdade.
+ *      2º toque (até `janelaMs`) → deixa sair de verdade — e NÃO re-arma
+ *      (uma entrada nova fingiria histório e o app nunca fecharia: o sistema
+ *      só fecha o app quando a trilha chega ao fim).
  *
- *  Por que o estado é separado do main.js: dois bugs desta família já
- *  apareceram (a guarda disparando com o app no meio da leitura). Aqui a
- *  decisão é pura, testada em `npm run test:navegacao` (§13), e a tela que
- *  conta é a tela DESENHADA (`definirTela`, chamada pelo render) — nunca a URL,
- *  que pode estar desalinhada depois de fechar gaveta ou trocar de rota.
+ *  Dois casos que já derrubaram o app de verdade e por isso têm tratamento
+ *  explícito aqui (itens 73 e 75 do README):
+ *    • A tela que conta é a DESENHADA (`definirTela`, chamada por TODO caminho
+ *      que desenha tela — inclusive o leitor, que abre sem passar pelo render
+ *      da rota). Sem isso a guarda “achava” que a Home ainda estava na tela
+ *      com o livro aberto: o aviso aparecia dentro do livro e o toque seguinte
+ *      fechava o app.
+ *    • Se um “voltar” cair na BASE do app (a entrada-raiz do histórico) com
+ *      uma tela que tem para onde voltar, a resposta é `'home'`: o app vai
+ *      para a Home em vez de deixar a pessoa ser empurrada para fora da
+ *      leitura (a WebView no fim da trilha = o sistema fecha o app).
  * ============================================================================
  */
 
@@ -40,29 +49,37 @@ export function criarGuardaDeSaida({
   telasRaiz = TELAS_RAIZ_PADRAO,
   janelaMs = 2000,
 } = {}) {
-  let visivel = 'home'; // a tela DESENHADA agora
+  let visivel = 'home'; // a tela DESENHADA agora (fonte da verdade)
   let armada = false; // existe entrada-guarda no topo do histórico?
   let armadaPara = null; // para qual tela ela foi armada
   let ultimoAviso = 0; // quando avisamos “aperte novamente”
+  let saindo = false; // o “sair” foi autorizado: a guarda não re-arma mais
 
   const naRaiz = () => telasRaiz.includes(visivel);
 
   return {
-    /** O render informa qual tela está desenhada (a fonte da verdade). */
+    /**
+     * O desenho da tela informa qual tela está na frente (a fonte da verdade).
+     * A pessoa voltou para dentro do app depois de um “sair” autorizado? A
+     * guarda volta a valer normalmente.
+     */
     definirTela(nome) {
       visivel = String(nome || 'home');
+      if (!telasRaiz.includes(visivel)) saindo = false;
     },
     telaVisivel: () => visivel,
     naRaiz,
 
     /**
-     * Chamado DEPOIS de cada render: garante a guarda nas telas-raiz e
+     * Chamado DEPOIS de cada desenho: garante a guarda nas telas-raiz e
      * DESARMA nas outras (uma guarda que ficou para trás no histórico não pode
      * disparar o “sair” quando o app está, por exemplo, dentro do livro).
+     * Depois de um “sair” autorizado, não arma mais nada: a trilha precisa
+     * chegar ao fim para o sistema poder fechar o app.
      * @returns {{ acao: 'armar'|'nada' }} quem chama faz o `history.pushState`
      */
     sincronizar() {
-      if (!naRaiz()) {
+      if (!naRaiz() || saindo) {
         armada = false;
         armadaPara = null;
         return { acao: 'nada' };
@@ -76,34 +93,39 @@ export function criarGuardaDeSaida({
     /**
      * Chegou um `popstate` (o “voltar” já andou no histórico).
      * @param {{ state?: object, telaAntes?: string }} evento
+     *   state     = estado da entrada em que o “voltar” CAIU (o do topo agora);
      *   telaAntes = a tela que estava DESENHADA antes deste “voltar”.
-     * @returns {'sair'|'avisar'|'armar'|'nada'}
+     * @returns {'sair'|'avisar'|'home'|'nada'}
      *   'sair'   → segundo toque numa tela-raiz: pode fechar o app;
      *   'avisar' → primeiro toque numa tela-raiz: mostra o aviso e re-arma;
-     *   'armar'  → caiu numa guarda antiga: só re-arma (não conta);
+     *   'home'   → caiu na BASE do app com uma tela que tem para onde voltar:
+     *              vai para a Home (nunca deixa sair daqui);
      *   'nada'   → navegação interna: o app só segue voltando.
      */
     aoPop({ state = {}, telaAntes = visivel } = {}) {
-      const eraArmada = armada;
       armada = false;
       armadaPara = null;
+
+      // Já autorizamos sair: o que vier agora é o sistema fechando o app.
+      if (saindo) {
+        ultimoAviso = 0;
+        return 'nada';
+      }
 
       // Fora das telas-raiz: navegação interna. Zera o aviso para que toques
       // rápidos DENTRO do app nunca somem para o “sair”.
       if (!telasRaiz.includes(telaAntes)) {
         ultimoAviso = 0;
-        return 'nada';
+        // …mas se este “voltar” caiu na BASE do app, o próximo toque sairia
+        // dele: com uma tela que tem para onde voltar, o destino é a Home.
+        return state.raiz ? 'home' : 'nada';
       }
 
-      // “Voltar” caiu numa guarda antiga (havia guarda no meio do caminho):
-      // re-arma e NÃO conta como toque de saída.
-      if (state.saida) return 'armar';
-
-      // Não foi a nossa guarda (ex.: entrada-raiz do app).
-      if (!eraArmada) return 'nada';
-
+      // Numa tela-raiz: qualquer “voltar” que chegue aqui é toque de saída —
+      // inclusive quando ele cai numa guarda antiga (senão o toque “some”).
       if (ultimoAviso && Date.now() - ultimoAviso < janelaMs) {
         ultimoAviso = 0;
+        saindo = true; // autorizado: não re-armar (o sistema é quem fecha)
         return 'sair';
       }
       ultimoAviso = Date.now();
@@ -111,6 +133,7 @@ export function criarGuardaDeSaida({
     },
 
     /** Diagnóstico/testes. */
-    estado: () => ({ visivel, armada, armadaPara, ultimoAviso }),
+    estado: () => ({ visivel, armada, armadaPara, ultimoAviso, saindo, naRaiz: naRaiz() }),
   };
 }
+

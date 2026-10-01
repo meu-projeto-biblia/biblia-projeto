@@ -520,16 +520,50 @@ const voltarNoApp = () => nav.voltar();
 const guardaSaida = criarGuardaDeSaida();
 
 /**
+ * A tela DESENHADA é a fonte da verdade da guarda de saída — e ela muda também
+ * por caminhos que NÃO passam pelo `render()` da rota (o leitor abre com
+ * `empilhar` + `renderLeitor`, a gaveta fecha sem repintar a rota, os Ajustes
+ * se redesenham sozinhos…). Por isso TODO desenho de tela passa por aqui.
+ *
+ * Sem isto a guarda continuava “achando” que a Home estava na tela com o livro
+ * aberto: o “Aperte novamente para sair” aparecia DENTRO do livro e o toque
+ * seguinte fechava o app (bug relatado — item 75 do README).
+ */
+function marcarTelaDesenhada(nome) {
+  const rota = String(nome || 'home');
+  // Rota no <main>: o CSS de telas grandes usa [data-rota] para escolher a
+  // largura (leitura = coluna confortável; Home/listas = colunas largas).
+  view.dataset.rota = rota;
+  document.documentElement.dataset.rota = rota; // diagnóstico (?debug=1)
+  guardaSaida.definirTela(rota);
+  armarGuardaDeSaida();
+}
+
+/**
  * Põe (ou dispensa) a entrada-guarda no histórico conforme a tela DESENHADA.
  * Fora das telas-raiz a guarda é desarmada — uma guarda que ficou para trás no
  * histórico não pode disparar o “sair” com o app no meio da leitura.
  */
 function armarGuardaDeSaida() {
-  if (guardaSaida.sincronizar().acao !== 'armar') return;
-  try {
-    history.pushState({ app: true, saida: true }, '');
-  } catch {
-    /* sem pushState: o “voltar” sai direto, como antes */
+  if (guardaSaida.sincronizar().acao === 'armar') {
+    try {
+      history.pushState({ app: true, saida: true }, '');
+    } catch {
+      /* sem pushState: o “voltar” sai direto, como antes */
+    }
+    return;
+  }
+  // PISO DA TRILHA — com uma tela que TEM para onde voltar (leitura, gaveta…),
+  // o app precisa de pelo menos UMA entrada acima da base. Sem isto o 1º
+  // “voltar” já cairia fora do app (a WebView no fim da trilha = o sistema
+  // fecha o app). Acontece no link direto: o app abre no capítulo e a base do
+  // histórico É o capítulo — não sobrou nada para o “voltar” consumir.
+  if (!guardaSaida.naRaiz() && nav.estaNaRaiz?.()) {
+    try {
+      history.pushState({ app: true }, '');
+    } catch {
+      /* sem pushState: segue como está */
+    }
   }
 }
 
@@ -540,10 +574,10 @@ window.addEventListener('popstate', (evento) => {
   const acao = guardaSaida.aoPop({ state: evento.state || {}, telaAntes });
 
   if (acao === 'sair') {
-    history.back(); // segundo “voltar” numa tela-raiz: fecha de verdade
-    // Se o app não fechar (caso raro em que ainda há histórico), a próxima
-    // volta avisa de novo em vez de sair direto.
-    armarGuardaDeSaida();
+    // Segundo toque na tela-raiz: deixa sair. NADA de re-armar aqui — uma
+    // entrada nova fingiria histórico e o sistema nunca fecharia o app (a
+    // WebView precisa chegar ao fim da trilha para a saída valer).
+    history.back();
     return;
   }
   if (acao === 'avisar') {
@@ -551,7 +585,15 @@ window.addEventListener('popstate', (evento) => {
     armarGuardaDeSaida();
     return;
   }
-  if (acao === 'armar') armarGuardaDeSaida();
+  if (acao === 'home') {
+    // O “voltar” caiu na BASE do app com uma tela que TEM para onde voltar
+    // (leitura, gaveta, abas…): em vez de arriscar sair, o app mostra a Home.
+    // A entrada-base vira a própria Home — assim o próximo “voltar” encontra
+    // uma raiz de verdade, com o “aperte novamente” valendo.
+    navegar('#/', { replace: true });
+    armarGuardaDeSaida();
+    return;
+  }
   // 'nada': navegação interna — quem repinta a rota é o listener do nav.
 });
 
@@ -559,6 +601,7 @@ window.addEventListener('popstate', (evento) => {
 // Tela: Home
 // ---------------------------------------------------------------------------
 function renderHomeView() {
+  marcarTelaDesenhada('home');
   definirTitulo({
     titulo: 'Bíblia ARC',
     subtitulo: '',
@@ -707,6 +750,11 @@ async function abrirLivro(livro, capitulo = 1, { novaEntrada = false } = {}) {
 }
 
 async function renderLeitor() {
+  // A leitura pode abrir sem passar pelo `render()` da rota (abrirLivro usa
+  // empilhar + renderLeitor, por design). A guarda de saída precisa saber que
+  // a tela desenhada é a LEITURA — é isso que impede o aviso de saída (e o
+  // fechamento do app) de aparecer aqui dentro.
+  marcarTelaDesenhada('leitor');
   const livro = estado.livro;
   if (!livro) {
     navegar('#/', { replace: true });
@@ -923,6 +971,7 @@ function destacarVersiculo(id) {
 // Tela: Favoritos
 // ---------------------------------------------------------------------------
 async function renderFavoritosView() {
+  marcarTelaDesenhada('favoritos');
   definirTitulo({
     titulo: 'Meus favoritos',
     subtitulo: '',
@@ -994,6 +1043,7 @@ async function renderFavoritosView() {
 // Tela: Ajustes (download em lotes, chaves de IA, armazenamento)
 // ---------------------------------------------------------------------------
 async function renderAjustesView() {
+  marcarTelaDesenhada('ajustes');
   definirTitulo({
     titulo: 'Ajustes',
     subtitulo: '',
@@ -1051,6 +1101,7 @@ async function renderAjustesView() {
 
 /** Painel do dono — o componente só é baixado quando a rota é aberta. */
 async function renderPainelView() {
+  marcarTelaDesenhada('painel');
   let renderPainel;
   try {
     ({ renderPainel } = await import('./components/Painel.js'));
@@ -1091,18 +1142,11 @@ async function renderPainelView() {
 function render() {
   const rota = rotaAtual();
 
-  // Telas-raiz (Home/Painel): mantém a guarda do “aperte novamente para sair”.
-  // Rota no <main>: o CSS de telas grandes usa [data-rota] para escolher a
-  // largura (leitura = coluna confortável; Home/listas = colunas largas).
-  view.dataset.rota = rota.nome === 'continuar' ? 'leitor' : rota.nome;
-  document.documentElement.dataset.rota = view.dataset.rota; // diagnóstico (?debug=1)
-
-  // Guarda de saída (“aperte novamente para sair”): vale SÓ nas telas sem para
-  // onde voltar (Home · Painel · autorização). A tela que conta é esta, a
-  // DESENHADA — nunca a URL, que pode estar desalinhada depois de fechar a
-  // gaveta ou trocar de rota.
-  guardaSaida.definirTela(view.dataset.rota);
-  armarGuardaDeSaida();
+  // Tela desenhada: rota no <main> (largura do CSS por [data-rota]), marca de
+  // diagnóstico (?debug=1) e a guarda de saída (“aperte novamente para sair”),
+  // que só vale nas telas sem para onde voltar (Home · Painel · autorização).
+  // `continuar` abre a leitura — a tela que conta é “leitor”.
+  marcarTelaDesenhada(rota.nome === 'continuar' ? 'leitor' : rota.nome);
 
   // Destroi listeners do componente anterior (swipe/teclado/painel/portaria).
   leitorAtual.ref?.destruir?.();
@@ -1136,8 +1180,7 @@ function render() {
     atualizarBotoesDeAdmin();
     // A tela de autorização também é raiz: não há para onde voltar dentro do
     // app, então o “aperte novamente para sair” vale aqui.
-    guardaSaida.definirTela('gate');
-    armarGuardaDeSaida();
+    marcarTelaDesenhada('gate');
     gateAtual = renderGate(view, {
       estado: estadoGate,
       onLiberado: (novo) => {

@@ -138,6 +138,7 @@ As views de compatibilidade `v_*` foram **removidas** (deixaram de fazer sentido
 | 72 | **Similaridade demorava (“Buscando passagens semelhantes e o Textus Receptus…”) — agora abre em ETAPAS** | a ação esperava as **duas** consultas juntas (`Promise.all`): o Textus (rápido) ficava preso atrás da busca de passagens, que é a parte pesada — medi o caminho real: **347 ms** de consulta no servidor (o índice `idx_versiculos_texto_trgm` existe e está em uso ✓) + PostgREST/rede → **1,1–1,7 s** no total (mais no celular), com a gaveta parada em “Buscando…”. Agora a tela abre **imediatamente** e cada bloco chega quando fica pronto: (1) o **Textus** aparece assim que responde; (2) as **passagens do aparelho** (IndexedDB, instantâneas) entram em seguida; (3) quando o servidor responde, a lista é **trocada pela versão online** (mais completa) — nada segura nada, e uma guarda (`isConnected`) evita pintar numa tela que já mudou. De brinde: **cache de sessão** das passagens online (`buscarSimilares`) — reabrir o mesmo versículo é instantâneo — e `buscarSimilaresLocal` ficou exportado como caminho rápido. `src/services/bibliaService.js` · `src/components/BottomSheet.js` (`desenharTextus`/`desenharSimilares`) |
 | 73 | **“Aperte novamente para sair” disparava com o app no meio da leitura (regra reescrita)** | o “voltar” rápido dentro do livro (com gaveta/sub-telas abertas) **fechava o app** ✗. Duas causas: (1) a guarda de saída decidia pelas **URLs** (`rotaAtual()`) se estava numa tela-raiz — mas a URL fica **desalinhada** depois de fechar a gaveta/trocar de rota; (2) os toques dados **dentro do app** somavam para o “sair” ✗ (dois ou três toques rápidos e o PWA fechava). Agora a regra está escrita e isolada em `src/utils/guardaSaida.js` (sem DOM, **testado**): o app **só fecha** quando a tela **DESENHADA** não tem para onde voltar — **Home** (lista de livros), **Painel** (tela inicial independente) e **tela de autorização** (“acesso restrito”). Em qualquer outra tela (leitura, favoritos, ajustes…) o “voltar” é **sempre** navegação interna, e o contador do aviso **zera** a cada volta interna — toques rápidos dentro do app **nunca** somam para sair ✓. A guarda também é **desarmada** ao sair das telas-raiz (uma guarda que ficou para trás no histórico não pode mais disparar ✓). O `main.js` só liga as pontas: `guarda.definirTela()` dentro do `render()` (a fonte da verdade é a tela desenhada, nunca o URL) + o `pushState`/`popstate` da guarda. `src/utils/guardaSaida.js` (novo) · `src/main.js` · `scripts/testar-navegacao.mjs` (§13, com a matriz completa — **72 OK**) |
 | 74 | **“nullnullnull” no bloco do Textus (versículos do Antigo Testamento) — corrigido** | abrindo **Similaridade** num versículo do **Antigo Testamento** (ex.: Gn 4:13), o bloco mostrava **`null` escrito na tela** (uma linha no meio e mais sete colados no fim) e ainda exibia a nota “leitura em português ainda não cadastrada” — que ali não faz sentido: o Textus Receptus cobre **só o Novo Testamento**. Causa: os filhos condicionais do bloco iam num `alvo.append(...)` **cru**, e `Element.append(null)` escreve o **texto “null”** (o `el()` do projeto filtra `null`; o `append` não — agora está documentado no próprio código, com um ⚠️). Correção: os itens condicionais entram numa lista com **`.filter(Boolean)`** antes do `append`, e o bloco ganhou o **caso “Antigo Testamento”** explícito — **uma linha só** (“O Textus Receptus (grego) cobre só o Novo Testamento — este versículo é do Antigo.”) e **sem chamada de rede** (não vale a viagem: `livro_id < 40` já responde na hora). `src/components/BottomSheet.js` (`desenharTextus` + a Similaridade) |
+| 75 | **“Aperte novamente para sair” e fechamento do app DENTRO do livro — regra revisada e blindada** | mesmo depois do item 73, o aviso **ainda aparecia dentro do livro** e dois “voltar” rápidos (com a gaveta/“abas” abertas) **fechavam o app** ✗. Causa encontrada: a guarda decidia pela tela desenhada, mas **só o `render()` da rota avisava qual era essa tela** — e a leitura abre por outro caminho (`abrirLivro` → `empilhar` + `renderLeitor`, por design, **sem** `render()`), então a guarda continuava “achando” que a **Home** estava na tela com o livro aberto: o 1º toque avisava “Aperte novamente para sair” na leitura e o 2º mandava sair (`history.back()`), o que no aparelho **fecha o app**. Correções: (1) **todo desenho de tela** passa por um único `marcarTelaDesenhada()` no `main.js` (rota no `<main>`, marca de diagnóstico e a guarda) — incluindo `renderLeitor`, `renderFavoritosView`, `renderAjustesView` e `renderPainelView`, que antes desenhavam “calados”; (2) **piso da trilha**: com uma tela que tem para onde voltar, o app garante **ao menos uma entrada acima da base** do histórico (sem isto o 1º “voltar” num **link direto** para o capítulo já caía fora do app — a base do histórico *é* o capítulo); (3) se um “voltar” cair na **base** do app com uma tela de dentro, a resposta agora é **`'home'`**: o app vai para a Home em vez de deixar a pessoa ser empurrada para fora da leitura; (4) guarda antiga no caminho **conta como toque** (não “engole” mais o toque na Home) e, depois do “sair” autorizado, a guarda **não re-arma** — é isso que deixa o sistema **de fato** fechar o app (antes o app empilhava uma entrada nova e nunca chegava ao fim da trilha ✗). Resultado: **o app só fecha** na Home, na tela inicial do Painel e na tela de autorização — na leitura, com gaveta, com “abas” ou com pulo por referência, o “voltar” anda **passo a passo** e, no fim, cai na **Home** ✓. Prova: a suíte ganhou a **§14 “fim a fim”**, que junta navegação + guarda + gaveta + tela desenhada como no `main.js` e reproduz os toques relatados (**95 OK**). `src/utils/guardaSaida.js` (regra + `'home'` + `saindo`) · `src/main.js` (`marcarTelaDesenhada`, o `popstate` e o piso) · `scripts/testar-navegacao.mjs` (§13 reescrita + §14 nova) |
 
 
 
@@ -294,7 +295,7 @@ Projeto Biblia/
 | `npm run preview` | serve o `dist/` localmente para conferir o PWA |
 | `npm run check` | valida a sintaxe de todos os `.js/.mjs` do projeto |
 | `npm run verificar:dados` | **auditoria** dos 66 JSONs (capítulos, numeração, HTML, selos, perícopes) |
-| `npm run test:navegacao` | testa o histórico/“voltar” (23 verificações, sem DOM) |
+| `npm run test:navegacao` | testa o histórico/“voltar”, a gaveta e a guarda de saída (95 verificações, sem DOM) |
 | `npm run test:importador` | testa o parser da ARC 1948 (17 verificações, sem internet) |
 | `npm run icons` | gera os PNGs do manifesto (192/512/maskable/180/64) |
 | `npm run data:import` | converte uma Bíblia completa em JSON (`chapters`/`verses`) para `public/data/livros/*.json` |
@@ -373,15 +374,15 @@ idx_textus_livro_capitulo            (livro_id, capitulo)
 ⚠️ **Tradeoff documentado:** sem autenticação real, o isolamento é por um UUID v4 não sequencial.
 Migração recomendada (README §8) é ativar Supabase Auth e trocar as policies por `user_id = auth.uid()`.
 
-### 4.5 Estado aplicado no Supabase (verificado em 28/09/2026)
+### 4.5 Estado aplicado no Supabase (verificado em 28/09/2026 · números reconferidos em 01/10/2026)
 
 | Item | Valor |
 |---|---|
 | Projeto | `svuviaayzrkaoykzdnly` → `https://svuviaayzrkaoykzdnly.supabase.co` |
 | Conexão usada para DDL | **pooler IPv4** `aws-0-us-west-2.pooler.supabase.com:6543` (usuário `postgres.<ref>`, TLS) — o host direto `db.<ref>.supabase.co` é **IPv6-only** e não tem rota em Termux/proot sem IPv6 |
 | `schema.sql` | ✅ aplicado via `DATABASE_URL=... npm run db:apply` (idempotente; reaplicado após ajuste dos RPCs) |
-| Objetos criados | 6 tabelas · 6 policies RLS · 6 índices · 1 trigger · **3 RPCs** (`rpc_progresso_livro`, `rpc_similaridade`, `rpc_textus`) |
-| Conteúdo | `livros` **66** · `versiculos` **31.105** (ARC 1948, Bíblia inteira) · perícopes **1.935** · `referencias` **25** · `textus_receptus` **6** |
+| Objetos criados | **11 tabelas** · policies RLS · índices · 1 trigger · **21 RPCs** (`rpc_progresso_livro`, `rpc_similaridade`, `rpc_textus` · portaria/`gate` · push · IA) |
+| Conteúdo | `livros` **66** · `versiculos` **31.105** (ARC 1948, Bíblia inteira) · perícopes **1.935** · `referencias` **344.739** (referências cruzadas do TSK) · `textus_receptus` **7.958** (todo o Novo Testamento: grego + transliteração + Strong + leitura em português) |
 
 **Testes executados contra o banco real**
 
@@ -716,7 +717,7 @@ Sem isso, o Service Worker antigo continuaria servindo o app velho.
 npm run check                      # sintaxe de todos os arquivos
 npm run verificar:dados            # integridade dos 66 JSONs (auditoria completa)
 npm run test:importador            # parser da ARC 1948 (17 verificações, offline)
-npm run test:navegacao             # histórico/“voltar” (23 verificações, offline)
+npm run test:navegacao             # histórico/“voltar” + gaveta + guarda de saída (95 verificações, offline)
 npm run db:apply -- --dry-run      # lista tabelas/funções/policies e mostra as credenciais presentes
 npm run db:seed -- --dry-run       # valida e conta a amostra sem enviar nada
 npm run deploy:render -- --dry-run # mostra o payload do Render sem chamar a API
@@ -775,10 +776,10 @@ npm run deploy:render -- --dry-run # mostra o payload do Render sem chamar a API
 | Item | Valor |
 |---|---|
 | Texto | **ARC 1948** (a edição usada pela CCB) — 66 livros · **31.105 versículos** · **1.935 perícopes** |
-| Supabase | `livros=66 · versiculos=31105 · pericopes=1935 · referencias=25 · textus_receptus=6` |
+| Supabase | `livros=66 · versiculos=31105 · pericopes=1935 · referencias=344739 · textus_receptus=7958` |
 | Nomenclatura | idêntica à diretriz (`abreviacao`, `total_capitulos`, `versiculo`, `versiculo_origem_id`, `versiculo_destino_id`, `texto_grego`) |
 | App | IndexedDB **v2** (invalida cache ao trocar de edição) · SW com 17 precaches · Modo Kindle, swipe, seletor de capítulos, gaveta com 5 ações · Home em **grade/lista** · **instalar app → conteúdo offline** (Ajustes) |
-| Qualidade | `check` 41 arquivos · `test:navegacao` 29 · `test:importador` 17 · `verificar:dados` íntegro · deploy `live` |
+| Qualidade | `check` 46 arquivos · `test:navegacao` 95 · `test:importador` 17 · `verificar:dados` íntegro · deploy `live` |
 
 ### 12.3 Comandos do dia a dia
 
@@ -824,7 +825,7 @@ npm run deploy:render                     # cria/atualiza o serviço no Render e
 | **Testar o app localmente** | `npm run dev` (SW ativo) ou `bash scripts/sincronizar.sh build && npm run preview` |
 | **Mexer na UI** | `src/components/*` + `src/styles/*`; valide com `npm run check` e um build |
 | **Publicar** | commit + `git push` → o Render builda sozinho; confira em *Deploys* (`live`) |
-| **Debug de rota/“voltar”** | `npm run test:navegacao` e o módulo `src/utils/historico.js` |
+| **Debug de rota/“voltar”/saída** | `npm run test:navegacao` (§13–§14) e os módulos `src/utils/historico.js` · `gavetaEstado.js` · `guardaSaida.js` |
 | **Backup dos dados** | copie `public/data/` (é a fonte) e/ou `pg_dump` do Supabase |
 
 ### 12.6 Checklist para encerrar a sessão

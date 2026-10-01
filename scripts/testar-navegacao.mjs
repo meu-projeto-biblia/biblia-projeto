@@ -85,8 +85,10 @@ function fakeJanela(hashInicial = '#/') {
     eventoAtual: () => ({ state: pilha[indice].state }),
     /** Simula o botão físico do Android: volta 1 posição e devolve o popstate. */
     voltarSistema() {
-      if (indice > 0) indice -= 1;
-      return { state: pilha[indice].state };
+      // Trilha do app acabou: o “voltar” do sistema fecha o app.
+      if (indice === 0) return { state: pilha[indice].state, saiu: true };
+      indice -= 1;
+      return { state: pilha[indice].state, saiu: false };
     },
   };
 }
@@ -423,22 +425,21 @@ console.log('--- 12) gaveta: matriz do estado (✕/“‹” andam passo a passo
 console.log('--- 13) guarda de saída: o app só FECHA nas telas sem para onde voltar ---');
 {
   const g = criarGuardaDeSaida();
-  // Simula a ligação do main.js: 'armar', 'avisar' e 'sair' re-armam a guarda
-  // (o main.js empurra uma nova entrada depois de cada um desses casos).
-  // Recebe os MESMOS argumentos do módulo: { state, telaAntes }.
+  // Simula a ligação do main.js: 'avisar' re-arma a guarda; 'sair' NÃO re-arma
+  // (uma entrada nova fingiria histórico e o sistema nunca fecharia o app).
   const armar = () => g.sincronizar().acao === 'armar';
   const pop = ({ state, telaAntes }) => {
     const acao = g.aoPop({ state, telaAntes });
-    if (acao !== 'nada') armar();
+    if (acao === 'avisar') armar();
     return acao;
   };
 
-  // Home: arma a guarda no render.
+  // Home: arma a guarda no desenho da tela.
   g.definirTela('home');
   verificar('na Home a guarda é armada', armar());
   verificar('re-render na Home não duplica a guarda', g.sincronizar().acao === 'nada');
 
-  // Dentro do app: NUNCA conta para sair (nem com gaveta aberta, nem rápido).
+  // Dentro do app: NUNCA conta para sair (nem com gaveta/abas abertas, nem rápido).
   g.definirTela('leitor');
   verificar('sair da tela-raiz desarma a guarda',
     g.sincronizar().acao === 'nada' && g.estado().armada === false, JSON.stringify(g.estado()));
@@ -448,6 +449,10 @@ console.log('--- 13) guarda de saída: o app só FECHA nas telas sem para onde v
     [1, 2, 3, 4].every(
       () => pop({ state: { app: true, rota: '#/livro/19/24' }, telaAntes: 'leitor' }) === 'nada',
     ));
+  verificar('... nem quando o “voltar” cai numa guarda antiga',
+    pop({ state: { app: true, saida: true }, telaAntes: 'leitor' }) === 'nada');
+  verificar('cair na BASE do app na leitura → Home (nunca sai daqui)',
+    pop({ state: { app: true, raiz: true }, telaAntes: 'leitor' }) === 'home');
 
   // Voltou para a Home: a regra do “aperte novamente” volta a valer.
   g.definirTela('home');
@@ -456,28 +461,216 @@ console.log('--- 13) guarda de saída: o app só FECHA nas telas sem para onde v
     pop({ state: { app: true, raiz: true }, telaAntes: 'home' }) === 'avisar');
   verificar('2º toque em até 2 s manda sair',
     pop({ state: { app: true, raiz: true }, telaAntes: 'home' }) === 'sair');
-  verificar('depois do “sair”, o próximo toque só avisa (não sai direto)',
-    pop({ state: { app: true, raiz: true }, telaAntes: 'home' }) === 'avisar');
+  verificar('depois do “sair” a guarda NÃO re-arma (senão o app nunca fecha)',
+    g.estado().saindo === true && g.sincronizar().acao === 'nada');
+  verificar('popstate depois do “sair” é do sistema: não avisa nem re-arma',
+    pop({ state: { app: true, raiz: true }, telaAntes: 'home' }) === 'nada');
+
+  // Entrou de novo no app (leitura)? A guarda volta a valer normalmente.
+  g.definirTela('leitor');
+  verificar('voltar para dentro do app limpa o “saindo”',
+    g.estado().saindo === false && g.sincronizar().acao === 'nada');
+  g.definirTela('home');
+  armar();
+  verificar('guarda antiga na raiz CONTA como toque (não “engole” o toque)',
+    pop({ state: { app: true, saida: true }, telaAntes: 'home' }) === 'avisar');
 
   // Painel (tela independente) e autorização também são raízes.
   g.definirTela('painel');
   verificar('Painel é tela-raiz', g.naRaiz() && armar());
   g.definirTela('gate');
   verificar('tela de autorização é tela-raiz', g.naRaiz() && armar());
+  g.definirTela('ajustes');
+  verificar('Ajustes (sub-tela do painel) NÃO é raiz', g.naRaiz() === false);
   g.definirTela('favoritos');
   verificar('Favoritos (e leitura/ajustes) NÃO são raiz', g.naRaiz() === false);
   verificar('em Favoritos o voltar é navegação interna',
     pop({ state: { app: true, rota: '#/favoritos' }, telaAntes: 'favoritos' }) === 'nada');
+}
 
-  // Guarda antiga no meio do caminho: re-arma e NÃO conta como toque de saída.
-  g.definirTela('home');
-  armar();
-  const acaoGuardaAntiga = pop({ state: { app: true, saida: true }, telaAntes: 'home' });
-  verificar('guarda antiga no caminho → re-arma (não sai)',
-    acaoGuardaAntiga === 'armar', String(acaoGuardaAntiga));
-  const acaoDepoisDaAntiga = pop({ state: { app: true, raiz: true }, telaAntes: 'home' });
-  verificar('... e o toque seguinte na Home volta a avisar',
-    acaoDepoisDaAntiga === 'avisar', String(acaoDepoisDaAntiga));
+console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o livro aberto ---');
+{
+  /** Tela que a URL representa (o `rotaAtual()` do main.js). */
+  function telaDaUrl(hash) {
+    if (hash.startsWith('#/livro')) return 'leitor';
+    if (hash.startsWith('#/favoritos')) return 'favoritos';
+    if (hash.startsWith('#/ajustes')) return 'ajustes';
+    if (hash.startsWith('#/painel')) return 'painel';
+    return 'home';
+  }
+
+  /**
+   * Junta o que o main.js junta: navegação + guarda + gaveta + a tela
+   * DESENHADA (`marcarTelaDesenhada`). `voltarDoSistema()` imita o botão do
+   * aparelho: se a trilha do app ACABOU, quem fecha é o sistema — e é isso que
+   * não pode acontecer com o livro na tela.
+   */
+  function criarApp({ hashInicial = '#/' } = {}) {
+    const f = criarFake(hashInicial);
+    const guarda = criarGuardaDeSaida();
+    const gaveta = criarEstadoDaGaveta();
+    const avisos = [];
+    const saidas = [];
+    let tela = 'home';
+    let gavetaNoHistorico = false;
+
+    /** O `armarGuardaDeSaida()` do main.js: guarda nas raízes + piso da trilha. */
+    const armar = () => {
+      if (guarda.sincronizar().acao === 'armar') {
+        f.janela.history.pushState({ app: true, saida: true }, '', f.hash());
+        return;
+      }
+      if (!guarda.naRaiz() && f.nav.estaNaRaiz()) {
+        f.janela.history.pushState({ app: true }, '', f.hash());
+      }
+    };
+    /** `marcarTelaDesenhada()`: TODO desenho de tela passa por aqui. */
+    const desenhar = (nome) => {
+      tela = nome;
+      guarda.definirTela(nome);
+      armar();
+    };
+
+    return {
+      f, guarda, gaveta, avisos, saidas, desenhar,
+      tela: () => tela,
+      /** `abrirLivro()`: empilha a rota e desenha a leitura (sem passar pelo render). */
+      abrirLivro: (hash = '#/livro/19/23') => {
+        f.nav.empilhar(hash);
+        desenhar('leitor');
+      },
+      abrirGaveta: () => {
+        if (!gavetaNoHistorico) {
+          f.janela.history.pushState({ biblia: 'gaveta' }, '', f.hash());
+          gavetaNoHistorico = true;
+        }
+        gaveta.abrir();
+      },
+      subTelaDaGaveta: () => gaveta.mostrarSubTela(),
+      /** O `popstate` do aparelho, com os dois listeners do main.js na ordem real. */
+      voltarDoSistema: () => {
+        const evento = f.voltarSistema();
+        if (evento.saiu) {
+          saidas.push(tela); // a trilha acabou: o sistema fecha o app
+          return 'saiu';
+        }
+        const telaAntes = tela;
+        const acao = guarda.aoPop({ state: evento.state || {}, telaAntes });
+        if (acao === 'sair') {
+          f.janela.history.back();
+          return 'sair';
+        }
+        if (acao === 'avisar') {
+          avisos.push(telaAntes);
+          armar();
+          return 'avisou';
+        }
+        if (acao === 'home') {
+          f.nav.substituir('#/');
+          desenhar('home');
+          return 'home';
+        }
+        // 'nada': navegação interna — a gaveta (se aberta) e a rota seguem.
+        if (gaveta.estaAberta()) {
+          gavetaNoHistorico = false; // o sistema consumiu a entrada da gaveta
+          const passo = gaveta.consumirPop();
+          if (passo === 'voltar-as-opcoes') {
+            f.janela.history.pushState({ biblia: 'gaveta' }, '', f.hash());
+            gavetaNoHistorico = true;
+            return 'gaveta-as-opcoes';
+          }
+          return 'gaveta-fechou';
+        }
+        desenhar(telaDaUrl(f.hash()));
+        return 'rota';
+      },
+    };
+  }
+
+  // (a) O BUG RELATADO: no livro, com a gaveta aberta numa “aba”, dois “voltar”
+  // rápidos no botão do aparelho.
+  {
+    const app = criarApp();
+    app.desenhar('home'); // boot: Home (guarda armada)
+    app.abrirLivro(); // livro aberto SEM passar pelo render() da rota
+    app.abrirGaveta();
+    app.subTelaDaGaveta(); // “aba” aberta dentro da gaveta
+    const r1 = app.voltarDoSistema(); // sub-tela → opções
+    const telaAposR1 = app.tela();
+    const r2 = app.voltarDoSistema(); // opções → fecha a gaveta (segue no capítulo)
+    const telaAposR2 = app.tela();
+    verificar('a guarda sabe que a tela desenhada é a LEITURA (não a Home)',
+      app.guarda.telaVisivel() === 'leitor' && app.guarda.naRaiz() === false,
+      app.guarda.telaVisivel());
+    const r3 = app.voltarDoSistema(); // fim da leitura → Home
+    verificar('1º “voltar” no livro devolve as OPÇÕES da gaveta', r1 === 'gaveta-as-opcoes', r1);
+    verificar('2º “voltar” rápido fecha a gaveta e a pessoa segue no capítulo',
+      r2 === 'gaveta-fechou' && telaAposR1 === 'leitor' && telaAposR2 === 'leitor',
+      `${r1}/${telaAposR1} ${r2}/${telaAposR2}`);
+    verificar('NENHUM aviso de “aperte novamente” dentro do livro',
+      app.avisos.length === 0, JSON.stringify(app.avisos));
+    verificar('o app NUNCA é fechado com o livro aberto',
+      app.saidas.length === 0, JSON.stringify(app.saidas));
+    verificar('o “voltar” do fim da leitura leva à Home (nunca fecha o app)',
+      r3 !== 'saiu' && app.tela() === 'home', `${r3} ${app.tela()}`);
+  }
+
+  // (b) Duas camadas empilhadas (“abro uma aba, depois outra”) + dois toques.
+  {
+    const app = criarApp();
+    app.desenhar('home');
+    app.abrirLivro('#/livro/19/23');
+    app.abrirLivro('#/livro/19/24'); // chip de referência: EMPILHA (nova entrada)
+    app.voltarDoSistema();
+    app.voltarDoSistema();
+    verificar('duas camadas: nenhum aviso de saída', app.avisos.length === 0);
+    verificar('duas camadas: o app continua aberto', app.saidas.length === 0);
+    verificar('duas camadas: o app chega à Home pela trilha', app.tela() === 'home', app.tela());
+  }
+
+  // (c) Link direto na leitura: a base do app É o capítulo — o 1º “voltar” não
+  // pode fechar o app (piso da trilha).
+  {
+    const app = criarApp({ hashInicial: '#/livro/43/3' });
+    app.desenhar('leitor');
+    const r1 = app.voltarDoSistema();
+    verificar('deep link: 1º “voltar” NÃO fecha o app',
+      app.saidas.length === 0 && r1 === 'home', `${r1} ${JSON.stringify(app.saidas)}`);
+    verificar('deep link: o app vai para a Home', app.tela() === 'home', app.tela());
+    const r2 = app.voltarDoSistema();
+    verificar('na Home o “aperte novamente para sair” volta a valer',
+      r2 === 'avisou' && app.avisos.length === 1, `${r2} ${app.avisos.length}`);
+  }
+
+  // (d) A única tela onde o app pode fechar: a Home (idem painel/autorização).
+  {
+    const app = criarApp();
+    app.desenhar('home');
+    const r1 = app.voltarDoSistema();
+    const r2 = app.voltarDoSistema();
+    verificar('Home: 1º toque avisa “Aperte novamente para sair”',
+      r1 === 'avisou' && app.avisos.join() === 'home', `${r1} ${app.avisos.join()}`);
+    verificar('Home: 2º toque manda sair', r2 === 'sair' && app.guarda.estado().saindo === true, r2);
+    verificar('depois do “sair” a trilha chegou ao fim (o sistema pode fechar)',
+      app.f.tamanho() === 1, String(app.f.tamanho()));
+    verificar('o toque seguinte é do sistema: fecha o app',
+      app.voltarDoSistema() === 'saiu' && app.saidas.length === 1, JSON.stringify(app.saidas));
+  }
+
+  // (e) Painel: a tela inicial é raiz; a sub-tela (Configurações técnicas) não.
+  {
+    const app = criarApp({ hashInicial: '#/painel' });
+    app.desenhar('painel');
+    verificar('Painel: guarda armada na tela inicial',
+      app.guarda.naRaiz() && app.f.tamanho() === 2, String(app.f.tamanho()));
+    app.f.nav.empilhar('#/ajustes'); // Configurações técnicas
+    app.desenhar('ajustes');
+    const r1 = app.voltarDoSistema();
+    verificar('Painel → Configurações: nada de aviso nem de saída',
+      app.avisos.length === 0 && app.saidas.length === 0, JSON.stringify([app.avisos, app.saidas]));
+    verificar('Painel → Configurações: o “voltar” devolve a tela do painel',
+      r1 === 'rota' && app.tela() === 'painel', `${r1} ${app.tela()}`);
+  }
 }
 
 console.log(`\n════════ ${ok} verificações OK · ${falhas} falhas ════════`);
