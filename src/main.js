@@ -487,17 +487,13 @@ const nav = criarNavegacao({
 });
 
 // A gaveta inferior participa do “voltar” — e a regra é UMA por gesto:
-//   • “‹” e botão do Android  → passo a passo (sub-tela → opções → fecha)
-//   • ✕, fundo, Esc, arrastar → fecha de uma vez (ver BottomSheet/gavetaEstado)
-// Toda a decisão mora em `sheet` (src/utils/gavetaEstado.js, com testes); aqui
-// só ligamos a navegação a ela.
+//   • ✕ do cabeçalho, “‹” e botão do Android → passo a passo
+//       (sub-tela → opções → fecha → tela anterior)
+//   • toque no fundo, Esc, arrastar            → fechar de uma vez (dispensar)
+// Toda a decisão mora em `src/utils/gavetaEstado.js` (com testes na §12 do
+// `npm run test:navegacao`); aqui só ligamos a navegação à gaveta.
 nav.registrarCamada({
-  fechar: () => {
-    if (!sheet.estaAberto()) return false;
-    if (sheet.voltarParaOpcoes?.()) return true; // sub-tela → opções (histórico intacto)
-    sheet.fechar(); // sem sub-tela: fecha (desfazendo a entrada da gaveta)
-    return true;
-  },
+  fechar: () => Boolean(sheet.voltarUmPasso?.()),
   fecharViaHistorico: () => sheet.fecharPeloSistema?.() === true,
 });
 

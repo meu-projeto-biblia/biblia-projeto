@@ -7,10 +7,10 @@
  *  A gaveta recebe DOIS pedidos de “voltar” que se parecem, mas querem coisas
  *  diferentes — e foi misturando os dois que consertar um quebrava o outro:
  *
- *    • GESTO DE FECHAR (✕ do cabeçalho, toque no fundo, Esc, arrastar p/ baixo)
- *        → FECHA a gaveta, sempre. Nunca “devolve as opções”.
+ *    • GESTO DE FECHAR (toque no fundo, Esc, arrastar para baixo)
+ *        → FECHA a gaveta, sempre (é “dispensar”, mesmo numa sub-tela).
  *
- *    • VOLTAR DA PESSOA (“‹” da barra do app e botão físico do Android)
+ *    • ✕ DO CABEÇALHO e “‹” DA BARRA DO APP e BOTÃO FÍSICO DO ANDROID
  *        → PASSO A PASSO dentro da gaveta:
  *             1º  sub-tela (Referências/Similaridade/Estudar) → OPÇÕES
  *             2º  opções → FECHA (a pessoa continua no capítulo)
@@ -77,7 +77,8 @@ export function criarEstadoDaGaveta() {
     },
 
     /**
-     * Gesto de fechar (✕/fundo/Esc/arrastar).
+     * Gesto de fechar direto (toque no fundo, Esc, arrastar para baixo).
+     * Estes são “dispensar”: fecham de uma vez, mesmo numa sub-tela.
      * @returns {boolean} true = pode pedir a volta ao histórico;
      *   false = já havia um pedido a caminho (toque repetido é ignorado, para
      *   não consumir duas entradas do histórico de uma vez).
@@ -86,6 +87,25 @@ export function criarEstadoDaGaveta() {
       if (!aberta || pediuFechamento) return false;
       pediuFechamento = true;
       return true;
+    },
+
+    /**
+     * Um passo de “voltar” DENTRO da gaveta — usado pelo ✕ do cabeçalho e pelo
+     * “‹” da barra do app (é o que a pessoa espera dos dois):
+     *   • numa sub-tela → volta para as OPÇÕES (o histórico fica intacto);
+     *   • nas opções    → FECHA (e a pessoa continua no capítulo).
+     * @returns {'voltar-as-opcoes'|'fechar'|'ignorado'}
+     *   'ignorado' = a gaveta está fechada, ou já há um fechamento a caminho.
+     */
+    pedirVoltar() {
+      if (!aberta) return 'ignorado';
+      if (vista === 'sub') {
+        vista = 'acoes';
+        return 'voltar-as-opcoes';
+      }
+      if (pediuFechamento) return 'ignorado';
+      pediuFechamento = true;
+      return 'fechar';
     },
 
     /**

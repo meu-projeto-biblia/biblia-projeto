@@ -372,7 +372,7 @@ console.log('--- 11) memória de posição POR CAPÍTULO (virar a página e volt
   verificar('memória limitada aos 60 capítulos mais recentes', total <= 60, String(total));
 }
 
-console.log('--- 12) gaveta: matriz do estado (✕ fecha; “voltar” da pessoa anda passo a passo) ---');
+console.log('--- 12) gaveta: matriz do estado (✕/“‹” andam passo a passo; dispensar fecha) ---');
 {
   // Cobre exatamente o que quebrou nas últimas rodadas: ✕ devolvendo as opções
   // em vez de fechar, e “voltar” fechando tudo em vez de andar um passo.
@@ -384,10 +384,20 @@ console.log('--- 12) gaveta: matriz do estado (✕ fecha; “voltar” da pessoa
   g.mostrarSubTela();
   verificar('sub-tela marcada', g.vista() === 'sub', g.descricao());
 
-  // ✕ (gesto de fechar) numa sub-tela → FECHA (não devolve as opções!)
-  verificar('✕ pede a volta ao histórico (uma vez)', g.pedirFechamento() === true);
-  verificar('✕ repetido é ignorado (não consome 2 entradas)', g.pedirFechamento() === false);
-  verificar('o popstate do ✕ FECHA a gaveta', g.consumirPop() === 'fechar' && !g.estaAberta(), g.descricao());
+  // ✕/“‹” (pedirVoltar): numa sub-tela devolve as OPÇÕES; nas opções FECHA.
+  verificar('✕ numa sub-tela devolve as OPÇÕES',
+    g.pedirVoltar() === 'voltar-as-opcoes' && g.estaAberta() && g.vista() === 'acoes', g.descricao());
+  verificar('✕ nas opções pede para FECHAR',
+    g.pedirVoltar() === 'fechar' && g.pedidoDeFechamentoPendente(), g.descricao());
+  verificar('✕ repetido é ignorado (não consome 2 entradas)', g.pedirVoltar() === 'ignorado', g.descricao());
+  verificar('o popstate do ✕ FECHA a gaveta e a pessoa segue no capítulo',
+    g.consumirPop() === 'fechar' && !g.estaAberta(), g.descricao());
+
+  // Toque no fundo/Esc/arrastar (dispensar): fecha de uma vez, mesmo em sub-tela.
+  g.abrir();
+  g.mostrarSubTela();
+  verificar('dispensar (fundo/Esc/arrastar) fecha de uma vez, mesmo em sub-tela',
+    g.pedirFechamento() === true && g.consumirPop() === 'fechar' && !g.estaAberta(), g.descricao());
 
   // “voltar” da pessoa (Android) numa sub-tela → devolve as OPÇÕES
   g.abrir();

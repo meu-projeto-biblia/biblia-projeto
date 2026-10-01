@@ -9,10 +9,10 @@
  *  ---------------------------------------------------------------------------
  *  QUEM FAZ O QUÊ (a regra que evita “consertar um e quebrar o outro”)
  *
- *  • ✕ do cabeçalho · toque no fundo · Esc · arrastar para baixo
- *      → FECHAR a gaveta, SEMPRE. Mesmo numa sub-tela: nunca devolve as opções.
- *  • “‹” da barra do app · botão físico do Android
+ *  • ✕ do cabeçalho · “‹” da barra do app · botão físico do Android
  *      → PASSO A PASSO: sub-tela → opções → fecha → (o histórico segue sozinho).
+ *  • toque no fundo · Esc · arrastar para baixo (dispensar)
+ *      → FECHAR de uma vez, mesmo numa sub-tela.
  *  • Clique numa referência/passagem que NAVEGA
  *      → fecha e vai para o destino; a rota nova SUBSTITUI a entrada da gaveta,
  *        então o “voltar” cai no capítulo de onde a pessoa clicou.
@@ -152,16 +152,25 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
   }
 
   /**
-   * “Voltar” da PESSOA com a gaveta aberta (“‹” ou botão do Android), passo 1:
-   * se a gaveta está numa sub-tela (Referências/Similaridade/Estudar), devolve
-   * as OPÇÕES.
-   * Por quê não mexe no histórico: a entrada da gaveta continua onde está, então
-   * o PRÓXIMO “voltar” é que fecha a gaveta (em vez de pular para a tela anterior).
-   * @returns {boolean} true quando devolveu as opções (a navegação para aqui).
+   * Um passo de “voltar” com a gaveta aberta — usado pelo ✕ do cabeçalho E pelo
+   * “‹” da barra (os dois andam juntos de propósito, é o que a pessoa espera):
+   *   • numa sub-tela (Referências/Similaridade/Estudar) → devolve as OPÇÕES,
+   *     sem tocar no histórico (a entrada da gaveta continua onde está);
+   *   • nas opções → FECHA a gaveta e a pessoa SEGUE NO CAPÍTULO.
+   * @returns {boolean} true quando tratou o toque (a navegação para aqui);
+   *   false quando não havia o que fazer (gaveta já fechada).
    */
-  function voltarParaOpcoes() {
-    if (!gaveta.estaAberta() || gaveta.vista() !== 'sub') return false;
-    renderizarConteudo(); // volta para a grade de ações + linha “Cor”
+  function voltarUmPasso() {
+    const passo = gaveta.pedirVoltar();
+    if (passo === 'ignorado') return gaveta.estaAberta(); // fechamento a caminho: não segue
+    if (passo === 'voltar-as-opcoes') {
+      renderizarConteudo(); // volta para a grade de ações + linha “Cor”
+      return true;
+    }
+    // 'fechar': pede a volta ao histórico (o popstate conclui o fechamento) — ou
+    // fecha direto, quando a entrada da gaveta não existe mais.
+    if (entradaNoHistorico) history.back();
+    else fecharDeFato();
     return true;
   }
 
@@ -190,8 +199,10 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
     return true;
   }
 
-  btnFechar?.addEventListener('click', fechar);
-  backdrop?.addEventListener('click', fechar);
+  // ✕ do cabeçalho: ANDA UM PASSO (sub-tela → opções; opções → fecha) — igual ao
+  // “‹”. Fechar de uma vez só pelos gestos de dispensar (fundo/Esc/arrastar).
+  btnFechar?.addEventListener('click', () => voltarUmPasso());
+  backdrop?.addEventListener('click', () => fechar());
   document.addEventListener('keydown', (evento) => {
     if (evento.key === 'Escape' && estaAberto()) fechar();
   });
@@ -604,9 +615,9 @@ export function criarBottomSheet({ onAbrirVersiculo, onMarcarCor, onFavoritoMudo
     abrir,
     fechar,
     estaAberto,
-    /** Passo 1 do “voltar” da pessoa: sub-tela → opções (ver a função). */
-    voltarParaOpcoes,
-    /** Trata o popstate: ✕ fecha; voltar do Android anda passo a passo. */
+    /** Passo de “voltar” do ✕/“‹”: sub-tela → opções; opções → fecha. */
+    voltarUmPasso,
+    /** Trata o popstate: 📱 voltar do Android anda passo a passo; o fechamento pedido pela gaveta fecha. */
     fecharPeloSistema,
     anexarAcoesExtras: (acoes) => {
       acoesExtras = Array.isArray(acoes) ? acoes : [];
