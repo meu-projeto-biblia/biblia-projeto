@@ -136,6 +136,9 @@ export async function verificarAcesso() {
   }
 
   const info = Array.isArray(data) ? data[0] : data;
+  // Resposta vazia (não deveria acontecer: a RPC cria o registro): mantém o
+  // último estado conhecido — e, sem cache nenhum, cai na portaria normal.
+  if (!info) return cache ? { ...cache, offline: true } : { status: 'pendente' };
   storageSetJSON(CHAVE_CACHE, {
     status: info.status,
     ip: info.ip,
