@@ -13,10 +13,17 @@
  *    • navegação com replace não cresce a trilha;
  *    • pulo por REFERÊNCIA: na gaveta a rota substitui a entrada dela (o “voltar”
  *      volta ao capítulo de origem, nunca direto para a tela inicial); nos chips
- *      do fim do capítulo a rota EMPILHA (mesmo efeito para quem lê).
+ *      do fim do capítulo a rota EMPILHA (mesmo efeito para quem lê);
+ *    • memória de posição POR CAPÍTULO (src/utils/device.js): virar a página e
+ *      voltar cai no mesmo versículo (limite de 60 capítulos, LRU).
  * ============================================================================
  */
 import { criarNavegacao } from '../src/utils/historico.js';
+import {
+  salvarPosicaoDoCapitulo,
+  getPosicaoDoCapitulo,
+  getPosicoesPorCapitulo,
+} from '../src/utils/device.js';
 
 let ok = 0;
 let falhas = 0;
@@ -311,6 +318,31 @@ console.log('--- 7) rota limpa /painel (link sem “#”) ---');
     `${acao} ${janela.location.pathname}${janela.location.hash}`);
   verificar('na raiz da rota limpa não dispara aviso de “já está na Home”', avisos.length === 0,
     String(avisos.length));
+}
+
+console.log('--- 11) memória de posição POR CAPÍTULO (virar a página e voltar cai no mesmo versículo) ---');
+{
+  // A pessoa lê Mt 5 até o versículo 12, vira a página sem querer (Mt 6) e volta.
+  salvarPosicaoDoCapitulo({ livro_id: 40, capitulo: 5, versiculo_id: 40012, scrollY: 1400 });
+  salvarPosicaoDoCapitulo({ livro_id: 40, capitulo: 6, versiculo_id: 40061, scrollY: 0 });
+
+  const voltou = getPosicaoDoCapitulo(40, 5);
+  verificar('voltar ao capítulo guardado cai no mesmo versículo',
+    voltou?.versiculo_id === 40012 && voltou?.scrollY === 1400, JSON.stringify(voltou));
+  verificar('capítulo novo guarda a própria posição',
+    getPosicaoDoCapitulo(40, 6)?.versiculo_id === 40061,
+    JSON.stringify(getPosicaoDoCapitulo(40, 6)));
+  verificar('capítulo nunca lido não tem posição (abre do começo)',
+    getPosicaoDoCapitulo(40, 7) === null);
+  verificar('posição sem livro/capítulo válidos é ignorada',
+    salvarPosicaoDoCapitulo({ livro_id: 0, capitulo: 0 }) === null);
+
+  // Com muitos capítulos, a memória não cresce sem limite (LRU de 60).
+  for (let c = 1; c <= 70; c += 1) {
+    salvarPosicaoDoCapitulo({ livro_id: 19, capitulo: c, versiculo_id: c, scrollY: 0 });
+  }
+  const total = Object.keys(getPosicoesPorCapitulo()).length;
+  verificar('memória limitada aos 60 capítulos mais recentes', total <= 60, String(total));
 }
 
 console.log(`\n════════ ${ok} verificações OK · ${falhas} falhas ════════`);

@@ -12,6 +12,7 @@ const KEYS = {
   deviceId: 'biblia.device_id',
   prefs: 'biblia.prefs',
   lastPosition: 'biblia.last_position',
+  posicoesPorCapitulo: 'biblia.posicoes_por_capitulo',
   favoritos: 'biblia.favoritos_cache',
   aiKeys: 'biblia.ai.keys',
   aiLog: 'biblia.ai.log',
@@ -115,8 +116,64 @@ export function setLastPosition(pos) {
   storageSetJSON(KEYS.lastPosition, { ...pos, ts: Date.now() });
 }
 
+/**
+ * ---------------------------------------------------------------------------
+ * Memória de posição POR CAPÍTULO
+ *
+ * Por que existe: virar a página (ou voltar) trocava de capítulo e a pessoa
+ * caía no VERSÍCULO 1 ao retornar — a posição só era lembrada no último
+ * capítulo lido. Aqui cada capítulo guarda onde a pessoa parou, então ir e
+ * voltar cai no mesmo versículo.
+ *
+ * São mantidos os 60 capítulos mais recentes (LRU por `ts`) — espaço de sobra
+ * para ir, voltar e retomar depois, sem inchar o LocalStorage.
+ * ---------------------------------------------------------------------------
+ */
+const LIMITE_POSICOES = 60;
+const chaveDoCapitulo = (livroId, capitulo) => `${Number(livroId)}:${Number(capitulo)}`;
+
+export function getPosicoesPorCapitulo() {
+  const mapa = storageGetJSON(KEYS.posicoesPorCapitulo, {});
+  return mapa && typeof mapa === 'object' && !Array.isArray(mapa) ? mapa : {};
+}
+
+/** Posição guardada de um capítulo (ou null se nunca foi lido/visitado). */
+export function getPosicaoDoCapitulo(livroId, capitulo) {
+  const entrada = getPosicoesPorCapitulo()[chaveDoCapitulo(livroId, capitulo)];
+  return entrada && typeof entrada === 'object' ? entrada : null;
+}
+
+/** Guarda (ou atualiza) a posição de um capítulo. Devolve o que foi gravado. */
+export function salvarPosicaoDoCapitulo(pos) {
+  const livroId = Number(pos?.livro_id);
+  const capitulo = Number(pos?.capitulo);
+  if (!Number.isFinite(livroId) || livroId <= 0) return null;
+  if (!Number.isFinite(capitulo) || capitulo <= 0) return null;
+
+  const mapa = getPosicoesPorCapitulo();
+  const registro = {
+    livro_id: livroId,
+    capitulo,
+    versiculo_id: pos.versiculo_id == null ? null : Number(pos.versiculo_id) || null,
+    scrollY: Number.isFinite(Number(pos.scrollY)) ? Math.round(Number(pos.scrollY)) : 0,
+    ts: Date.now(),
+  };
+  mapa[chaveDoCapitulo(livroId, capitulo)] = registro;
+
+  const chaves = Object.keys(mapa);
+  if (chaves.length > LIMITE_POSICOES) {
+    chaves
+      .sort((a, b) => Number(mapa[a]?.ts || 0) - Number(mapa[b]?.ts || 0))
+      .slice(0, chaves.length - LIMITE_POSICOES)
+      .forEach((velha) => delete mapa[velha]);
+  }
+  storageSetJSON(KEYS.posicoesPorCapitulo, mapa);
+  return registro;
+}
+
 export function limparIdentidadeLocal() {
-  [KEYS.userId, KEYS.deviceId, KEYS.prefs, KEYS.lastPosition, KEYS.favoritos].forEach(storageRemove);
+  [KEYS.userId, KEYS.deviceId, KEYS.prefs, KEYS.lastPosition, KEYS.posicoesPorCapitulo, KEYS.favoritos]
+    .forEach(storageRemove);
 }
 
 export { KEYS as STORAGE_KEYS };

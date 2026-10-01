@@ -37,7 +37,14 @@ import { ativarPullRefresh } from './utils/pullRefresh.js';
 import { renderGate } from './components/Gate.js';
 import { verificarAcesso, temPainelLocal, autoAprovarSeAdmin, painelResumo, buscarChavesIA, acessoLembrado } from './services/gate.js';
 import { listarChaves, adicionarChave, atualizarChave, removerChave, PROVEDORES } from './services/aiService.js';
-import { getPrefs, setPref, getLastPosition, setLastPosition } from './utils/device.js';
+import {
+  getPrefs,
+  setPref,
+  getLastPosition,
+  setLastPosition,
+  getPosicaoDoCapitulo,
+  salvarPosicaoDoCapitulo,
+} from './utils/device.js';
 import { el, limpar, definirTitulo, toast, numeroBr, formatarData } from './utils/dom.js';
 
 const FONTE_MIN = 14;
@@ -640,12 +647,16 @@ function guardarPosicaoDeLeitura() {
   const livro = estado.livro;
   if (!livro || !estaLendo()) return;
   const alvo = primeiroVersiculoVisivel();
-  setLastPosition({
+  const pos = {
     livro_id: Number(livro.id),
     capitulo: Number(estado.capitulo),
     versiculo_id: alvo ? Number(alvo.dataset.id) || null : null,
     scrollY: Math.round(window.scrollY || 0),
-  });
+  };
+  setLastPosition(pos);
+  // E também na memória do capítulo: é o que faz “virar a página e voltar”
+  // cair no MESMO versículo (sem isso, voltava para o versículo 1).
+  salvarPosicaoDoCapitulo(pos);
 }
 
 /** Agenda o salvamento (não grava a cada pixel de rolagem). */
@@ -657,9 +668,14 @@ function agendarPosicaoDeLeitura() {
   }, 500);
 }
 
-/** Volta para onde a leitura estava — só quando é o MESMO livro e capítulo. */
+/**
+ * Volta para onde a leitura estava neste capítulo.
+ * Ordem: (1) memória do capítulo (onde a pessoa parou nele) e (2) a última
+ * posição salva — que só vale se for deste mesmo livro + capítulo. Sem nada,
+ * o capítulo abre do começo.
+ */
 function restaurarPosicaoDeLeitura(livro) {
-  const pos = getLastPosition();
+  const pos = getPosicaoDoCapitulo(Number(livro.id), Number(estado.capitulo)) || getLastPosition();
   if (!pos || Number(pos.livro_id) !== Number(livro.id)) return;
   if (Number(pos.capitulo) !== Number(estado.capitulo)) return;
   requestAnimationFrame(() => {
@@ -689,10 +705,10 @@ async function abrirLivro(livro, capitulo = 1, { novaEntrada = false } = {}) {
   const hash = `#/livro/${livro.id}/${estado.capitulo}`;
   if (jaNoLeitor && !novaEntrada) substituir(hash);
   else empilhar(hash);
-  await renderLeitor({ restaurarPosicao: true });
+  await renderLeitor();
 }
 
-async function renderLeitor({ restaurarPosicao = false } = {}) {
+async function renderLeitor() {
   const livro = estado.livro;
   if (!livro) {
     navegar('#/', { replace: true });
@@ -785,10 +801,14 @@ async function renderLeitor({ restaurarPosicao = false } = {}) {
   // Pré-carrega vizinhos do swipe.
   prefetchVizinhos(livro, estado.capitulo, 1);
 
-  // Volta para onde a leitura estava (mesmo livro + mesmo capítulo): é o que faz
-  // o app “lembrar” a posição — inclusive depois de uma recarga/atualização.
-  if (restaurarPosicao) restaurarPosicaoDeLeitura(livro);
-  else guardarPosicaoDeLeitura(); // capítulo novo: registra o começo
+  // Volta para onde a leitura estava NESTE capítulo (memória do capítulo →
+  // posição salva): vale para retomar pelo “Continuar”, para voltar a um
+  // capítulo (virar a página e voltar) e para recarga/atualização do app.
+  restaurarPosicaoDeLeitura(livro);
+  // E registra a posição atual deste capítulo — mantém a memória e o
+  // “Continuar leitura” coerentes também quando o capítulo é novo (a gravação
+  // vem depois do quadro de restauração, para não salvar o começo por engano).
+  requestAnimationFrame(() => guardarPosicaoDeLeitura());
 }
 
 /** Fim do texto alcançado: o capítulo conta como lido (barra da Home). */
@@ -1145,7 +1165,7 @@ function render() {
     if (livro) {
       estado.livro = livro;
       estado.capitulo = Math.max(1, Math.min(Number(livro.total_capitulos), rota.capitulo || 1));
-      renderLeitor({ restaurarPosicao: true }); // abriu ou recarregou aqui: volta à posição
+      renderLeitor(); // abriu ou recarregou aqui: volta à posição do capítulo
       return;
     }
   }
