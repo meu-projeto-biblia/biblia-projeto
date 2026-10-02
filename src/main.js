@@ -525,18 +525,21 @@ const voltarNoApp = () => nav.voltar();
 // ---------------------------------------------------------------------------
 // Sair do app: “aperte novamente para sair” — SÓ nas telas sem para onde voltar
 //
-// Regra (definida pelo dono): o “voltar” do aparelho só pode FECHAR o app
-// quando a tela visível não tem para onde voltar dentro do app —
-//     • Home (a lista de livros)  • Painel (tela inicial, independente)
-//     • tela de autorização (“acesso restrito”)
-// Em qualquer outra tela (leitura, favoritos, ajustes…), o “voltar” é SEMPRE
-// navegação interna: nunca conta para sair — nem com a gaveta aberta, nem
-// apertando rápido várias vezes.
+// ⚠️⚠️ MODO TESTE (pedido do dono) ⚠️⚠️
+// A guarda está DESLIGADA de propósito: `telasRaiz: []` faz `naRaiz()` ser sempre
+// falso, então NÃO existe aviso “Aperte novamente para sair” e o app NUNCA fecha
+// pelo botão de voltar — nem na Home. É um teste para provar (ou descartar) a
+// suspeita de que o fechamento vem desta função.
 //
-// A decisão (e o estado) mora em `src/utils/guardaSaida.js`, com testes; aqui
-// só ligamos o histórico e o aviso.
+//   • Para LIGAR de novo: troque `MODO_TESTE_SEM_SAIDA` para `false`.
+//   • O PISO DA TRILHA continua ativo (é ele que impede o “voltar” de fechar a
+//     aba/app dentro do livro) — só a “saída” fica desligada.
 // ---------------------------------------------------------------------------
-const guardaSaida = criarGuardaDeSaida();
+const MODO_TESTE_SEM_SAIDA = true;
+
+const guardaSaida = criarGuardaDeSaida({
+  telasRaiz: MODO_TESTE_SEM_SAIDA ? [] : ['home', 'painel', 'gate'],
+});
 
 /**
  * Pede UMA volta ao histórico — mas **nunca** quando a trilha do app já acabou.
@@ -707,6 +710,7 @@ window.addEventListener('popstate', (evento) => {
     profundidade: trilha.profundidade(),
     hash: location.hash || '',
     guarda: guardaSaida.estado().armada,
+    guardaLigada: !MODO_TESTE_SEM_SAIDA,
     build: seloDaBuild || '—',
   });
   // Evento crítico: sai NA HORA e com `keepalive` — o app pode fechar em seguida

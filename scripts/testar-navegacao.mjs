@@ -530,10 +530,11 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
    * aparelho: se a trilha do app ACABOU, quem fecha é o sistema — e é isso que
    * não pode acontecer com o livro na tela.
    */
-  function criarApp({ hashInicial = '#/', pisoAutomatico = true, marcarRaiz = true } = {}) {
+  function criarApp({ hashInicial = '#/', pisoAutomatico = true, marcarRaiz = true, telasRaiz } = {}) {
     const trilha = criarTrilha(); // igual ao main.js: conta nossas entradas acima da base
     const f = criarFake(hashInicial, { marcarRaiz, aoEmpilhar: () => trilha.registrarPush() });
-    const guarda = criarGuardaDeSaida();
+    // `telasRaiz: []` = MODO TESTE do app (guarda de saída desligada).
+    const guarda = telasRaiz ? criarGuardaDeSaida({ telasRaiz }) : criarGuardaDeSaida();
     const gaveta = criarEstadoDaGaveta();
     const avisos = [];
     const saidas = [];
@@ -1047,6 +1048,32 @@ console.log('--- 19) o comportamento PEDIDO pelo dono, passo a passo ---');
     app.voltarDoSistema() === 'saiu' && app.saidas.join() === 'home',
     `${JSON.stringify(app.saidas)}`);
 }
+
+console.log('--- 20) MODO TESTE: guarda de saída DESLIGADA (pedido do dono) ---');
+{
+  // Com `telasRaiz: []` (o que o app usa agora para o teste), NADA fecha o app
+  // pelo botão de voltar — nem na Home. É o teste para provar/descartar que o
+  // fechamento vem da função “aperte novamente para sair”.
+  const app = criarApp({ telasRaiz: [] });
+  app.desenhar('home');
+  app.abrirLivro();
+  app.abrirGaveta();
+  app.subTelaDaGaveta(); // Similaridade
+  const q1 = app.voltarDoSistema(); // → opções
+  const q2 = app.voltarDoSistema(); // → fecha a gaveta (segue no capítulo)
+  const q3 = app.voltarDoSistema(); // → fecha o livro (Home)
+  const q4 = app.voltarDoSistema(); // → Home: nada de sair
+  const q5 = app.voltarDoSistema();
+  verificar('modo teste: voltar na sub-tela devolve as OPÇÕES', q1 === 'gaveta-as-opcoes', q1);
+  verificar('modo teste: voltar nas opções fecha a gaveta (segue no livro)', q2 === 'gaveta-fechou', q2);
+  verificar('modo teste: o próximo voltar NÃO fecha o app', q3 !== 'saiu', q3);
+  verificar('modo teste: nem na Home o app fecha pelo voltar',
+    q4 !== 'saiu' && q5 !== 'saiu' && app.saidas.length === 0,
+    `${q4}/${q5} ${JSON.stringify(app.saidas)}`);
+  verificar('modo teste: nenhum aviso de “aperte novamente” aparece',
+    app.avisos.length === 0, JSON.stringify(app.avisos));
+  exigirSemVoltaProibida(app, 'modo teste sem saída');
+}
 }
 
 console.log('--- 16) notificação clicada: para onde ela leva (padrão = painel) ---');
@@ -1162,6 +1189,8 @@ console.log('--- 18) contador da trilha: é ele que decide se pode voltar ---');
 
 
 }
+
+
 
 
 console.log(`\n════════ ${ok} verificações OK · ${falhas} falhas ════════`);
