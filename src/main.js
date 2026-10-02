@@ -1531,9 +1531,20 @@ function ligarEventos() {
   // Diagnóstico: manda a fila na HORA a cada evento crítico e usa `sendBeacon`
   // quando o app sai de cena — sem isso os eventos do momento em que o app fecha
   // sozinho se perdem (era o que escondia o bug).
-  window.addEventListener('pagehide', () => enviarDiagnosticosAoSair());
+  const registrarSaida = (motivo) => {
+    registrarDiagnostico('saindo', {
+      motivo,
+      tela: guardaSaida.telaVisivel(),
+      profundidade: trilha.profundidade(),
+      hash: location.hash || '',
+      estado: JSON.stringify(history.state || null),
+      build: seloDaBuild || '—',
+    });
+    enviarDiagnosticosAoSair();
+  };
+  window.addEventListener('pagehide', () => registrarSaida('pagehide'));
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') enviarDiagnosticosAoSair();
+    if (document.visibilityState === 'hidden') registrarSaida('oculto');
   });
   document.addEventListener('biblia:voltar', voltarNoApp);
 
