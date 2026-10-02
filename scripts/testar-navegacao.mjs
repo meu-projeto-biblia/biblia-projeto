@@ -58,11 +58,13 @@ function fakeJanela(hashInicial = '#/') {
     history: {
       pushState(state, _titulo, url) {
         pilha.splice(indice + 1);
-        pilha.push({ state, hash: url });
+        // Sem URL (2 argumentos) o navegador MANTÉM o endereço atual — o app usa
+        // isso para empilhar a entrada da gaveta sem mexer na URL.
+        pilha.push({ state, hash: url ?? pilha[indice].hash });
         indice += 1;
       },
       replaceState(state, _titulo, url) {
-        pilha[indice] = { state, hash: url };
+        pilha[indice] = { state, hash: url ?? pilha[indice].hash };
       },
       back() {
         voltas += 1;
@@ -479,6 +481,21 @@ console.log('--- 13) guarda de saída: o app só FECHA nas telas sem para onde v
   verificar('guarda antiga na raiz CONTA como toque (não “engole” o toque)',
     pop({ state: { app: true, saida: true }, telaAntes: 'home' }) === 'avisar');
 
+  // O “sair” só vale quando o “voltar” caiu na BASE do app: com uma tela-raiz
+  // desenhada, um toque que cai numa ROTA interna (guarda antiga/leitura no meio
+  // da trilha) NÃO pode fechar o app.
+  g.definirTela('home');
+  armar();
+  verificar('(base) 1º toque na Home avisa',
+    pop({ state: { app: true, saida: true }, telaAntes: 'home' }) === 'avisar');
+  verificar('(base) 2º toque caindo numa ROTA interna NÃO sai',
+    pop({ state: { app: true, rota: '#/livro/19/23' }, telaAntes: 'home' }) === 'avisar');
+  verificar('(base) e só sai quando cai na BASE do app',
+    pop({ state: { app: true, raiz: true }, telaAntes: 'home' }) === 'sair');
+  // Depois de um “sair” autorizado a guarda fica travada até a pessoa voltar
+  // para dentro do app (é o que libera os casos de Painel/autorização abaixo).
+  g.definirTela('leitor');
+
   // Painel (tela independente) e autorização também são raízes.
   g.definirTela('painel');
   verificar('Painel é tela-raiz', g.naRaiz() && armar());
@@ -619,10 +636,15 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
       },
       abrirGaveta: () => {
         if (!gavetaNoHistorico) {
-          f.janela.history.pushState({ biblia: 'gaveta' }, '', f.hash());
+          // Igual ao BottomSheet: a entrada da gaveta é do app e não troca a URL.
+          f.janela.history.pushState({ app: true, biblia: 'gaveta' }, '');
           gavetaNoHistorico = true;
         }
         gaveta.abrir();
+      },
+      /** Injeta uma guarda antiga no meio da trilha (estado de build antiga). */
+      injetarGuardaNaTrilha: () => {
+        f.janela.history.pushState({ app: true, saida: true }, '');
       },
       subTelaDaGaveta: () => gaveta.mostrarSubTela(),
       /** Gesto de dispensar (fundo/Esc/arrastar): fecha pelo caminho SEGURO. */
@@ -898,7 +920,31 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
     exigirSemVoltaProibida(app, 'guarda esquecida no topo');
   }
 
-  // (g) Painel → Configurações técnicas (sub-tela) + toques rápidos.
+  // (g) GUARDA ANTIGA NO MEIO DA TRILHA (build antiga / trilha desalinhada):
+  // é o caso em que o “toque duplo para sair” disparava DENTRO do livro. Com a
+  // trilha [base, guarda, leitura], nenhum toque — nem rápido — pode fechar.
+  {
+    const app = criarApp();
+    app.f.nav.marcarRaiz(); // idempotente: garante a marca de raiz (como no boot)
+    app.injetarGuardaNaTrilha(); // guarda antiga no meio
+    app.abrirLivro(); // a leitura por cima
+    verificar('estado de risco: guarda antiga + leitura na trilha',
+      app.f.tamanho() === 3 && app.tela() === 'leitor', `${app.f.tamanho()} ${app.tela()}`);
+    const r1 = app.voltarDoSistema();
+    const r2 = app.voltarDoSistema();
+    verificar('toques rápidos com guarda antiga: o app NÃO fechou',
+      app.saidas.length === 0, `${r1}/${r2} ${JSON.stringify(app.saidas)}`);
+    verificar('toques rápidos com guarda antiga: cai na Home, nunca sai',
+      app.tela() === 'home' || app.avisos.every((t) => t === 'home'),
+      `${app.tela()} ${JSON.stringify(app.avisos)}`);
+    const r3 = app.voltarDoSistema();
+    const r4 = app.voltarDoSistema();
+    verificar('nem com 4 toques rápidos o app fecha aqui',
+      app.saidas.length === 0, `${r3}/${r4} ${JSON.stringify(app.saidas)}`);
+    exigirSemVoltaProibida(app, 'guarda antiga no meio da trilha');
+  }
+
+  // (h) Painel → Configurações técnicas (sub-tela) + toques rápidos.
   {
     const app = criarApp({ hashInicial: '#/painel' });
     app.desenhar('painel');

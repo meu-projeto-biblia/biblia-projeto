@@ -168,7 +168,11 @@ export function criarBottomSheet({
   function empilharEntradaNoHistorico() {
     if (entradaNoHistorico) return false;
     try {
-      history.pushState({ biblia: 'gaveta' }, '', location.hash || '#/');
+      // A entrada é do APP (`app: true`) — nunca uma marca estranha na trilha —
+      // e NÃO troca a URL: passar `location.hash || '#/'` mudava o endereço
+      // quando ele não tinha hash e o navegador disparava `hashchange` (o app
+      // re-renderizava por cima da leitura!). Empilhar sem URL preserva tudo.
+      history.pushState({ app: true, biblia: 'gaveta' }, '');
       entradaNoHistorico = true;
       return true;
     } catch {

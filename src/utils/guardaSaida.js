@@ -127,7 +127,14 @@ export function criarGuardaDeSaida({
 
       // Numa tela-raiz: qualquer “voltar” que chegue aqui é toque de saída —
       // inclusive quando ele cai numa guarda antiga (senão o toque “some”).
+      // A ÚNICA exceção é o “sair”: ele só é autorizado quando o “voltar” caiu
+      // na BASE do app (a entrada-raiz do histórico). Sem isto, uma guarda
+      // antiga no meio da trilha — o que acontece normalmente com o livro aberto
+      // — conseguia autorizar o fechamento: era o “toque duplo para sair”
+      // disparando DENTRO do livro (itens 73/75/78/83 do README).
       if (ultimoAviso && Date.now() - ultimoAviso < janelaMs) {
+        const naBaseDoApp = Boolean(state.raiz) || !state.app;
+        if (!naBaseDoApp) return 'avisar'; // conta como toque, mas NÃO sai
         ultimoAviso = 0;
         saindo = true; // autorizado: não re-armar (o sistema é quem fecha)
         return 'sair';
