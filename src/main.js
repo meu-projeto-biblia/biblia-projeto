@@ -32,6 +32,7 @@ import {
 import { registrarServiceWorker, swPronto, falarComSw, definirGuardaDeRecarga, aplicarRecargaAdiada } from './utils/registerSw.js';
 import { criarGuardaDeSaida } from './utils/guardaSaida.js';
 import { criarTrilha } from './utils/trilha.js';
+import { registrarDiagnostico, enviarDiagnosticos } from './utils/diagnostico.js';
 import { rotaDoPush } from './utils/pushRota.js';
 import { criarNavegacao } from './utils/historico.js';
 import { ativarRailFlutuante } from './utils/railFlutuante.js';
@@ -604,18 +605,34 @@ function tirarGuardaDoTopo() {
 }
 
 /**
+ * Empilha uma entrada e CONFIRMA se o navegador aceitou.
+ *
+ * Por que conferir: o Chrome ignora `pushState` quando a página faz muitos
+ * pushes em pouco tempo (proteção contra manipulação de histórico). Se isso
+ * acontece, a trilha do app NÃO cresce — e o “voltar” chega ao fim e fecha o
+ * app/aba. Aqui a falha fica registrada no diagnóstico (`push-ignorado`), para
+ * sabermos se é esse o caso no aparelho.
+ */
+function empilharConferindo(estado) {
+  try {
+    history.pushState(estado, '');
+    const aceitou = Boolean(history.state && history.state.app);
+    if (!aceitou) registrarDiagnostico('push-ignorado', { estado: JSON.stringify(estado) });
+    return aceitou;
+  } catch (erro) {
+    registrarDiagnostico('push-erro', { erro: String(erro?.message || erro) });
+    return false;
+  }
+}
+
+/**
  * Põe (ou dispensa) a entrada-guarda no histórico conforme a tela DESENHADA.
  * Fora das telas-raiz a guarda é desarmada — uma guarda que ficou para trás no
  * histórico não pode disparar o “sair” com o app no meio da leitura.
  */
 function armarGuardaDeSaida() {
   if (guardaSaida.sincronizar().acao === 'armar') {
-    try {
-      history.pushState({ app: true, saida: true }, '');
-      trilha.registrarPush();
-    } catch {
-      /* sem pushState: o “voltar” sai direto, como antes */
-    }
+    if (empilharConferindo({ app: true, saida: true })) trilha.registrarPush();
     return;
   }
   tirarGuardaDoTopo();
@@ -637,13 +654,9 @@ function armarGuardaDeSaida() {
 function garantirPisoDaTrilha() {
   if (guardaSaida.naRaiz()) return false; // telas-raiz: quem manda é a guarda
   if (trilha.profundidade() > 0) return false; // já há entrada nossa acima
-  try {
-    history.pushState({ app: true }, '');
-    trilha.registrarPush();
-    return true;
-  } catch {
-    return false; // sem pushState: segue como está
-  }
+  if (!empilharConferindo({ app: true })) return false;
+  trilha.registrarPush();
+  return true;
 }
 
 /** Últimos “voltar” decididos (diagnóstico em Ajustes — 8 mais recentes). */
@@ -664,6 +677,16 @@ window.addEventListener('popstate', (evento) => {
   trilha.registrarPop(evento.state || null);
   const acao = guardaSaida.aoPop({ state: evento.state || {}, telaAntes });
   registrarVoltar(telaAntes, acao);
+  // Diagnóstico: é isto que permite achar o bug do “voltar” no aparelho real
+  // (tela, decisão, profundidade da trilha e se o pushState foi aceito).
+  registrarDiagnostico('voltar', {
+    tela: telaAntes,
+    acao,
+    estado: JSON.stringify(evento.state || null),
+    profundidade: trilha.profundidade(),
+    hash: location.hash || '',
+    guarda: guardaSaida.estado().armada,
+  });
 
   if (acao === 'sair') {
     // Segundo toque na tela-raiz: deixa sair. NADA de re-armar aqui — uma
@@ -1464,6 +1487,13 @@ function ligarEventos() {
   // Notificação clicada com o app JÁ ABERTO (o caso em que antes só “focava”):
   // o Service Worker manda `ABRIR_ROTA` e o app navega sozinho, sem recarregar.
   ligarNotificacoes();
+
+  // Diagnóstico: manda a fila para o banco quando o app sai de cena (é o
+  // momento em que um problema de “voltar” pode ter acabado de acontecer).
+  window.addEventListener('pagehide', () => enviarDiagnosticos());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') enviarDiagnosticos();
+  });
   document.addEventListener('biblia:voltar', voltarNoApp);
 
   // Instalação do PWA (src/utils/install.js): marca o <html> para o CSS de

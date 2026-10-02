@@ -15,6 +15,7 @@
  */
 import { supabaseConfigurado, query } from './supabaseClient.js';
 import { getDeviceId, storageGetJSON, storageSetJSON, storageRemove } from '../utils/device.js';
+import { registrarDiagnostico } from '../utils/diagnostico.js';
 
 const CHAVE_CACHE = 'biblia.gate.cache';
 const CHAVE_ADMIN = 'biblia.gate.admin';
@@ -300,23 +301,39 @@ async function enviarInscricao(inscricao, token) {
 /** Ativa a notificação padrão neste aparelho (permissão + inscrição + banco). */
 export async function notificacoesAtivar() {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    registrarDiagnostico('push-ativar-erro', { erro: 'navegador sem suporte a push' });
     throw new Error('este navegador não suporta notificações');
   }
-  const cfg = await painelPushConfig();
-  if (!cfg.publica) throw new Error('chave de notificação ausente no servidor');
-  const permissao = await Notification.requestPermission();
-  if (permissao !== 'granted') throw new Error('permissão negada — libere as notificações do site');
-  const registro = await registroPronto();
-  let inscricao = await registro.pushManager.getSubscription();
-  if (!inscricao) {
-    inscricao = await registro.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: base64UrlParaBytes(cfg.publica),
+  try {
+    const cfg = await painelPushConfig();
+    if (!cfg.publica) throw new Error('chave de notificação ausente no servidor');
+    const permissao = await Notification.requestPermission();
+    if (permissao !== 'granted') throw new Error('permissão negada — libere as notificações do site');
+    const registro = await registroPronto();
+    let inscricao = await registro.pushManager.getSubscription();
+    const nova = !inscricao;
+    if (!inscricao) {
+      inscricao = await registro.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: base64UrlParaBytes(cfg.publica),
+      });
+    }
+    await enviarInscricao(inscricao, tokenDoPainel());
+    storageSetJSON(CHAVE_INSCRICAO, { quando: Date.now() });
+    // Diagnóstico: confirma no banco que ESTE aparelho ficou inscrito (e como).
+    registrarDiagnostico('push-ativado', {
+      nova,
+      host: new URL(inscricao.endpoint).host,
+      publica: cfg.publica.length,
+      modelo: await modeloDoAparelho().catch(() => null),
     });
+    return true;
+  } catch (erro) {
+    // O motivo REAL (permissão, chave VAPID inválida, rede…) fica registrado —
+    // é isso que permite consertar sem adivinhar.
+    registrarDiagnostico('push-ativar-erro', { erro: String(erro?.message || erro) });
+    throw erro;
   }
-  await enviarInscricao(inscricao, tokenDoPainel());
-  storageSetJSON(CHAVE_INSCRICAO, { quando: Date.now() });
-  return true;
 }
 
 /**
