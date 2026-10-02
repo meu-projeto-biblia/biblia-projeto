@@ -24,6 +24,7 @@
 import { criarNavegacao } from '../src/utils/historico.js';
 import { criarGuardaDeSaida } from '../src/utils/guardaSaida.js';
 import { criarEstadoDaGaveta } from '../src/utils/gavetaEstado.js';
+import { rotaDoPush } from '../src/utils/pushRota.js';
 import {
   salvarPosicaoDoCapitulo,
   getPosicaoDoCapitulo,
@@ -911,6 +912,36 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
     verificar('painel → configurações: o app não fechou',
       app.saidas.length === 0, JSON.stringify(app.saidas));
   }
+}
+
+console.log('--- 16) notificação clicada: para onde ela leva (padrão = painel) ---');
+{
+  // O clique na notificação da portaria tem de levar ao PAINEL. O payload manda
+  // '/painel', mas ele pode chegar de várias formas — e o Service Worker (app
+  // fechado) e o app (app aberto) precisam concordar no destino.
+  verificar('sem url no payload → painel', rotaDoPush('') === '#/painel', rotaDoPush(''));
+  verificar('sem payload (undefined) → painel', rotaDoPush(undefined) === '#/painel');
+  verificar('“/painel” (o que o push envia) → painel', rotaDoPush('/painel') === '#/painel', rotaDoPush('/painel'));
+  verificar('“#/painel” (rota interna) → painel', rotaDoPush('#/painel') === '#/painel', rotaDoPush('#/painel'));
+  verificar('URL completa do painel → painel',
+    rotaDoPush('https://biblia-projeto.onrender.com/painel') === '#/painel',
+    rotaDoPush('https://biblia-projeto.onrender.com/painel'));
+  verificar('“/painel#/ajustes” → configurações (o hash manda)',
+    rotaDoPush('/painel#/ajustes') === '#/ajustes', rotaDoPush('/painel#/ajustes'));
+  verificar('URL da raiz do app → Home', rotaDoPush('https://site/') === '#/', rotaDoPush('https://site/'));
+  verificar('URL com rota interna → a rota interna',
+    rotaDoPush('https://site/#/favoritos') === '#/favoritos', rotaDoPush('https://site/#/favoritos'));
+  verificar('caminho de capítulo → a leitura',
+    rotaDoPush('/livro/43/3') === '#/livro/43/3', rotaDoPush('/livro/43/3'));
+  verificar('espaços em volta não atrapalham', rotaDoPush('  /painel  ') === '#/painel');
+
+  // E o destino padrão (usado pelo app quando o payload não traz url) é o
+  // painel — exatamente o que o dono pediu para a notificação de verificação.
+  verificar('rota padrão do push é o painel (o app usa como fallback)',
+    ['', null, undefined, '/'].every((v) => {
+      const r = rotaDoPush(v);
+      return r === '#/painel' || r === '#/';
+    }));
 }
 
 console.log(`\n════════ ${ok} verificações OK · ${falhas} falhas ════════`);

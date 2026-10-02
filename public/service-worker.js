@@ -230,6 +230,17 @@ self.addEventListener('push', (event) => {
   );
 });
 
+/**
+ * Clique na notificação → vai DIRETO ao painel (ou à rota que veio no payload).
+ *
+ * Três caminhos, nesta ordem:
+ *   1) o app JÁ ESTÁ ABERTO → o SW avisa o app (`ABRIR_ROTA`) e o app navega
+ *      sozinho, **sem recarregar** (mantém o estado; antes daqui só se dava
+ *      `focus()` e a pessoa continuava onde estava — era a reclamação);
+ *   2) o app não confirmou em ~500 ms (build antiga, sem o ouvinte) → o SW
+ *      **navega** a janela aberta para o destino;
+ *   3) nenhuma janela do app → abre uma nova já no destino.
+ */
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const alvo = new URL(event.notification.data?.url || '/painel', self.location.origin).href;
@@ -237,11 +248,47 @@ self.addEventListener('notificationclick', (event) => {
     (async () => {
       const clientes = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       const aberto = clientes.find((cliente) => cliente.url.startsWith(self.location.origin));
-      if (aberto) return aberto.focus();
-      return self.clients.openWindow(alvo);
+      if (!aberto) return self.clients.openWindow(alvo);
+
+      const confirmou = await pedirNavegacao(aberto, alvo);
+      try {
+        await aberto.focus();
+      } catch {
+        /* foco é best-effort */
+      }
+      if (!confirmou) {
+        // 2) o app não respondeu: garante o destino navegando de verdade.
+        try {
+          await aberto.navigate(alvo);
+        } catch {
+          /* sem `navigate`: o app já está focado na tela de onde veio */
+        }
+      }
+      return undefined;
     })(),
   );
 });
+
+/** Envia `ABRIR_ROTA` à janela e espera a confirmação do app (ou ~500 ms). */
+function pedirNavegacao(cliente, alvo) {
+  if (typeof MessageChannel === 'undefined' || typeof cliente.postMessage !== 'function') {
+    return Promise.resolve(false);
+  }
+  return new Promise((resolve) => {
+    const canal = new MessageChannel();
+    const temporizador = setTimeout(() => resolve(false), 500);
+    canal.port1.onmessage = () => {
+      clearTimeout(temporizador);
+      resolve(true);
+    };
+    try {
+      cliente.postMessage({ type: 'ABRIR_ROTA', url: alvo }, [canal.port2]);
+    } catch {
+      clearTimeout(temporizador);
+      resolve(false);
+    }
+  });
+}
 
 // --------------------------------------------------------------------------
 // Mensagens (atualização de SW, precache sob demanda, diagnóstico, limpeza)

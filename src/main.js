@@ -31,6 +31,7 @@ import {
 } from './utils/downloader.js';
 import { registrarServiceWorker, swPronto, falarComSw, definirGuardaDeRecarga, aplicarRecargaAdiada } from './utils/registerSw.js';
 import { criarGuardaDeSaida } from './utils/guardaSaida.js';
+import { rotaDoPush } from './utils/pushRota.js';
 import { criarNavegacao } from './utils/historico.js';
 import { ativarRailFlutuante } from './utils/railFlutuante.js';
 import { aoMudarInstalacao, estaInstalado, podeInstalar, instalar, ehIOS } from './utils/install.js';
@@ -1440,6 +1441,10 @@ function ligarEventos() {
   // onde voltar, o piso é reposto na hora (auto-cura) — o próximo toque nunca
   // pode cair fora do app (é isso que o fecha no Android; itens 73/75/76).
   window.addEventListener('popstate', () => garantirPisoDaTrilha());
+
+  // Notificação clicada com o app JÁ ABERTO (o caso em que antes só “focava”):
+  // o Service Worker manda `ABRIR_ROTA` e o app navega sozinho, sem recarregar.
+  ligarNotificacoes();
   document.addEventListener('biblia:voltar', voltarNoApp);
 
   // Instalação do PWA (src/utils/install.js): marca o <html> para o CSS de
@@ -1566,6 +1571,49 @@ function iniciarSinoDoPainel() {
   };
   verificar();
   sinoTimer = setInterval(verificar, 20000);
+}
+
+/**
+ * Notificações: liga o app ao Service Worker para o clique na notificação levar
+ * DIRETO ao destino (o painel, no caso da portaria) mesmo com o app já aberto.
+ *
+ * Por que isto existe: o SW sozinho só consegue abrir/navegar a janela quando o
+ * app está FECHADO (`clients.openWindow`). Com o app aberto ele dava `focus()` e
+ * a pessoa continuava onde estava — quem clicasse na notificação de “novo pedido
+ * de acesso” não chegava ao painel.
+ *
+ * Fluxo: SW manda `ABRIR_ROTA` → o app responde (para o SW não recarregar a
+ * página) e navega pela SPA.
+ */
+function ligarNotificacoes() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.addEventListener('message', (evento) => {
+    const dados = evento.data || {};
+    if (dados.type !== 'ABRIR_ROTA') return;
+    try {
+      evento.ports?.[0]?.postMessage({ ok: true });
+    } catch {
+      /* sem canal: o SW navega por conta própria depois do tempo de espera */
+    }
+    irParaRotaDoPush(dados.url);
+  });
+}
+
+/** Vai para a rota que veio na notificação (padrão: o painel). */
+function irParaRotaDoPush(url) {
+  const rota = rotaDoPush(url);
+  // Sai da leitura preservando onde a pessoa parou (a posição é gravada antes).
+  if (rotaAtual().nome === 'leitor' || rotaAtual().nome === 'continuar') {
+    guardarPosicaoDeLeitura();
+  }
+  // Gaveta aberta? Fecha na hora (sem mexer no histórico — o painel assume).
+  try {
+    sheet?.fechar?.({ viaHistorico: true });
+  } catch {
+    /* gaveta já fechada */
+  }
+  if (rota === '#/painel') toast('Abrindo o painel…', 'info', 1600);
+  navegar(rota);
 }
 
 /** Portaria: a tela de “Acesso restrito” aparece sem o cabeçalho do app. */
