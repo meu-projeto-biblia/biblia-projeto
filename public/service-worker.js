@@ -96,7 +96,16 @@ async function cacheFirst(request, cacheName) {
 }
 
 /** Rotas limpas do app (sem “#”) — entregues como shell (index.html). */
-const ROTAS_LIMPA = new Set(['/painel', '/painel/']);
+// Rotas REAIS do app (um segmento cada): o SW entrega o shell nelas — inclusive
+// offline, porque o build gera um index.html para cada uma (copiar-rotas.mjs).
+const ROTAS_LIMPA = new Set([
+  '/painel', '/painel/',
+  '/favoritos', '/favoritos/',
+  '/ajustes', '/ajustes/',
+  '/continuar', '/continuar/',
+  '/leitura', '/leitura/',
+  '/download', '/download/',
+]);
 
 /**
  * Navegação do app: SEMPRE busca o HTML na rede, **furando o cache do CDN**.

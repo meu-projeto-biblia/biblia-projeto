@@ -475,6 +475,17 @@ function rotaAtual() {
   const semBase = base && doCaminho.startsWith(base) ? doCaminho.slice(base.length) : doCaminho;
   const partes = (hash || semBase || '/').split('/').filter(Boolean);
   if (!partes.length) return { nome: 'home' };
+  // Leitura: `/leitura?l=<livroId>&c=<capitulo>` (um segmento só, para o build
+  // gerar o index.html e o deep link/reload nunca dar 404). O formato antigo
+  // `/livro/<id>/<cap>` continua sendo aceito.
+  if (partes[0] === 'leitura') {
+    const busca = new URLSearchParams(location.search || '');
+    return {
+      nome: 'leitor',
+      livroId: Number(busca.get('l') || 0),
+      capitulo: Number(busca.get('c') || 1),
+    };
+  }
   if (partes[0] === 'livro') {
     return { nome: 'leitor', livroId: Number(partes[1]), capitulo: Number(partes[2] || 1) };
   }
@@ -908,7 +919,9 @@ async function abrirLivro(livro, capitulo = 1, { novaEntrada = false } = {}) {
   // capítulo dentro do leitor SUBSTITUI — nunca leitor sobre leitor —, mas um
   // pulo por referência vindo de fora da gaveta (chips no fim do capítulo)
   // EMPILHA: o “voltar” precisa cair no capítulo de onde a referência foi aberta.
-  const rota = `/livro/${livro.id}/${estado.capitulo}`;
+  // Um segmento só + query: o build gera `/leitura/index.html`, então abrir,
+  // recarregar ou compartilhar esse endereço nunca dá 404 (item 90).
+  const rota = `/leitura?l=${livro.id}&c=${estado.capitulo}`;
   if (jaNoLeitor && !novaEntrada) substituir(rota);
   else empilhar(rota);
   await renderLeitor();
@@ -1083,7 +1096,7 @@ async function irCapitulo(delta) {
   estado.capitulo = destino;
   // Substitui a entrada do leitor: o “voltar” cai na tela anterior (Home…),
   // em vez de ficar andando capítulo por capítulo.
-  substituir(`/livro/${livro.id}/${destino}`);
+  substituir(`/leitura?l=${livro.id}&c=${destino}`);
   await renderLeitor();
   window.scrollTo({ top: 0 });
 }
@@ -1096,7 +1109,7 @@ async function irParaCapituloNumero(numero) {
   if (destino === Number(estado.capitulo)) return;
   guardarPosicaoDeLeitura(); // salva ONDE estava antes de pular de capítulo
   estado.capitulo = destino;
-  substituir(`/livro/${livro.id}/${destino}`);
+  substituir(`/leitura?l=${livro.id}&c=${destino}`);
   await renderLeitor();
   window.scrollTo({ top: 0 });
 }
