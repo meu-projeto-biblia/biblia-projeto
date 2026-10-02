@@ -1275,6 +1275,9 @@ function render() {
     marcarTelaDesenhada('gate');
     gateAtual = renderGate(view, {
       estado: estadoGate,
+      // Dono que abre de outro aparelho/aba (inclusive anônima): o painel é rota
+      // independente e não passa pela portaria.
+      onPainel: () => navegar('#/painel'),
       onLiberado: (novo) => {
         estadoGate = novo;
         gateLiberado = true;

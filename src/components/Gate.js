@@ -6,13 +6,19 @@
  *  quando a pessoa volta para o app) — assim que o dono libera, o app abre
  *  sozinho. Aparelho **bloqueado** não tem botão nenhum (o site não abre para
  *  ele) e a checagem fica lenta (20 s), para entrar sozinho se for liberado.
- *  O painel do dono abre pela URL /painel.
+ *
+ *  A portaria identifica o APARELHO (UUID salvo no navegador) — o IP é só
+ *  informativo no painel desde a migration 11
+ *  (`20260929_11_portaria_por_aparelho`), justamente para que um segundo
+ *  aparelho na mesma rede não entre sem aprovação. Por isso uma **aba anônima**
+ *  (sem LocalStorage) aparece como aparelho novo. Para o dono há o atalho
+ *  “abrir o painel” — o painel não passa pela portaria.
  * ============================================================================
  */
 import { el, limpar } from '../utils/dom.js';
 import { verificarAcesso } from '../services/gate.js';
 
-export function renderGate(container, { estado, onLiberado } = {}) {
+export function renderGate(container, { estado, onLiberado, onPainel } = {}) {
   let atual = estado || { status: 'pendente' };
   let liberado = false;
 
@@ -33,7 +39,21 @@ export function renderGate(container, { estado, onLiberado } = {}) {
   const painel = el('div', { class: 'gate' },
     el('div', { class: 'gate__icone' }, '🔒'),
     el('h2', { class: 'gate__titulo' }, 'Acesso restrito'),
+    el('p', { class: 'campo__ajuda' },
+      'Este aparelho ainda não foi liberado. A portaria identifica o APARELHO (não o IP): '
+      + 'uma aba anônima, por exemplo, é sempre um aparelho novo aqui.'),
     botao,
+    // Saída para o DONO: o painel é uma rota independente e NÃO passa pela
+    // portaria — é por aqui que ele aprova o aparelho, inclusive abrindo de uma
+    // aba anônima (que, para a portaria, é um aparelho novo).
+    typeof onPainel === 'function'
+      ? el('button', {
+        class: 'btn btn--tonal btn--full',
+        type: 'button',
+        style: { marginTop: '10px' },
+        onclick: () => onPainel(),
+      }, 'Sou o dono — abrir o painel')
+      : null,
   );
 
   limpar(container).append(painel);
