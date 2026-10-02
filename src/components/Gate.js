@@ -13,6 +13,10 @@
  *  aparelho na mesma rede não entre sem aprovação. Por isso uma **aba anônima**
  *  (sem LocalStorage) aparece como aparelho novo. Para o dono há o atalho
  *  “abrir o painel” — o painel não passa pela portaria.
+ *
+ *  ⚠️ Esta explicação é para quem MEXE no código: o dono pediu que a tela NÃO
+ *  mostre aviso nenhum sobre IP/aba anônima — a tela fica só com o 🔒, o título,
+ *  “Verificar” e o atalho do painel (item 81 do README).
  * ============================================================================
  */
 import { el, limpar } from '../utils/dom.js';
@@ -39,9 +43,6 @@ export function renderGate(container, { estado, onLiberado, onPainel } = {}) {
   const painel = el('div', { class: 'gate' },
     el('div', { class: 'gate__icone' }, '🔒'),
     el('h2', { class: 'gate__titulo' }, 'Acesso restrito'),
-    el('p', { class: 'campo__ajuda' },
-      'Este aparelho ainda não foi liberado. A portaria identifica o APARELHO (não o IP): '
-      + 'uma aba anônima, por exemplo, é sempre um aparelho novo aqui.'),
     botao,
     // Saída para o DONO: o painel é uma rota independente e NÃO passa pela
     // portaria — é por aqui que ele aprova o aparelho, inclusive abrindo de uma
