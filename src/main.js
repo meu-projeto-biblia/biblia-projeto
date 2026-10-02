@@ -32,7 +32,7 @@ import {
 import { registrarServiceWorker, swPronto, falarComSw, definirGuardaDeRecarga, aplicarRecargaAdiada } from './utils/registerSw.js';
 import { criarGuardaDeSaida } from './utils/guardaSaida.js';
 import { criarTrilha } from './utils/trilha.js';
-import { registrarDiagnostico, enviarDiagnosticos } from './utils/diagnostico.js';
+import { registrarDiagnostico, enviarDiagnosticos, enviarDiagnosticosAoSair } from './utils/diagnostico.js';
 import { rotaDoPush } from './utils/pushRota.js';
 import { criarNavegacao } from './utils/historico.js';
 import { ativarRailFlutuante } from './utils/railFlutuante.js';
@@ -709,6 +709,9 @@ window.addEventListener('popstate', (evento) => {
     guarda: guardaSaida.estado().armada,
     build: seloDaBuild || '—',
   });
+  // Evento crítico: sai NA HORA e com `keepalive` — o app pode fechar em seguida
+  // (é justamente o momento que precisamos registrar).
+  enviarDiagnosticos({ keepalive: true });
 
   if (acao === 'sair') {
     // Segundo toque na tela-raiz: deixa sair. NADA de re-armar aqui — uma
@@ -1525,11 +1528,12 @@ function ligarEventos() {
   // o Service Worker manda `ABRIR_ROTA` e o app navega sozinho, sem recarregar.
   ligarNotificacoes();
 
-  // Diagnóstico: manda a fila para o banco quando o app sai de cena (é o
-  // momento em que um problema de “voltar” pode ter acabado de acontecer).
-  window.addEventListener('pagehide', () => enviarDiagnosticos());
+  // Diagnóstico: manda a fila na HORA a cada evento crítico e usa `sendBeacon`
+  // quando o app sai de cena — sem isso os eventos do momento em que o app fecha
+  // sozinho se perdem (era o que escondia o bug).
+  window.addEventListener('pagehide', () => enviarDiagnosticosAoSair());
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') enviarDiagnosticos();
+    if (document.visibilityState === 'hidden') enviarDiagnosticosAoSair();
   });
   document.addEventListener('biblia:voltar', voltarNoApp);
 

@@ -15,7 +15,7 @@
  */
 import { supabaseConfigurado, query } from './supabaseClient.js';
 import { getDeviceId, storageGetJSON, storageSetJSON, storageRemove } from '../utils/device.js';
-import { registrarDiagnostico } from '../utils/diagnostico.js';
+import { registrarDiagnostico, enviarDiagnosticos } from '../utils/diagnostico.js';
 
 const CHAVE_CACHE = 'biblia.gate.cache';
 const CHAVE_ADMIN = 'biblia.gate.admin';
@@ -327,11 +327,13 @@ export async function notificacoesAtivar() {
       publica: cfg.publica.length,
       modelo: await modeloDoAparelho().catch(() => null),
     });
+    enviarDiagnosticos({ keepalive: true });
     return true;
   } catch (erro) {
     // O motivo REAL (permissão, chave VAPID inválida, rede…) fica registrado —
     // é isso que permite consertar sem adivinhar.
     registrarDiagnostico('push-ativar-erro', { erro: String(erro?.message || erro) });
+    enviarDiagnosticos({ keepalive: true }); // o motivo real precisa chegar
     throw erro;
   }
 }
