@@ -1311,6 +1311,41 @@ async function renderPainelView() {
   });
 }
 
+/**
+ * NORMALIZA O ENDEREÇO DO APP PARA O MESMO DOCUMENTO (hash).
+ *
+ * POR QUE ISTO EXISTE (a causa real do “voltar fecha o app”; itens 85–89 do
+ * README): o painel tem um endereço “limpo” (`/painel`) — e a notificação abre
+ * por ele. Só que `/painel` é uma PÁGINA diferente do app raiz: o histórico fica
+ * com dois DOCUMENTOS. Ao esgotar as entradas internas, o “voltar” do navegador
+ * não navega dentro do app — ele **sai para o outro documento**, e o app
+ * desaparece (parece “fechou tudo”). Os diagnósticos do aparelho provaram:
+ * `url=/painel` → fechava; e **nenhum evento** chegava, porque não é `popstate`:
+ * é troca de página.
+ *
+ * Aqui, se o app abriu por um caminho sem “#”, o endereço é reescrito no MESMO
+ * documento para a forma com hash (`/#/painel` ou `/#/`) — a partir daí toda a
+ * navegação acontece num documento só, e o histórico do app é o que manda.
+ *
+ * @returns {boolean} true quando o endereço foi normalizado
+ */
+function normalizarEnderecoDoApp() {
+  if (location.hash) return false; // já é hash: tudo no mesmo documento ✓
+  const base = import.meta.env.BASE_URL || '/';
+  const raiz = base.replace(/\/+$/, '');
+  const caminho = (location.pathname || '/').replace(/\/+$/, '') || '/';
+  const relativo = caminho.startsWith(raiz) ? caminho.slice(raiz.length) : caminho;
+  const hash = relativo === '/painel' ? '#/painel' : '#/';
+  try {
+    // Mantém o estado (inclusive a marca de raiz) e troca só o endereço.
+    history.replaceState(history.state, '', `${base || '/'}${hash}`.replace(/\/{2,}/g, '/'));
+    enderecoNormalizado = { de: `${caminho}${location.search || ''}`, para: `${base || '/'}${hash}` };
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Render / roteamento
 // ---------------------------------------------------------------------------
@@ -1423,6 +1458,10 @@ function render() {
 
 /** Selo da build publicado no servidor (dist/version.json). */
 let seloDaBuild = null;
+
+/** Se o app abriu por um caminho sem “#”, o endereço foi normalizado (ver
+ *  `normalizarEnderecoDoApp`). Guardado para o diagnóstico de abertura. */
+let enderecoNormalizado = null;
 
 /**
  * Compara o selo da build em uso com o do servidor. Se o servidor tiver uma
@@ -1776,6 +1815,10 @@ async function iniciar() {
   // e o botão físico do Android nunca saiam do PWA por engano.
   nav.marcarRaiz();
 
+  // …e mantém TUDO num documento só: abrir por /painel (sem hash) deixava o
+  // histórico com dois documentos e o “voltar” saía do app (o app “fechava”).
+  normalizarEnderecoDoApp();
+
   // PWA: Service Worker (Cache-First para assets estáticos)
   registrarServiceWorker().then((reg) => {
     document.documentElement.dataset.sw = reg ? 'registrado' : 'indisponivel';
@@ -1948,6 +1991,9 @@ async function iniciarApp() {
         return '—';
       }
     })(),
+    // Se o endereço veio sem “#” (ex.: /painel), foi normalizado para o mesmo
+    // documento — é isto que impede o “voltar” de sair para outra página.
+    normalizado: enderecoNormalizado,
     url: location.href.slice(0, 140),
     sw: swPronto() ? 'controlado' : 'sem-sw',
     instalado: estaInstalado(),

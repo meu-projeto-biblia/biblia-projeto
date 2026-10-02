@@ -230,7 +230,7 @@ self.addEventListener('push', (event) => {
       badge: '/icons/badge-96.png',
       tag: 'biblia-portaria',
       renotify: true,
-      data: { url: dados.url || '/painel' },
+      data: { url: dados.url || '/#/painel' },
     }),
   );
 });
@@ -248,7 +248,7 @@ self.addEventListener('push', (event) => {
  */
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const alvo = new URL(event.notification.data?.url || '/painel', self.location.origin).href;
+  const alvo = new URL(event.notification.data?.url || '/#/painel', self.location.origin).href;
   event.waitUntil(
     (async () => {
       const clientes = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });

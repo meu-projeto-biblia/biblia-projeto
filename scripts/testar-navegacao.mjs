@@ -1096,6 +1096,11 @@ console.log('--- 16) notificação clicada: para onde ela leva (padrão = painel
   verificar('caminho de capítulo → a leitura',
     rotaDoPush('/livro/43/3') === '#/livro/43/3', rotaDoPush('/livro/43/3'));
   verificar('espaços em volta não atrapalham', rotaDoPush('  /painel  ') === '#/painel');
+  // O que a notificação envia agora: `/#/painel` (mesmo documento do app). Sem
+  // o hash, o app era aberto numa PÁGINA separada e o “voltar” saía dela.
+  verificar('“/#/painel” (o que o push envia) → painel, sem trocar de documento',
+    rotaDoPush('/#/painel') === '#/painel', rotaDoPush('/#/painel'));
+  verificar('“/#/” (raiz com hash) → Home', rotaDoPush('/#/') === '#/', rotaDoPush('/#/'));
 
   // E o destino padrão (usado pelo app quando o payload não traz url) é o
   // painel — exatamente o que o dono pediu para a notificação de verificação.
