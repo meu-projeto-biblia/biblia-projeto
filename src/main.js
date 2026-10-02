@@ -617,17 +617,25 @@ function tirarGuardaDoTopo() {
 /**
  * Empilha uma entrada e CONFIRMA se o navegador aceitou.
  *
- * Por que conferir: o Chrome ignora `pushState` quando a página faz muitos
- * pushes em pouco tempo (proteção contra manipulação de histórico). Se isso
- * acontece, a trilha do app NÃO cresce — e o “voltar” chega ao fim e fecha o
- * app/aba. Aqui a falha fica registrada no diagnóstico (`push-ignorado`), para
- * sabermos se é esse o caso no aparelho.
+ * Por que conferir: o Chrome ignora `pushState` quando a página empilha demais em
+ * pouco tempo (proteção contra manipulação de histórico). Se isso acontece, a
+ * trilha do app NÃO cresce — e o “voltar” chega ao fim e fecha o app/aba.
+ *
+ * A conferência usa um `id` ÚNICO: olhar só `state.app` não serve (a entrada
+ * anterior também tem `app: true`, e um push ignorado passava batido ✗ — foi o
+ * que escondeu o problema por várias rodadas).
  */
 function empilharConferindo(estado) {
+  const id = `e${Date.now()}${Math.random().toString(36).slice(2, 7)}`;
   try {
-    history.pushState(estado, '');
-    const aceitou = Boolean(history.state && history.state.app);
-    if (!aceitou) registrarDiagnostico('push-ignorado', { estado: JSON.stringify(estado) });
+    history.pushState({ ...estado, id }, '');
+    const aceitou = history.state?.id === id;
+    if (!aceitou) {
+      registrarDiagnostico('push-ignorado', {
+        estado: JSON.stringify(estado),
+        estadoReal: JSON.stringify(history.state || null),
+      });
+    }
     return aceitou;
   } catch (erro) {
     registrarDiagnostico('push-erro', { erro: String(erro?.message || erro) });
@@ -699,6 +707,7 @@ window.addEventListener('popstate', (evento) => {
     profundidade: trilha.profundidade(),
     hash: location.hash || '',
     guarda: guardaSaida.estado().armada,
+    build: seloDaBuild || '—',
   });
 
   if (acao === 'sair') {
@@ -1905,6 +1914,18 @@ async function iniciarApp() {
 
   // Rota inicial: permite abrir direto em #/livro/43/3 (deep link do manifesto).
   render();
+
+  // Diagnóstico de abertura: carimba QUAL build está rodando neste aparelho.
+  // É o que permite saber — sem depender do relato — se a atualização chegou
+  // (e é o primeiro evento de cada sessão, já enviado na hora).
+  registrarDiagnostico('inicio', {
+    build: seloDaBuild || '—',
+    url: location.href.slice(0, 140),
+    sw: swPronto() ? 'controlado' : 'sem-sw',
+    instalado: estaInstalado(),
+    estado: JSON.stringify(history.state || null),
+  });
+  enviarDiagnosticos();
 
   if (!swPronto()) {
     console.info('[app] Service Worker ainda não controla a página (primeira visita).');
