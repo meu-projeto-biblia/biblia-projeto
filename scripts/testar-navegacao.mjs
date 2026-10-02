@@ -25,6 +25,7 @@ import { criarNavegacao } from '../src/utils/historico.js';
 import { criarGuardaDeSaida } from '../src/utils/guardaSaida.js';
 import { criarEstadoDaGaveta } from '../src/utils/gavetaEstado.js';
 import { rotaDoPush } from '../src/utils/pushRota.js';
+import { forcarAtualizacaoTotal } from '../src/utils/registerSw.js';
 import {
   salvarPosicaoDoCapitulo,
   getPosicaoDoCapitulo,
@@ -942,6 +943,55 @@ console.log('--- 16) notificação clicada: para onde ela leva (padrão = painel
       const r = rotaDoPush(v);
       return r === '#/painel' || r === '#/';
     }));
+}
+
+console.log('--- 17) “Limpar cache e recarregar” NÃO pode matar a inscrição de push ---');
+{
+  // REGRESSÃO de um incidente real: a inscrição de push PERTENCE ao registro do
+  // Service Worker — desregistrar o SW apaga a inscrição, o serviço responde
+  // 404/410 e o banco apaga a linha: o aparelho fica MUDO sem ninguém perceber
+  // (o painel continua dizendo “notificações ativadas” e o “Testar” diz que
+  // enviou). Este teste falha se alguém reintroduzir `unregister()` no caminho
+  // do botão “Limpar cache e recarregar” (item 82 do README).
+  // Node ≥ 24 tem `navigator`/`window` como propriedade somente-leitura: trocar e
+  // devolver exige `defineProperty` (guardamos o descritor original).
+  const descritores = {
+    navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator'),
+    window: Object.getOwnPropertyDescriptor(globalThis, 'window'),
+  };
+  const definirGlobal = (nome, valor) => Object.defineProperty(globalThis, nome, {
+    value: valor, configurable: true, writable: true,
+  });
+  const restaurarGlobal = (nome) => {
+    const desc = descritores[nome];
+    if (desc) Object.defineProperty(globalThis, nome, desc);
+    else delete globalThis[nome];
+  };
+  let desregistrou = 0;
+  let pediuAtualizacao = 0;
+  let recarregou = 0;
+  definirGlobal('navigator', {
+    serviceWorker: {
+      controller: null,
+      getRegistrations: async () => [
+        { unregister: async () => { desregistrou += 1; return true; } },
+      ],
+      getRegistration: async () => ({
+        waiting: null,
+        update: async () => { pediuAtualizacao += 1; },
+      }),
+    },
+  });
+  definirGlobal('window', { location: { reload: () => { recarregou += 1; } } });
+  try {
+    await forcarAtualizacaoTotal();
+  } finally {
+    restaurarGlobal('navigator');
+    restaurarGlobal('window');
+  }
+  verificar('preserva a inscrição de push (nada de unregister)', desregistrou === 0, String(desregistrou));
+  verificar('pede a atualização do Service Worker', pediuAtualizacao === 1, String(pediuAtualizacao));
+  verificar('e recarrega o app no fim', recarregou === 1, String(recarregou));
 }
 
 console.log(`\n════════ ${ok} verificações OK · ${falhas} falhas ════════`);

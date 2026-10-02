@@ -186,8 +186,14 @@ export function limparCachesDoSw() {
  *
  * Por quê existe: o PWA instalado (WebAPK) pode continuar rodando o bundle
  * velho guardado pelo Service Worker — e aí um bug já corrigido “continua
- * aparecendo” no celular. Limpar o cache e desregistrar o SW força o próximo
- * carregamento a vir da rede.
+ * aparecendo” no celular. Limpar o cache força o próximo carregamento a vir da
+ * rede.
+ *
+ * ⚠️ NÃO desregistramos o Service Worker aqui (era o que esta função fazia):
+ * a **inscrição de push pertence ao registro do SW** — desregistrar apaga a
+ * inscrição, o aparelho fica MUDO (o serviço responde 404/410, o banco apaga a
+ * linha) e as notificações param de chegar sem ninguém perceber. Foi exatamente
+ * o que aconteceu quando o dono usou este botão (item 82 do README).
  *
  * ⚠️ Isto NÃO apaga os dados do aparelho: os livros baixados e as posições
  * ficam no IndexedDB (fora dos caches do SW).
@@ -199,8 +205,13 @@ export async function forcarAtualizacaoTotal() {
     /* sem SW ativo: segue para o reload */
   }
   try {
-    const registros = (await navigator.serviceWorker?.getRegistrations?.()) || [];
-    await Promise.all(registros.map((registro) => registro.unregister().catch(() => null)));
+    const registro = await navigator.serviceWorker?.getRegistration?.();
+    if (registro?.waiting) {
+      // Já existe um SW novo esperando: manda ele assumir agora.
+      registro.waiting.postMessage({ type: 'SKIP_WAITING' });
+    } else {
+      await registro?.update?.();
+    }
   } catch {
     /* sem Service Worker: segue para o reload */
   }

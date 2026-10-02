@@ -37,7 +37,7 @@ import { ativarRailFlutuante } from './utils/railFlutuante.js';
 import { aoMudarInstalacao, estaInstalado, podeInstalar, instalar, ehIOS } from './utils/install.js';
 import { ativarPullRefresh } from './utils/pullRefresh.js';
 import { renderGate } from './components/Gate.js';
-import { verificarAcesso, temPainelLocal, autoAprovarSeAdmin, painelResumo, buscarChavesIA, acessoLembrado } from './services/gate.js';
+import { verificarAcesso, temPainelLocal, autoAprovarSeAdmin, painelResumo, buscarChavesIA, acessoLembrado, garantirInscricaoDePush } from './services/gate.js';
 import { listarChaves, adicionarChave, atualizarChave, removerChave, PROVEDORES } from './services/aiService.js';
 import {
   getPrefs,
@@ -1838,6 +1838,12 @@ async function iniciarApp() {
 
   // Sincroniza favoritos pendentes quando houver rede.
   sincronizarFavoritos().catch(() => null);
+
+  // Notificações: garante que este aparelho continua INSCRITO. Uma inscrição de
+  // push pode morrer (SW trocado, endpoint recusado com 404/410 e a linha
+  // apagada no banco) e o aparelho fica mudo sem avisar ninguém — o painel
+  // segue dizendo “ativadas”. Aqui o app reinscreve sozinho (no máximo 1×/6 h).
+  garantirInscricaoDePush().catch(() => null);
 
   // Botões de administrador + sino de pedidos do painel + botão do cabeçalho.
   atualizarBotaoBaixar();
