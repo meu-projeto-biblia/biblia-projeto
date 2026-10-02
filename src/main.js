@@ -1920,6 +1920,15 @@ async function iniciarApp() {
   // (e é o primeiro evento de cada sessão, já enviado na hora).
   registrarDiagnostico('inicio', {
     build: seloDaBuild || '—',
+    // Nome do PRÓPRIO bundle (ex.: index-t04zwrX3.js): é único por build e está
+    // disponível na hora — identifica a versão mesmo antes do selo do servidor.
+    bundle: (() => {
+      try {
+        return new URL(import.meta.url).pathname.split('/').pop() || '—';
+      } catch {
+        return '—';
+      }
+    })(),
     url: location.href.slice(0, 140),
     sw: swPronto() ? 'controlado' : 'sem-sw',
     instalado: estaInstalado(),
