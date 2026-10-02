@@ -98,13 +98,18 @@ async function cacheFirst(request, cacheName) {
 /** Rotas limpas do app (sem “#”) — entregues como shell (index.html). */
 const ROTAS_LIMPA = new Set(['/painel', '/painel/']);
 
-/** Network-First para navegação: rede → cache do shell → página offline. */
 /**
- * Navegação do app: SEMPRE busca o HTML na rede (cache: 'no-store').
- * O HTML é pequeno e é ele que aponta para os arquivos com hash da build atual —
- * se o navegador/CDN devolver um HTML velho, o app inteiro fica preso na versão
- * antiga (era o sintoma do “só atualiza puxando para recarregar”). Sem rede, cai
- * no cache normalmente (o app continua abrindo offline).
+ * Navegação do app: SEMPRE busca o HTML na rede, **furando o cache do CDN**.
+ *
+ * `cache: 'reload'` (e não `'no-store'`) é de propósito: o `reload` manda
+ * `Cache-Control: no-cache`/`Pragma: no-cache` na requisição, então o CDN
+ * (Cloudflare/Render) **revalida** em vez de devolver o HTML que ele guardou.
+ * Com `no-store` o navegador não usava o cache, mas o CDN servia o dele — o
+ * aparelho continuava abrindo o bundle antigo mesmo depois do deploy (foi o
+ * sintoma do “só atualiza puxando para recarregar”; itens 82/84 do README).
+ *
+ * O HTML é pequeno e é ele que aponta para os arquivos com hash da build atual.
+ * Sem rede, cai no cache normalmente (o app continua abrindo offline).
  */
 async function handleNavigation(request) {
   const cache = await caches.open(PAGE_CACHE);
@@ -112,7 +117,7 @@ async function handleNavigation(request) {
   // Rota limpa (/painel): serve o shell — o arquivo do caminho pode nem existir.
   if (ROTAS_LIMPA.has(new URL(request.url).pathname)) {
     try {
-      const shell = await fetch('/index.html', { cache: 'no-store' });
+      const shell = await fetch('/index.html', { cache: 'reload' });
       if (shell && shell.ok) {
         await cache.put('/index.html', shell.clone());
         return shell;
@@ -126,7 +131,7 @@ async function handleNavigation(request) {
 
   try {
     const preload = await request.preloadResponse;
-    const response = preload || (await fetch(request, { cache: 'no-store' }));
+    const response = preload || (await fetch(request, { cache: 'reload' }));
     if (response && response.ok) await cache.put('/index.html', response.clone());
     return response;
   } catch {

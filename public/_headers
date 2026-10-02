@@ -8,6 +8,14 @@
 #  hash no nome podem ficar para sempre.
 # ============================================================================
 
+# A RAIZ é a URL que o app e o PWA instalado carregam (start_url) — e ela ficou
+# de fora desta lista: o CDN servia o HTML velho por 5 min (`s-maxage=300`), então
+# o aparelho continuava abrindo o bundle ANTIGO mesmo depois do deploy (foi o que
+# fez uma correção já publicada “não chegar” no celular; item 84 do README).
+/
+  Cache-Control: no-cache, must-revalidate
+
+
 /index.html
   Cache-Control: no-cache, must-revalidate
 
