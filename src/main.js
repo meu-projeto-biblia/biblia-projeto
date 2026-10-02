@@ -555,8 +555,18 @@ const guardaSaida = criarGuardaDeSaida();
  * @returns {boolean} true quando a volta foi realmente pedida ao histórico
  */
 function voltarNoHistorico({ aoAcabar } = {}) {
-  if (nav.estaNaRaiz?.()) {
+  // A pergunta é da TRILHA (contador próprio), não de marca no histórico:
+  // com a trilha no fim, um `history.back()` aqui fecha o app/aba (era o bug
+  // relatado — a base do histórico pode estar sem a marca `raiz`).
+  if (!trilha.podeVoltar()) {
+    registrarDiagnostico('volta-recusada', {
+      tela: guardaSaida.telaVisivel(),
+      profundidade: trilha.profundidade(),
+    });
     if (typeof aoAcabar === 'function') aoAcabar();
+    // A gaveta fechou sem consumir histórico: repõe o piso para que o PRÓXIMO
+    // “voltar” feche o livro e leve à Home (e não feche o app/aba).
+    garantirPisoDaTrilha();
     return false;
   }
   history.back();
@@ -654,7 +664,10 @@ function armarGuardaDeSaida() {
 function garantirPisoDaTrilha() {
   if (guardaSaida.naRaiz()) return false; // telas-raiz: quem manda é a guarda
   if (trilha.profundidade() > 0) return false; // já há entrada nossa acima
-  if (!empilharConferindo({ app: true })) return false;
+  // `piso: true` marca esta entrada como “chão do app”: caindo nela, o app vai
+  // para a HOME (nunca fecha). É o degrau que faz o “voltar” dentro do livro
+  // fechar o livro em vez de fechar o app/aba.
+  if (!empilharConferindo({ app: true, piso: true })) return false;
   trilha.registrarPush();
   return true;
 }
@@ -697,6 +710,18 @@ window.addEventListener('popstate', (evento) => {
   }
   if (acao === 'avisar') {
     toast('Aperte novamente para sair', 'info', 1800);
+    // A entrada em que este “voltar” caiu pode ser uma GUARDA ANTIGA (a trilha
+    // vai ficando com guardas conforme a pessoa entra e sai). Para o 2º toque
+    // sair de verdade, a base precisa estar logo abaixo: aqui a guarda antiga
+    // vira a PRÓPRIA base do app (`raiz`) — assim o toque seguinte cai nela e o
+    // “sair” é autorizado (item 85 do README).
+    if (history.state?.saida) {
+      try {
+        history.replaceState({ app: true, raiz: true }, '');
+      } catch {
+        /* sem replaceState: segue como está */
+      }
+    }
     armarGuardaDeSaida();
     return;
   }
@@ -714,6 +739,9 @@ window.addEventListener('popstate', (evento) => {
   // ela deixa de ser guarda: o “Aperte novamente para sair” não tem como
   // disparar aqui dentro (item 78 — era o relato do dono).
   tirarGuardaDoTopo();
+  // Auto-cura: com uma tela de dentro na frente, a trilha precisa ter o piso —
+  // senão o PRÓXIMO “voltar” chegaria ao fim e fecharia o app/aba (item 85).
+  garantirPisoDaTrilha();
 });
 
 // ---------------------------------------------------------------------------

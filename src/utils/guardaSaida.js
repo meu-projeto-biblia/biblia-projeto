@@ -116,12 +116,12 @@ export function criarGuardaDeSaida({
       // rápidos DENTRO do app nunca somem para o “sair”.
       if (!telasRaiz.includes(telaAntes)) {
         ultimoAviso = 0;
-        // Caiu na BASE do app (a entrada-raiz do histórico OU qualquer entrada
-        // que o app NÃO empilhou — cobre o caso de a marca de raiz não ter sido
-        // posta: bootstrap interrompido, versão antiga em cache, restauração)?
-        // Com uma tela que tem para onde voltar, o destino é a Home — o app
-        // NUNCA deixa a pessoa ser empurrada para fora da leitura.
-        const naBaseDoApp = Boolean(state.raiz) || !state.app;
+        // Caiu na BASE do app (entrada-raiz, o PISO do app ou qualquer entrada
+        // que o app NÃO empilhou — cobre a marca de raiz ausente: bootstrap
+        // interrompido, entrada pelo painel, versão antiga em cache)? Com uma
+        // tela que tem para onde voltar, o destino é a HOME: é o que faz o
+        // “voltar” fechar o livro (e não o app/aba) — item 85 do README.
+        const naBaseDoApp = Boolean(state.raiz) || Boolean(state.piso) || !state.app;
         return naBaseDoApp ? 'home' : 'nada';
       }
 

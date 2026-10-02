@@ -47,6 +47,17 @@ export function criarTrilha() {
 
     profundidade: () => profundidade,
 
+    /**
+     * Ainda dá para voltar DENTRO do app? (existe entrada nossa acima da base)
+     *
+     * É ESTA a pergunta que decide se um gesto de fechar/voltar pode pedir
+     * `history.back()`: com a trilha no fim, o navegador fecha a aba/app. Por
+     * isso a decisão sai daqui — o MESMO código que os testes exercitam — e
+     * nunca de marcas do estado do histórico (que podem faltar: link direto,
+     * entrada pelo painel, build antiga).
+     */
+    podeVoltar: () => profundidade > 0,
+
     /** Usado quando a trilha é reconstruída (ex.: recarregar o app). */
     zerar() {
       profundidade = 0;

@@ -543,7 +543,7 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
     /** O `garantirPisoDaTrilha()` do main.js (piso pela CONTAGEM da trilha). */
     const garantirPiso = () => {
       if (guarda.naRaiz() || trilha.profundidade() > 0) return false;
-      f.janela.history.pushState({ app: true }, '', f.hash());
+      f.janela.history.pushState({ app: true, piso: true }, '', f.hash());
       trilha.registrarPush();
       return true;
     };
@@ -581,7 +581,9 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
      * (fechar a gaveta direto, ir para a Home) — jamais sair do app.
      */
     const voltarNoHistorico = ({ aoAcabar } = {}) => {
-      if (trilha.profundidade() <= 0) {
+      // Mesma função que o app usa (`trilha.podeVoltar`) — é isto que os testes
+      // precisam cobrir, e não uma cópia da regra.
+      if (!trilha.podeVoltar()) {
         voltasProibidas += 1;
         if (typeof aoAcabar === 'function') aoAcabar();
         return false;
@@ -603,6 +605,11 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
       }
       if (acao === 'avisar') {
         avisos.push(telaAntes);
+        // Como no main.js: uma guarda antiga na base vira a própria base do app,
+        // para o 2º toque sair de verdade.
+        if (f.estado()?.saida) {
+          f.janela.history.replaceState({ app: true, raiz: true }, '', f.hash());
+        }
         armar();
         return 'avisou';
       }
@@ -950,8 +957,14 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
       `${app.tela()} ${JSON.stringify(app.avisos)}`);
     const r3 = app.voltarDoSistema();
     const r4 = app.voltarDoSistema();
-    verificar('nem com 4 toques rápidos o app fecha aqui',
-      app.saidas.length === 0, `${r3}/${r4} ${JSON.stringify(app.saidas)}`);
+    // Depois de chegar à Home, sair com 2 toques é o comportamento CERTO (é a
+    // regra do dono): o que não pode é fechar com o livro na tela. As duas
+    // primeiras voltas (dentro do app) já foram conferidas acima.
+    verificar('na Home o app pode sair com 2 toques (e só depois de chegar nela)',
+      app.guarda.telaVisivel() === 'home' || app.saidas.join() === 'home',
+      `${r3}/${r4} tela=${app.guarda.telaVisivel()} saidas=${JSON.stringify(app.saidas)}`);
+    verificar('nenhum aviso de saída aconteceu com o livro aberto',
+      app.avisos.every((t) => t === 'home'), JSON.stringify(app.avisos));
     exigirSemVoltaProibida(app, 'guarda antiga no meio da trilha');
   }
 
@@ -993,6 +1006,47 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
     verificar('painel → configurações: o app não fechou',
       app.saidas.length === 0, JSON.stringify(app.saidas));
   }
+
+console.log('--- 19) o comportamento PEDIDO pelo dono, passo a passo ---');
+{
+  // livro aberto → toca no versículo (gaveta) → abre 2 opções → voltar:
+  //   1) fecha a gaveta e CONTINUA no livro
+  //   2) fecha o livro e vai para a HOME
+  //   3) na Home, 1º toque avisa “Aperte novamente para sair”
+  //   4) 2º toque aí sim fecha o app/aba
+  const app = criarApp({ marcarRaiz: true });
+  app.desenhar('home');
+  app.abrirLivro();
+  app.abrirGaveta();
+  app.subTelaDaGaveta(); // 1ª opção (Similaridade)
+  const p1 = app.voltarDoSistema(); // → opções
+  app.subTelaDaGaveta(); // 2ª opção (Referências)
+  const p2 = app.voltarDoSistema(); // → opções
+  const telaAposOpcoes = app.tela();
+  const p3 = app.voltarDoSistema(); // → fecha a gaveta (segue no capítulo)
+  const telaAposFecharGaveta = app.tela();
+  const p4 = app.voltarDoSistema(); // → fecha o livro e vai para a Home
+  const telaAposVoltarLivro = app.tela();
+  const p5 = app.voltarDoSistema(); // → na Home: avisa
+  const p6 = app.voltarDoSistema(); // → 2º toque: aí sim sai
+
+  verificar('1ª opção → voltar devolve as OPÇÕES', p1 === 'gaveta-as-opcoes', p1);
+  verificar('2ª opção → voltar devolve as OPÇÕES', p2 === 'gaveta-as-opcoes', p2);
+  verificar('nas opções a tela continua sendo a LEITURA', telaAposOpcoes === 'leitor', telaAposOpcoes);
+  verificar('voltar nas opções FECHA a gaveta e segue no livro (não fecha o app)',
+    p3 === 'gaveta-fechou' && telaAposFecharGaveta === 'leitor' && app.saidas.length === 0,
+    `${p3}/${telaAposFecharGaveta} saidas=${JSON.stringify(app.saidas)}`);
+  verificar('o próximo voltar FECHA O LIVRO e vai para a HOME (não fecha o app)',
+    p4 !== 'saiu' && telaAposVoltarLivro === 'home' && app.saidas.length === 0,
+    `${p4}/${telaAposVoltarLivro} saidas=${JSON.stringify(app.saidas)}`);
+  verificar('na Home o 1º toque AVISA',
+    p5 === 'avisou' && app.avisos.join() === 'home', `${p5} ${app.avisos.join()}`);
+  verificar('na Home o 2º toque AÍ SIM manda sair',
+    p6 === 'sair' && app.guarda.estado().saindo === true, p6);
+  verificar('e o app só fecha com a trilha no fim (toque do sistema depois)',
+    app.voltarDoSistema() === 'saiu' && app.saidas.join() === 'home',
+    `${JSON.stringify(app.saidas)}`);
+}
 }
 
 console.log('--- 16) notificação clicada: para onde ela leva (padrão = painel) ---');
@@ -1073,6 +1127,42 @@ console.log('--- 17) “Limpar cache e recarregar” NÃO pode matar a inscriç�
   verificar('pede a atualização do Service Worker', pediuAtualizacao === 1, String(pediuAtualizacao));
   verificar('e recarrega o app no fim', recarregou === 1, String(recarregou));
 }
+
+console.log('--- 18) contador da trilha: é ele que decide se pode voltar ---');
+{
+  // `trilha.podeVoltar()` é a MESMA função que o app usa para decidir se um
+  // gesto de fechar/voltar pode pedir `history.back()` — com a trilha no fim,
+  // o navegador fecha a aba/app. Aqui a regra fica presa ao teste (não a uma
+  // cópia dela).
+  const t = criarTrilha();
+  verificar('trilha vazia: NÃO pode voltar', t.podeVoltar() === false && t.profundidade() === 0);
+
+  t.registrarPush();
+  verificar('depois de empilhar: pode voltar', t.podeVoltar() === true && t.profundidade() === 1);
+
+  t.registrarPop({ app: true, rota: '#/livro/1/1' });
+  verificar('pop numa rota interna: desce 1', t.profundidade() === 0 && !t.podeVoltar());
+
+  t.registrarPush();
+  t.registrarPop({ app: true, raiz: true });
+  verificar('pop na BASE do app: zera (não dá para voltar)', t.profundidade() === 0 && !t.podeVoltar());
+
+  t.registrarPush();
+  t.registrarPush();
+  t.registrarPop(null);
+  verificar('pop numa entrada SEM marca: zera (base desconhecida)', t.profundidade() === 0 && !t.podeVoltar());
+
+  // O caso do relato do dono: base sem `raiz` + livro aberto → o app empilha o
+  // piso; o “fechar a gaveta” pode voltar (não fecha a aba) e sobra trilha.
+  const t2 = criarTrilha();
+  t2.registrarPop(null); // base sem marca
+  verificar('base sem marca: trilha zerada (situação de risco)', !t2.podeVoltar());
+  t2.registrarPush(); // o piso reposto pelo app
+  verificar('com o piso reposto, o gesto de fechar pode voltar', t2.podeVoltar() === true);
+
+
+}
+
 
 console.log(`\n════════ ${ok} verificações OK · ${falhas} falhas ════════`);
 process.exit(falhas ? 1 : 0);
