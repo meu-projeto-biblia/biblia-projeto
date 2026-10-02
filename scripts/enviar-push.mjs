@@ -145,13 +145,8 @@ async function principal() {
   console.log(`inscrições encontradas: ${inscricoes.length}`);
   if (!inscricoes.length) return;
 
-  // ⚠️ `/#/painel` (com hash) e NÃO `/painel`: o endereço “limpo” é uma PÁGINA
-  // diferente do app raiz, e o histórico ficava com dois documentos — ao esgotar
-  // as entradas internas, o “voltar” do navegador saía para o outro documento e
-  // o app “fechava” (itens 85–89 do README). Com hash, tudo fica num documento
-  // só. (`/painel` sem hash continua abrindo o painel, mas o app normaliza o
-  // endereço ao abrir.)
-  const payload = JSON.stringify({ title: titulo, body: mensagem, url: '/#/painel' });
+  // Caminho REAL do painel (o app usa caminhos, sem “#”).
+  const payload = JSON.stringify({ title: titulo, body: mensagem, url: '/painel' });
   const vapid = {
     publica: process.env.VAPID_PUBLIC,
     privada: process.env.VAPID_PRIVATE,

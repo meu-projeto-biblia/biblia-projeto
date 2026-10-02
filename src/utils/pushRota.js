@@ -3,51 +3,50 @@
  *  pushRota.js — “para onde a notificação leva” (SEM DOM: dá para testar)
  *
  *  Regra: a notificação da portaria (“novo pedido de acesso”) leva ao **painel**
- *  — é lá que o dono aprova o aparelho. O payload do push manda `url: '/painel'`
- *  (`scripts/enviar-push.mjs`), mas o campo pode vir de várias formas (caminho
- *  limpo `/painel`, rota interna `#/painel`, URL completa ou até vazio), então a
- *  decisão fica aqui, pura e testada.
+ *  — é lá que o dono aprova o aparelho.
  *
- *  Por que existe separado: o clique na notificação tem DOIS caminhos —
- *  app fechado (o Service Worker abre a janela na URL) e app aberto (o SW avisa
- *  o app, que navega sem recarregar). Os dois precisam concordar sobre o
- *  destino; ter uma função só evita “um leva para um lado, o outro para o
- *  outro”.
+ *  ⚠️ O app usa CAMINHOS REAIS (`/`, `/painel`, `/livro/1/1`), sem “#” (pedido
+ *  do dono: “deixe simples, apenas as reais”). O campo `url` do push pode chegar
+ *  como caminho (`/painel`), URL completa, ou até vazio — a normalização fica
+ *  aqui, pura e testada, e é a MESMA para os dois caminhos do clique (app aberto
+ *  → o app navega; app fechado → o SW abre a janela).
  * ============================================================================
  */
 
 /** Sem URL no payload, a notificação é da portaria → painel. */
-export const ROTA_PADRAO_DO_PUSH = '#/painel';
+export const ROTA_PADRAO_DO_PUSH = '/painel';
 
 /**
- * Converte o `data.url` da notificação na rota interna (hash) do app.
+ * Converte o `data.url` da notificação no caminho interno do app.
  * @param {string} url
- * @returns {string} rota interna, ex.: '#/painel'
+ * @returns {string} caminho interno, ex.: '/painel'
  */
 export function rotaDoPush(url) {
   const bruto = String(url ?? '').trim();
   if (!bruto) return ROTA_PADRAO_DO_PUSH;
-  if (bruto.startsWith('#')) return normalizar(bruto.slice(1));
 
-  // '/painel#/ajustes' ou 'https://host/painel#/ajustes': o hash manda (é a
-  // mesma leitura que o app faz em `rotaAtual()`).
+  // Link antigo com “#” (o app já usou rotas por hash): o hash manda — assim
+  // nada que já foi salvo no aparelho quebra.
   const corte = bruto.indexOf('#');
-  const hash = corte >= 0 ? bruto.slice(corte + 1) : '';
-  if (hash && hash !== '/') return normalizar(hash);
+  if (corte >= 0) {
+    const hash = bruto.slice(corte + 1).trim();
+    if (hash && hash !== '/') return normalizar(hash);
+    return corte === 0 ? ROTA_PADRAO_DO_PUSH : '/';
+  }
 
-  let caminho = corte >= 0 ? bruto.slice(0, corte) : bruto;
+  let caminho = bruto;
   try {
     caminho = new URL(caminho, 'https://app.invalido/').pathname; // URL completa
   } catch {
     /* não é URL: usa o próprio texto como caminho */
   }
-  const limpo = caminho.replace(/^\/+/, '').replace(/\/+$/, '');
-  return limpo ? normalizar(limpo) : '#/';
+  return normalizar(caminho);
 }
 
-/** Garante o formato da rota interna: '#/caminho'. */
+/** Garante o formato do caminho interno: '/alguma-coisa' (ou '/'). */
 function normalizar(rota) {
   const texto = String(rota || '').trim();
-  if (!texto || texto === '/') return '#/';
-  return `#${texto.startsWith('/') ? texto : `/${texto}`}`;
+  if (!texto || texto === '/') return '/';
+  return texto.startsWith('/') ? texto : `/${texto}`;
 }
+

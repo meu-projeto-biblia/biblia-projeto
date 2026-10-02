@@ -462,17 +462,19 @@ async function marcarCorNoVersiculo({ versiculo, referencia, cor }) {
 }
 
 // ---------------------------------------------------------------------------
-// Rotas (hash): #/ · #/livro/<id>/<cap> · #/favoritos · #/ajustes · #/continuar
+// Rotas por CAMINHO REAL: / · /painel · /livro/<id>/<cap> · /favoritos ·
+// /ajustes · /continuar   (sem “#” — pedido do dono: “apenas as reais”)
+//
+// Links antigos com “#” (/#/painel) continuam funcionando: o hash é lido quando
+// existe, para não quebrar nada já salvo no aparelho.
 // ---------------------------------------------------------------------------
 function rotaAtual() {
   const hash = (location.hash || '').replace(/^#/, '');
-  const partes = hash.split('/').filter(Boolean);
-  if (!partes.length) {
-    // Rota limpa (sem “#”): /painel — o link curto do painel do dono.
-    const limpa = (location.pathname || '').replace(/\/+$/, '').replace(/^\//, '');
-    if (limpa === 'painel') return { nome: 'painel' };
-    return { nome: 'home' };
-  }
+  const base = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+  const doCaminho = (location.pathname || '/');
+  const semBase = base && doCaminho.startsWith(base) ? doCaminho.slice(base.length) : doCaminho;
+  const partes = (hash || semBase || '/').split('/').filter(Boolean);
+  if (!partes.length) return { nome: 'home' };
   if (partes[0] === 'livro') {
     return { nome: 'leitor', livroId: Number(partes[1]), capitulo: Number(partes[2] || 1) };
   }
@@ -535,7 +537,7 @@ const voltarNoApp = () => nav.voltar();
 //   • O PISO DA TRILHA continua ativo (é ele que impede o “voltar” de fechar a
 //     aba/app dentro do livro) — só a “saída” fica desligada.
 // ---------------------------------------------------------------------------
-const MODO_TESTE_SEM_SAIDA = true;
+const MODO_TESTE_SEM_SAIDA = false; // true = teste sem a saída (ver README 88)
 
 const guardaSaida = criarGuardaDeSaida({
   telasRaiz: MODO_TESTE_SEM_SAIDA ? [] : ['home', 'painel', 'gate'],
@@ -610,7 +612,7 @@ function tirarGuardaDoTopo() {
   if (guardaSaida.naRaiz()) return false; // nas raízes a guarda é bem-vinda
   if (!history.state?.saida) return false;
   try {
-    history.replaceState({ app: true, rota: location.hash || '#/' }, '');
+    history.replaceState({ app: true, rota: location.pathname || '/' }, '');
     return true;
   } catch {
     return false; // sem replaceState: segue como está
@@ -746,7 +748,7 @@ window.addEventListener('popstate', (evento) => {
     // (leitura, gaveta, abas…): em vez de arriscar sair, o app mostra a Home.
     // A entrada-base vira a própria Home — assim o próximo “voltar” encontra
     // uma raiz de verdade, com o “aperte novamente” valendo.
-    navegar('#/', { replace: true });
+    navegar('/', { replace: true });
     armarGuardaDeSaida();
     return;
   }
@@ -906,9 +908,9 @@ async function abrirLivro(livro, capitulo = 1, { novaEntrada = false } = {}) {
   // capítulo dentro do leitor SUBSTITUI — nunca leitor sobre leitor —, mas um
   // pulo por referência vindo de fora da gaveta (chips no fim do capítulo)
   // EMPILHA: o “voltar” precisa cair no capítulo de onde a referência foi aberta.
-  const hash = `#/livro/${livro.id}/${estado.capitulo}`;
-  if (jaNoLeitor && !novaEntrada) substituir(hash);
-  else empilhar(hash);
+  const rota = `/livro/${livro.id}/${estado.capitulo}`;
+  if (jaNoLeitor && !novaEntrada) substituir(rota);
+  else empilhar(rota);
   await renderLeitor();
 }
 
@@ -920,7 +922,7 @@ async function renderLeitor() {
   marcarTelaDesenhada('leitor');
   const livro = estado.livro;
   if (!livro) {
-    navegar('#/', { replace: true });
+    navegar('/', { replace: true });
     return;
   }
 
@@ -1081,7 +1083,7 @@ async function irCapitulo(delta) {
   estado.capitulo = destino;
   // Substitui a entrada do leitor: o “voltar” cai na tela anterior (Home…),
   // em vez de ficar andando capítulo por capítulo.
-  substituir(`#/livro/${livro.id}/${destino}`);
+  substituir(`/livro/${livro.id}/${destino}`);
   await renderLeitor();
   window.scrollTo({ top: 0 });
 }
@@ -1094,7 +1096,7 @@ async function irParaCapituloNumero(numero) {
   if (destino === Number(estado.capitulo)) return;
   guardarPosicaoDeLeitura(); // salva ONDE estava antes de pular de capítulo
   estado.capitulo = destino;
-  substituir(`#/livro/${livro.id}/${destino}`);
+  substituir(`/livro/${livro.id}/${destino}`);
   await renderLeitor();
   window.scrollTo({ top: 0 });
 }
@@ -1157,7 +1159,7 @@ async function renderFavoritosView() {
         el('button', {
           class: 'btn btn--tonal btn--full',
           type: 'button',
-          onclick: () => navegar('#/'),
+          onclick: () => navegar('/'),
         }, 'Voltar aos livros'),
       ),
     );
@@ -1287,7 +1289,7 @@ async function renderPainelView() {
   if (rotaAtual().nome !== 'painel') return; // saiu da tela enquanto baixava
 
   painelAtual = renderPainel(view, {
-    onConfiguracoes: () => navegar('#/ajustes'),
+    onConfiguracoes: () => navegar('/ajustes'),
     onSair: () => {
       atualizarBotoesDeAdmin();
       // Continua na rota do painel: como a senha saiu deste aparelho, o que
@@ -1309,41 +1311,6 @@ async function renderPainelView() {
       render();
     },
   });
-}
-
-/**
- * NORMALIZA O ENDEREÇO DO APP PARA O MESMO DOCUMENTO (hash).
- *
- * POR QUE ISTO EXISTE (a causa real do “voltar fecha o app”; itens 85–89 do
- * README): o painel tem um endereço “limpo” (`/painel`) — e a notificação abre
- * por ele. Só que `/painel` é uma PÁGINA diferente do app raiz: o histórico fica
- * com dois DOCUMENTOS. Ao esgotar as entradas internas, o “voltar” do navegador
- * não navega dentro do app — ele **sai para o outro documento**, e o app
- * desaparece (parece “fechou tudo”). Os diagnósticos do aparelho provaram:
- * `url=/painel` → fechava; e **nenhum evento** chegava, porque não é `popstate`:
- * é troca de página.
- *
- * Aqui, se o app abriu por um caminho sem “#”, o endereço é reescrito no MESMO
- * documento para a forma com hash (`/#/painel` ou `/#/`) — a partir daí toda a
- * navegação acontece num documento só, e o histórico do app é o que manda.
- *
- * @returns {boolean} true quando o endereço foi normalizado
- */
-function normalizarEnderecoDoApp() {
-  if (location.hash) return false; // já é hash: tudo no mesmo documento ✓
-  const base = import.meta.env.BASE_URL || '/';
-  const raiz = base.replace(/\/+$/, '');
-  const caminho = (location.pathname || '/').replace(/\/+$/, '') || '/';
-  const relativo = caminho.startsWith(raiz) ? caminho.slice(raiz.length) : caminho;
-  const hash = relativo === '/painel' ? '#/painel' : '#/';
-  try {
-    // Mantém o estado (inclusive a marca de raiz) e troca só o endereço.
-    history.replaceState(history.state, '', `${base || '/'}${hash}`.replace(/\/{2,}/g, '/'));
-    enderecoNormalizado = { de: `${caminho}${location.search || ''}`, para: `${base || '/'}${hash}` };
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1395,7 +1362,7 @@ function render() {
       estado: estadoGate,
       // Dono que abre de outro aparelho/aba (inclusive anônima): o painel é rota
       // independente e não passa pela portaria.
-      onPainel: () => navegar('#/painel'),
+      onPainel: () => navegar('/painel'),
       onLiberado: (novo) => {
         estadoGate = novo;
         gateLiberado = true;
@@ -1419,7 +1386,7 @@ function render() {
 
   // As Configurações técnicas são exclusivas do dono (via painel).
   if (rota.nome === 'ajustes' && !temPainelLocal()) {
-    navegar('#/', { replace: true });
+    navegar('/', { replace: true });
     return;
   }
 
@@ -1449,7 +1416,7 @@ function render() {
       abrirLivro(ultima.livro, ultima.capitulo);
       return;
     }
-    navegar('#/', { replace: true });
+    navegar('/', { replace: true });
     return;
   }
 
@@ -1459,9 +1426,6 @@ function render() {
 /** Selo da build publicado no servidor (dist/version.json). */
 let seloDaBuild = null;
 
-/** Se o app abriu por um caminho sem “#”, o endereço foi normalizado (ver
- *  `normalizarEnderecoDoApp`). Guardado para o diagnóstico de abertura. */
-let enderecoNormalizado = null;
 
 /**
  * Compara o selo da build em uso com o do servidor. Se o servidor tiver uma
@@ -1673,7 +1637,7 @@ function ligarEventos() {
       'aria-label': 'Meus favoritos',
       html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>',
     });
-    botao.addEventListener('click', () => navegar('#/favoritos'));
+    botao.addEventListener('click', () => navegar('/favoritos'));
     acoes.append(botao);
   }
 }
@@ -1756,7 +1720,7 @@ function irParaRotaDoPush(url) {
   } catch {
     /* gaveta já fechada */
   }
-  if (rota === '#/painel') toast('Abrindo o painel…', 'info', 1600);
+  if (rota === '/painel') toast('Abrindo o painel…', 'info', 1600);
   navegar(rota);
 }
 
@@ -1815,9 +1779,6 @@ async function iniciar() {
   // e o botão físico do Android nunca saiam do PWA por engano.
   nav.marcarRaiz();
 
-  // …e mantém TUDO num documento só: abrir por /painel (sem hash) deixava o
-  // histórico com dois documentos e o “voltar” saía do app (o app “fechava”).
-  normalizarEnderecoDoApp();
 
   // PWA: Service Worker (Cache-First para assets estáticos)
   registrarServiceWorker().then((reg) => {
@@ -1991,9 +1952,9 @@ async function iniciarApp() {
         return '—';
       }
     })(),
-    // Se o endereço veio sem “#” (ex.: /painel), foi normalizado para o mesmo
-    // documento — é isto que impede o “voltar” de sair para outra página.
-    normalizado: enderecoNormalizado,
+    // Rota e caminho atuais (o app agora usa caminhos reais, sem “#”).
+    rota: rotaAtual().nome,
+    caminho: location.pathname || '/',
     url: location.href.slice(0, 140),
     sw: swPronto() ? 'controlado' : 'sem-sw',
     instalado: estaInstalado(),

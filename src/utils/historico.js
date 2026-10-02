@@ -34,20 +34,35 @@ export function criarNavegacao({
   const historico = janela?.history;
 
   /**
-   * Rota limpa (sem “#”): o app pode abrir em /painel. Antes de empilhar um
-   * hash, a entrada atual ganha a URL da PRÓPRIA pasta — a base é preservada
-   * (`/painel#/ajustes`). Trocar para “/” jogaria quem está no painel de volta
-   * para o app: o “voltar” cairia na Bíblia em vez de voltar ao painel.
+   * Rota atual do navegador, já como CAMINHO interno do app.
+   *
+   * O app passou a usar caminhos reais (`/`, `/painel`, `/livro/1/1`) — **sem
+   * “#”** (pedido do dono: “deixe simples, apenas as reais”). Hashes antigos
+   * (`/#/painel`) continuam **aceitos** para não quebrar links já salvos, mas
+   * tudo o que o app empilha daqui pra frente é caminho.
+   */
+  function rotaDoNavegador() {
+    const hash = hashAtual();
+    if (hash) return normalizar(hash);
+    return normalizar(caminhoAtual() || '/');
+  }
+
+  /**
+   * Duas rotas apontam para o mesmo lugar? Compara IGNORANDO o “#”, para que
+   * um link antigo (`/#/painel`) e o caminho novo (`/painel`) sejam a MESMA
+   * rota — sem isso o app empilharia uma entrada “duplicada” na conversão.
+   */
+  function mesmaRota(a, b) {
+    return String(a || '').replace(/^#/, '') === String(b || '').replace(/^#/, '');
+  }
+
+  /**
+   * Compatibilidade com o modelo antigo (rotas por “#”), em que a base da pasta
+   * precisava ser preservada antes de empilhar um hash. Com caminhos reais a
+   * própria URL já é a rota — não há nada a lançar.
    */
   function lancarBase() {
-    if (hashAtual()) return;
-    const caminho = caminhoAtual();
-    if (!caminho || caminho === '/') return;
-    try {
-      historico?.replaceState?.(historico.state, '', `${caminho}${janela.location.search || ''}`);
-    } catch {
-      /* ambiente sem replaceState — segue como está */
-    }
+    return false;
   }
 
   /** Marca a entrada atual como raiz do app (chamada no bootstrap). */
@@ -68,8 +83,8 @@ export function criarNavegacao({
   function empilhar(hash) {
     lancarBase();
     const alvo = normalizar(hash);
-    if (!historico || hashAtual() === alvo) return false;
-    historico.pushState({ app: true, rota: alvo }, '', alvo); // NÃO dispara hashchange
+    if (!historico || mesmaRota(rotaDoNavegador(), alvo)) return false;
+    historico.pushState({ app: true, rota: alvo }, '', alvo); // caminho real, mesmo documento
     profundidade += 1;
     aoEmpilhar(); // o dono da trilha (main.js) sabe que há mais uma entrada nossa
     return true;
@@ -79,7 +94,7 @@ export function criarNavegacao({
   function substituir(hash) {
     lancarBase();
     const alvo = normalizar(hash);
-    if (!historico || hashAtual() === alvo) return false;
+    if (!historico || mesmaRota(rotaDoNavegador(), alvo)) return false;
     const raiz = Boolean((historico.state || {}).raiz);
     historico.replaceState({ app: true, rota: alvo, ...(raiz ? { raiz: true } : {}) }, '', alvo);
     return true;
@@ -102,13 +117,10 @@ export function criarNavegacao({
    */
   function voltar() {
     if (typeof fecharCamada === 'function' && fecharCamada() === true) return 'gaveta';
-    const hash = hashAtual();
-    const rotaLimpa = !hash && Boolean(caminhoAtual()) && caminhoAtual() !== '/';
 
     if (estaNaRaiz()) {
-      if (rotaLimpa || (hash !== '#/' && hash !== '')) {
-        lancarBase();
-        ir('#/', { replace: true }); // deep link (hash ou rota limpa), por ex.
+      if (rotaDoNavegador().replace(/^#/, '') !== '/') {
+        ir('/', { replace: true }); // deep link (/painel, /livro/…) → Home
         return 'home';
       }
       aoVoltarSemTrilha();
@@ -119,7 +131,7 @@ export function criarNavegacao({
       historico.back();
       return 'historico';
     }
-    ir('#/', { replace: true });
+    ir('/', { replace: true });
     return 'home';
   }
 
