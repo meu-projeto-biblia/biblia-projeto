@@ -24,6 +24,7 @@
 import { criarNavegacao } from '../src/utils/historico.js';
 import { criarGuardaDeSaida } from '../src/utils/guardaSaida.js';
 import { criarEstadoDaGaveta } from '../src/utils/gavetaEstado.js';
+import { criarTrilha } from '../src/utils/trilha.js';
 import { rotaDoPush } from '../src/utils/pushRota.js';
 import { forcarAtualizacaoTotal } from '../src/utils/registerSw.js';
 import {
@@ -97,7 +98,7 @@ function fakeJanela(hashInicial = '#/') {
   };
 }
 
-function criarFake(hashInicial = '#/', { marcarRaiz = true } = {}) {
+function criarFake(hashInicial = '#/', { marcarRaiz = true, aoEmpilhar } = {}) {
   const f = fakeJanela(hashInicial);
   const renders = [];
   const avisos = [];
@@ -105,6 +106,9 @@ function criarFake(hashInicial = '#/', { marcarRaiz = true } = {}) {
     janela: f.janela,
     aoRenderizar: () => renders.push(f.hash()),
     aoVoltarSemTrilha: () => avisos.push('aviso'),
+    // Como no main.js: toda rota empilhada conta para a trilha (é o contador que
+    // impede o “voltar” de chegar ao fim da trilha dentro do livro).
+    aoEmpilhar: typeof aoEmpilhar === 'function' ? aoEmpilhar : () => {},
   });
   if (marcarRaiz) nav.marcarRaiz(); // simula o bootstrap do app
   return { ...f, nav, renders, avisos };
@@ -526,8 +530,9 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
    * aparelho: se a trilha do app ACABOU, quem fecha é o sistema — e é isso que
    * não pode acontecer com o livro na tela.
    */
-  function criarApp({ hashInicial = '#/', pisoAutomatico = true } = {}) {
-    const f = criarFake(hashInicial);
+  function criarApp({ hashInicial = '#/', pisoAutomatico = true, marcarRaiz = true } = {}) {
+    const trilha = criarTrilha(); // igual ao main.js: conta nossas entradas acima da base
+    const f = criarFake(hashInicial, { marcarRaiz, aoEmpilhar: () => trilha.registrarPush() });
     const guarda = criarGuardaDeSaida();
     const gaveta = criarEstadoDaGaveta();
     const avisos = [];
@@ -535,10 +540,11 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
     let tela = 'home';
     let gavetaNoHistorico = false;
 
-    /** O `garantirPisoDaTrilha()` do main.js (auto-cura da trilha). */
+    /** O `garantirPisoDaTrilha()` do main.js (piso pela CONTAGEM da trilha). */
     const garantirPiso = () => {
-      if (guarda.naRaiz() || !f.nav.estaNaRaiz()) return false;
+      if (guarda.naRaiz() || trilha.profundidade() > 0) return false;
       f.janela.history.pushState({ app: true }, '', f.hash());
+      trilha.registrarPush();
       return true;
     };
     /** O `tirarGuardaDoTopo()` do main.js: guarda “esquecida” no topo com uma
@@ -554,6 +560,7 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
     const armar = () => {
       if (guarda.sincronizar().acao === 'armar') {
         f.janela.history.pushState({ app: true, saida: true }, '', f.hash());
+        trilha.registrarPush();
         return;
       }
       tirarGuardaDoTopo();
@@ -574,7 +581,7 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
      * (fechar a gaveta direto, ir para a Home) — jamais sair do app.
      */
     const voltarNoHistorico = ({ aoAcabar } = {}) => {
-      if (f.nav.estaNaRaiz()) {
+      if (trilha.profundidade() <= 0) {
         voltasProibidas += 1;
         if (typeof aoAcabar === 'function') aoAcabar();
         return false;
@@ -588,6 +595,7 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
     /** O `popstate` do aparelho, com os dois listeners do main.js na ordem real. */
     function tratarPop(evento) {
       const telaAntes = tela;
+      trilha.registrarPop(evento.state || null); // contador da trilha acompanha
       const acao = guarda.aoPop({ state: evento.state || {}, telaAntes });
       if (acao === 'sair') {
         f.janela.history.back();
@@ -608,8 +616,9 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
         gavetaNoHistorico = false; // o sistema consumiu a entrada da gaveta
         const passo = gaveta.consumirPop();
         if (passo === 'voltar-as-opcoes') {
-          f.janela.history.pushState({ biblia: 'gaveta' }, '', f.hash());
+          f.janela.history.pushState({ app: true, biblia: 'gaveta' }, '', f.hash());
           gavetaNoHistorico = true;
+          trilha.registrarPush();
           return 'gaveta-as-opcoes';
         }
         return 'gaveta-fechou';
@@ -619,10 +628,10 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
     }
 
     return {
-      f, guarda, gaveta, avisos, saidas, desenhar,
+      f, guarda, gaveta, avisos, saidas, desenhar, trilha,
       tela: () => tela,
       /** Fora das telas-raiz a trilha TEM de ter entrada acima da base. */
-      trilhaViva: () => f.tamanho() > 1,
+      trilhaViva: () => trilha.profundidade() > 0,
       /** A entrada no topo é uma guarda de saída? (não pode ser, dentro do app) */
       topoEhGuarda: () => Boolean(f.estado()?.saida),
       voltasProibidas: () => voltasProibidas,
@@ -639,12 +648,14 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
           // Igual ao BottomSheet: a entrada da gaveta é do app e não troca a URL.
           f.janela.history.pushState({ app: true, biblia: 'gaveta' }, '');
           gavetaNoHistorico = true;
+          trilha.registrarPush();
         }
         gaveta.abrir();
       },
       /** Injeta uma guarda antiga no meio da trilha (estado de build antiga). */
       injetarGuardaNaTrilha: () => {
         f.janela.history.pushState({ app: true, saida: true }, '');
+        trilha.registrarPush();
       },
       subTelaDaGaveta: () => gaveta.mostrarSubTela(),
       /** Gesto de dispensar (fundo/Esc/arrastar): fecha pelo caminho SEGURO. */
@@ -942,6 +953,29 @@ console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o
     verificar('nem com 4 toques rápidos o app fecha aqui',
       app.saidas.length === 0, `${r3}/${r4} ${JSON.stringify(app.saidas)}`);
     exigirSemVoltaProibida(app, 'guarda antiga no meio da trilha');
+  }
+
+  // (i) O FLUXO RELATADO, com a base do histórico SEM a marca de raiz (é o estado
+  // que escapava: entrada pelo painel, link direto, build antiga): nenhum toque
+  // pode fechar o app/aba — o contador da trilha cobre isso.
+  {
+    const app = criarApp({ marcarRaiz: false });
+    app.desenhar('home');
+    app.abrirLivro();
+    app.abrirGaveta();
+    app.subTelaDaGaveta(); // Similaridade
+    app.voltarDoSistema(); // → opções
+    app.subTelaDaGaveta(); // Referências
+    const r1 = app.voltarDoSistema(); // → opções
+    const r2 = app.voltarDoSistema(); // → fecha a gaveta (segue no capítulo)
+    const r3 = app.voltarDoSistema(); // → Home
+    const r4 = app.voltarDoSistema(); // → não pode sair
+    verificar('base SEM marca: nenhum toque fecha o app/aba',
+      app.saidas.length === 0, `${r1}/${r2}/${r3}/${r4} ${JSON.stringify(app.saidas)}`);
+    verificar('base SEM marca: a trilha nunca acaba fora da raiz',
+      app.guarda.naRaiz() || app.trilhaViva(),
+      `tela=${app.tela()} prof=${app.trilha.profundidade()}`);
+    exigirSemVoltaProibida(app, 'base sem marca de raiz');
   }
 
   // (h) Painel → Configurações técnicas (sub-tela) + toques rápidos.

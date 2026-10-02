@@ -22,6 +22,7 @@ export function criarNavegacao({
   janela = globalThis.window,
   aoRenderizar = () => {},
   aoVoltarSemTrilha = () => {},
+  aoEmpilhar = () => {},
   normalizar = (hash) => (hash.startsWith('#') ? hash : `#${hash}`),
 } = {}) {
   let profundidade = 0; // entradas internas empilhadas
@@ -70,6 +71,7 @@ export function criarNavegacao({
     if (!historico || hashAtual() === alvo) return false;
     historico.pushState({ app: true, rota: alvo }, '', alvo); // NÃO dispara hashchange
     profundidade += 1;
+    aoEmpilhar(); // o dono da trilha (main.js) sabe que há mais uma entrada nossa
     return true;
   }
 

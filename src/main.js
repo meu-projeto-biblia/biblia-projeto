@@ -31,6 +31,7 @@ import {
 } from './utils/downloader.js';
 import { registrarServiceWorker, swPronto, falarComSw, definirGuardaDeRecarga, aplicarRecargaAdiada } from './utils/registerSw.js';
 import { criarGuardaDeSaida } from './utils/guardaSaida.js';
+import { criarTrilha } from './utils/trilha.js';
 import { rotaDoPush } from './utils/pushRota.js';
 import { criarNavegacao } from './utils/historico.js';
 import { ativarRailFlutuante } from './utils/railFlutuante.js';
@@ -95,6 +96,9 @@ const sheet = criarBottomSheet({
   // caminho seguro, que RECUSA a volta quando a trilha do app já acabou — é
   // isso que fechava o app no Android (itens 73/75/76 do README).
   voltarNoHistorico,
+  // A entrada da gaveta também conta para a trilha (senão o contador ficaria
+  // menor do que a realidade e o piso seria reposto sem necessidade).
+  registrarEntrada: () => trilha.registrarPush(),
   onAbrirVersiculo: (v) => irParaVersiculo(v),
   corDoVersiculo: (id) => estado.cores.get(Number(id)) || null,
   onMarcarCor: (dados) => marcarCorNoVersiculo(dados),
@@ -486,10 +490,19 @@ function rotaAtual() {
 // Home tem o “Continuar leitura” para retomar de onde parou), inclusive com
 // o botão físico do Android.
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Trilha do histórico: quantas entradas do APP existem acima da base.
+// É o que impede o “voltar” de chegar ao fim da trilha DENTRO do livro — no
+// Android (e no Chrome) o fim da trilha é o que fecha o app/aba (itens 73–85).
+// ---------------------------------------------------------------------------
+const trilha = criarTrilha();
+
 const nav = criarNavegacao({
   janela: window,
   aoRenderizar: () => render(),
   aoVoltarSemTrilha: () => toast('Você já está na tela inicial', 'info', 1600),
+  // Toda rota empilhada por `historico.js` conta para a trilha.
+  aoEmpilhar: () => trilha.registrarPush(),
 });
 
 // A gaveta inferior participa do “voltar” — e a regra é UMA por gesto:
@@ -599,6 +612,7 @@ function armarGuardaDeSaida() {
   if (guardaSaida.sincronizar().acao === 'armar') {
     try {
       history.pushState({ app: true, saida: true }, '');
+      trilha.registrarPush();
     } catch {
       /* sem pushState: o “voltar” sai direto, como antes */
     }
@@ -609,24 +623,23 @@ function armarGuardaDeSaida() {
 }
 
 /**
- * AUTO-CURA DA TRILHA — com uma tela que TEM para onde voltar (leitura, gaveta,
- * painel numa sub-tela…), o app precisa de **ao menos uma entrada acima da
- * base** do histórico. Sem ela o 1º “voltar” já cai fora do app — e no Android
- * (PWA instalado) isso FECHA o app: é o mecanismo por trás dos itens 73/75/76.
+ * PISO DA TRILHA — com uma tela que TEM para onde voltar (leitura, gaveta,
+ * painel numa sub-tela…), o app precisa de **ao menos uma entrada própria acima
+ * da base** do histórico. Sem ela o “voltar” chega ao fim da trilha e quem fecha
+ * é o sistema (o app/aba some) — é o mecanismo por trás dos itens 73–85.
  *
- * Acontece de verdade em dois casos: (1) link direto — o app abre no capítulo e
- * a base do histórico *é* o capítulo; (2) trilha desalinhada por qualquer
- * caminho (gesto do sistema, restauração, versão antiga em cache). Por isso,
- * além do desenho da tela, todo `popstate` passa por aqui: se a trilha ficou no
- * fim fora das telas-raiz, o piso é reposto na hora.
+ * A pergunta “ainda tenho entrada acima?” é respondida pelo CONTADOR da trilha
+ * (`src/utils/trilha.js`), não pela marca `raiz` — que pode faltar (link direto,
+ * entrada pelo painel, build antiga) e deixava o app sem chão ✗.
  *
  * @returns {boolean} true quando o piso foi reposto
  */
 function garantirPisoDaTrilha() {
   if (guardaSaida.naRaiz()) return false; // telas-raiz: quem manda é a guarda
-  if (!nav.estaNaRaiz()) return false; // já há entrada acima da base
+  if (trilha.profundidade() > 0) return false; // já há entrada nossa acima
   try {
     history.pushState({ app: true }, '');
+    trilha.registrarPush();
     return true;
   } catch {
     return false; // sem pushState: segue como está
@@ -646,6 +659,9 @@ window.addEventListener('popstate', (evento) => {
   // A tela que vale é a que estava DESENHADA antes deste “voltar” (o render da
   // rota nova acontece depois, no listener do nav).
   const telaAntes = guardaSaida.telaVisivel();
+  // O contador da trilha acompanha: é ele que diz se ainda há entrada do app
+  // acima daqui (se não houver, o próximo “voltar” fecharia o app/aba).
+  trilha.registrarPop(evento.state || null);
   const acao = guardaSaida.aoPop({ state: evento.state || {}, telaAntes });
   registrarVoltar(telaAntes, acao);
 

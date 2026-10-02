@@ -48,6 +48,7 @@ const CORES = [
  * Cria a gaveta (marcação já existente no index.html) e liga os comportamentos.
  * @param {{
  *   voltarNoHistorico?: Function,
+ *   registrarEntrada?: Function,
  *   onAbrirVersiculo?: Function, onMarcarCor?: Function,
  *   onFavoritoMudou?: Function, corDoVersiculo?: Function
  * }} opcoes
@@ -63,6 +64,7 @@ const CORES = [
  */
 export function criarBottomSheet({
   voltarNoHistorico,
+  registrarEntrada,
   onAbrirVersiculo,
   onMarcarCor,
   onFavoritoMudou,
@@ -174,6 +176,7 @@ export function criarBottomSheet({
       // re-renderizava por cima da leitura!). Empilhar sem URL preserva tudo.
       history.pushState({ app: true, biblia: 'gaveta' }, '');
       entradaNoHistorico = true;
+      registrarEntrada?.(); // o contador da trilha acompanha (ver src/utils/trilha.js)
       return true;
     } catch {
       entradaNoHistorico = false;
