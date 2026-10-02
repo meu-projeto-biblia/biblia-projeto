@@ -482,6 +482,19 @@ button.capitulo__posicao[aria-expanded="true"] {
 }
 .grego { font-family: "Noto Serif", Georgia, serif; font-size: 1.02rem; line-height: 1.6; }
 
+/*
+ * Texto ORIGINAL do Antigo Testamento (hebraico): precisa de direção RTL (lê-se
+ * da direita para a esquerda) e de uma fonte que cubra os sinais de vogais e
+ * acentos (niqqud/te‘amim), senão o trecho aparece embaralhado.
+ */
+.grego[dir="rtl"] {
+  direction: rtl;
+  text-align: right;
+  font-family: "Noto Sans Hebrew", "Noto Serif Hebrew", "Times New Roman", serif;
+  font-size: 1.15rem;
+  line-height: 1.9;
+}
+
 /* ---------- Toasts ---------- */
 .toast-host {
   position: fixed;

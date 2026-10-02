@@ -329,24 +329,21 @@ export function criarBottomSheet({
             seloSimilares,
           ),
           el('p', { class: 'item-lista__meta', style: { margin: '0 0 10px' } },
-            'Semelhança de texto entre versículos desta edição (ARC). O Textus Receptus aparece acima, com a diferença calculada.'),
+            'Semelhança de texto entre versículos desta edição (ARC). O original aparece acima: hebraico no Antigo Testamento e Textus Receptus no Novo.'),
           listaSimilares,
         );
 
-        // 1) Textus Receptus: só o NOVO TESTAMENTO tem (livros 40+). No Antigo
-        //    nem vale a viagem à rede — o bloco já mostra a nota explicando.
-        if (Number(versiculo.livro_id) >= 40) {
-          buscarTextus({
-            livro_id: versiculo.livro_id,
-            capitulo: versiculo.capitulo,
-            numero: versiculo.numero,
-            texto: versiculo.texto,
-          })
-            .then((textus) => desenharTextus(blocoTextus, textus, versiculo))
-            .catch(() => desenharTextus(blocoTextus, null, versiculo));
-        } else {
-          desenharTextus(blocoTextus, null, versiculo);
-        }
+        // 1) Original do versículo: Textus Receptus (grego) no Novo Testamento e
+        //    hebraico no Antigo — os DOIS vivem na mesma tabela e vêm pelo mesmo
+        //    caminho, então não há mais “só o NT tem”.
+        buscarTextus({
+          livro_id: versiculo.livro_id,
+          capitulo: versiculo.capitulo,
+          numero: versiculo.numero,
+          texto: versiculo.texto,
+        })
+          .then((textus) => desenharTextus(blocoTextus, textus, versiculo))
+          .catch(() => desenharTextus(blocoTextus, null, versiculo));
 
         // 2) Passagens semelhantes: aparelho primeiro (instantâneo), servidor depois.
         buscarSimilaresLocal(versiculo, { limite: 8 })
@@ -578,32 +575,36 @@ export function criarBottomSheet({
   function desenharTextus(alvo, resultado, versiculo) {
     const tr = resultado?.textus || null;
     const strong = tr?.strong_codes || [];
-    // O Textus Receptus (grego) cobre só o NOVO TESTAMENTO — livros 40+.
-    const doNovoTestamento = Number(versiculo?.livro_id) >= 40;
+    // Antigo Testamento (livros 1..39) usa o ORIGINAL HEBRAICO; o Novo usa o
+    // Textus Receptus (grego). Os dois vêm da mesma tabela/caminho — o que muda
+    // é o título e a legenda (não há leitura em português fiel ao hebraico, então
+    // a comparação “% em comum” só aparece no Novo Testamento).
+    const doAntigoTestamento = Number(versiculo?.livro_id) < 40;
 
     const partes = [
-      el('p', { class: 'painel__titulo' }, 'Textus Receptus × ARC'),
+      el('p', { class: 'painel__titulo' },
+        doAntigoTestamento ? 'Original hebraico × ARC' : 'Textus Receptus × ARC'),
 
-      // Antigo Testamento: não existe Textus — uma linha só, sem rodeios.
-      !doNovoTestamento
+      // Só quando o versículo não tem original cadastrado (raro: a base cobre
+      // todo o Antigo e todo o Novo Testamento).
+      !tr
         ? el('p', { class: 'item-lista__meta' },
-          'O Textus Receptus (grego) cobre só o Novo Testamento — este versículo é do Antigo.')
-        : null,
-      doNovoTestamento && !tr
-        ? el('p', { class: 'item-lista__meta' },
-          'Textus Receptus não cadastrado para este versículo.')
+          doAntigoTestamento
+            ? 'Original hebraico não cadastrado para este versículo.'
+            : 'Textus Receptus não cadastrado para este versículo.')
         : null,
 
-      // 1) o que o Textus diz, em português (leitura fiel ao TR)
+      // 1) o que o original diz, em português (leitura fiel) — só no NT, onde
+      //    existe tradução humana confiável (gerada por IA foi reprovada).
       tr?.traducao_literal
         ? el('p', { class: 'item-lista__ref' }, 'Como o Textus diz (em português)')
         : null,
       tr?.traducao_literal
         ? el('p', { class: 'item-lista__texto' }, `“${tr.traducao_literal}”`)
         : null,
-      tr && !tr.traducao_literal
+      tr && doAntigoTestamento
         ? el('p', { class: 'item-lista__meta' },
-          'Leitura em português do Textus ainda não cadastrada para este versículo.')
+          'Leitura em português do hebraico não está disponível — abaixo vão o texto original, a transliteração e os códigos Strong.')
         : null,
 
       // 2) o que está na edição que a pessoa está lendo (aparece sempre)
@@ -625,10 +626,19 @@ export function criarBottomSheet({
           + ` · só no Textus: ${resultado.comparacao.soNoTextus.slice(0, 6).join(', ') || '—'}`)
         : null,
 
-      // 4) o original, com legenda (grego, transliteração e Strong)
-      tr?.texto_grego ? el('p', { class: 'grego' }, tr.texto_grego) : null,
+      // 4) o ORIGINAL, com legenda (hebraico ou grego + transliteração + Strong)
+      tr?.texto_grego
+        ? el('p', {
+          // Hebraico lê da direita para a esquerda — sem `dir="rtl"` o trecho
+          // aparece embaralhado.
+          class: 'grego',
+          dir: doAntigoTestamento ? 'rtl' : null,
+          lang: doAntigoTestamento ? 'he' : null,
+        }, tr.texto_grego)
+        : null,
       tr?.transliteracao
-        ? el('p', { class: 'item-lista__meta' }, `Grego transliterado: ${tr.transliteracao}`)
+        ? el('p', { class: 'item-lista__meta' },
+          `${doAntigoTestamento ? 'Hebraico transliterado' : 'Grego transliterado'}: ${tr.transliteracao}`)
         : null,
       strong.length
         ? el('p', { class: 'item-lista__meta' },
