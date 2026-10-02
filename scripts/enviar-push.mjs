@@ -145,7 +145,6 @@ async function principal() {
   console.log(`inscrições encontradas: ${inscricoes.length}`);
   if (!inscricoes.length) return;
 
-  // Caminho REAL do painel (o app usa caminhos, sem “#”).
   const payload = JSON.stringify({ title: titulo, body: mensagem, url: '/painel' });
   const vapid = {
     publica: process.env.VAPID_PUBLIC,

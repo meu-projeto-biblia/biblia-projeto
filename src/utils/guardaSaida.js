@@ -116,25 +116,18 @@ export function criarGuardaDeSaida({
       // rápidos DENTRO do app nunca somem para o “sair”.
       if (!telasRaiz.includes(telaAntes)) {
         ultimoAviso = 0;
-        // Caiu na BASE do app (entrada-raiz, o PISO do app ou qualquer entrada
-        // que o app NÃO empilhou — cobre a marca de raiz ausente: bootstrap
-        // interrompido, entrada pelo painel, versão antiga em cache)? Com uma
-        // tela que tem para onde voltar, o destino é a HOME: é o que faz o
-        // “voltar” fechar o livro (e não o app/aba) — item 85 do README.
-        const naBaseDoApp = Boolean(state.raiz) || Boolean(state.piso) || !state.app;
+        // Caiu na BASE do app (a entrada-raiz do histórico OU qualquer entrada
+        // que o app NÃO empilhou — cobre o caso de a marca de raiz não ter sido
+        // posta: bootstrap interrompido, versão antiga em cache, restauração)?
+        // Com uma tela que tem para onde voltar, o destino é a Home — o app
+        // NUNCA deixa a pessoa ser empurrada para fora da leitura.
+        const naBaseDoApp = Boolean(state.raiz) || !state.app;
         return naBaseDoApp ? 'home' : 'nada';
       }
 
       // Numa tela-raiz: qualquer “voltar” que chegue aqui é toque de saída —
       // inclusive quando ele cai numa guarda antiga (senão o toque “some”).
-      // A ÚNICA exceção é o “sair”: ele só é autorizado quando o “voltar” caiu
-      // na BASE do app (a entrada-raiz do histórico). Sem isto, uma guarda
-      // antiga no meio da trilha — o que acontece normalmente com o livro aberto
-      // — conseguia autorizar o fechamento: era o “toque duplo para sair”
-      // disparando DENTRO do livro (itens 73/75/78/83 do README).
       if (ultimoAviso && Date.now() - ultimoAviso < janelaMs) {
-        const naBaseDoApp = Boolean(state.raiz) || !state.app;
-        if (!naBaseDoApp) return 'avisar'; // conta como toque, mas NÃO sai
         ultimoAviso = 0;
         saindo = true; // autorizado: não re-armar (o sistema é quem fecha)
         return 'sair';

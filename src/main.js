@@ -31,15 +31,12 @@ import {
 } from './utils/downloader.js';
 import { registrarServiceWorker, swPronto, falarComSw, definirGuardaDeRecarga, aplicarRecargaAdiada } from './utils/registerSw.js';
 import { criarGuardaDeSaida } from './utils/guardaSaida.js';
-import { criarTrilha } from './utils/trilha.js';
-import { registrarDiagnostico, enviarDiagnosticos, enviarDiagnosticosAoSair } from './utils/diagnostico.js';
-import { rotaDoPush } from './utils/pushRota.js';
 import { criarNavegacao } from './utils/historico.js';
 import { ativarRailFlutuante } from './utils/railFlutuante.js';
 import { aoMudarInstalacao, estaInstalado, podeInstalar, instalar, ehIOS } from './utils/install.js';
 import { ativarPullRefresh } from './utils/pullRefresh.js';
 import { renderGate } from './components/Gate.js';
-import { verificarAcesso, temPainelLocal, autoAprovarSeAdmin, painelResumo, buscarChavesIA, acessoLembrado, garantirInscricaoDePush } from './services/gate.js';
+import { verificarAcesso, temPainelLocal, autoAprovarSeAdmin, painelResumo, buscarChavesIA, acessoLembrado } from './services/gate.js';
 import { listarChaves, adicionarChave, atualizarChave, removerChave, PROVEDORES } from './services/aiService.js';
 import {
   getPrefs,
@@ -97,9 +94,6 @@ const sheet = criarBottomSheet({
   // caminho seguro, que RECUSA a volta quando a trilha do app já acabou — é
   // isso que fechava o app no Android (itens 73/75/76 do README).
   voltarNoHistorico,
-  // A entrada da gaveta também conta para a trilha (senão o contador ficaria
-  // menor do que a realidade e o piso seria reposto sem necessidade).
-  registrarEntrada: () => trilha.registrarPush(),
   onAbrirVersiculo: (v) => irParaVersiculo(v),
   corDoVersiculo: (id) => estado.cores.get(Number(id)) || null,
   onMarcarCor: (dados) => marcarCorNoVersiculo(dados),
@@ -462,29 +456,16 @@ async function marcarCorNoVersiculo({ versiculo, referencia, cor }) {
 }
 
 // ---------------------------------------------------------------------------
-// Rotas por CAMINHO REAL: / · /painel · /livro/<id>/<cap> · /favoritos ·
-// /ajustes · /continuar   (sem “#” — pedido do dono: “apenas as reais”)
-//
-// Links antigos com “#” (/#/painel) continuam funcionando: o hash é lido quando
-// existe, para não quebrar nada já salvo no aparelho.
+// Rotas (hash): #/ · #/livro/<id>/<cap> · #/favoritos · #/ajustes · #/continuar
 // ---------------------------------------------------------------------------
 function rotaAtual() {
   const hash = (location.hash || '').replace(/^#/, '');
-  const base = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
-  const doCaminho = (location.pathname || '/');
-  const semBase = base && doCaminho.startsWith(base) ? doCaminho.slice(base.length) : doCaminho;
-  const partes = (hash || semBase || '/').split('/').filter(Boolean);
-  if (!partes.length) return { nome: 'home' };
-  // Leitura: `/leitura?l=<livroId>&c=<capitulo>` (um segmento só, para o build
-  // gerar o index.html e o deep link/reload nunca dar 404). O formato antigo
-  // `/livro/<id>/<cap>` continua sendo aceito.
-  if (partes[0] === 'leitura') {
-    const busca = new URLSearchParams(location.search || '');
-    return {
-      nome: 'leitor',
-      livroId: Number(busca.get('l') || 0),
-      capitulo: Number(busca.get('c') || 1),
-    };
+  const partes = hash.split('/').filter(Boolean);
+  if (!partes.length) {
+    // Rota limpa (sem “#”): /painel — o link curto do painel do dono.
+    const limpa = (location.pathname || '').replace(/\/+$/, '').replace(/^\//, '');
+    if (limpa === 'painel') return { nome: 'painel' };
+    return { nome: 'home' };
   }
   if (partes[0] === 'livro') {
     return { nome: 'leitor', livroId: Number(partes[1]), capitulo: Number(partes[2] || 1) };
@@ -504,19 +485,10 @@ function rotaAtual() {
 // Home tem o “Continuar leitura” para retomar de onde parou), inclusive com
 // o botão físico do Android.
 // ---------------------------------------------------------------------------
-// ---------------------------------------------------------------------------
-// Trilha do histórico: quantas entradas do APP existem acima da base.
-// É o que impede o “voltar” de chegar ao fim da trilha DENTRO do livro — no
-// Android (e no Chrome) o fim da trilha é o que fecha o app/aba (itens 73–85).
-// ---------------------------------------------------------------------------
-const trilha = criarTrilha();
-
 const nav = criarNavegacao({
   janela: window,
   aoRenderizar: () => render(),
   aoVoltarSemTrilha: () => toast('Você já está na tela inicial', 'info', 1600),
-  // Toda rota empilhada por `historico.js` conta para a trilha.
-  aoEmpilhar: () => trilha.registrarPush(),
 });
 
 // A gaveta inferior participa do “voltar” — e a regra é UMA por gesto:
@@ -538,21 +510,18 @@ const voltarNoApp = () => nav.voltar();
 // ---------------------------------------------------------------------------
 // Sair do app: “aperte novamente para sair” — SÓ nas telas sem para onde voltar
 //
-// ⚠️⚠️ MODO TESTE (pedido do dono) ⚠️⚠️
-// A guarda está DESLIGADA de propósito: `telasRaiz: []` faz `naRaiz()` ser sempre
-// falso, então NÃO existe aviso “Aperte novamente para sair” e o app NUNCA fecha
-// pelo botão de voltar — nem na Home. É um teste para provar (ou descartar) a
-// suspeita de que o fechamento vem desta função.
+// Regra (definida pelo dono): o “voltar” do aparelho só pode FECHAR o app
+// quando a tela visível não tem para onde voltar dentro do app —
+//     • Home (a lista de livros)  • Painel (tela inicial, independente)
+//     • tela de autorização (“acesso restrito”)
+// Em qualquer outra tela (leitura, favoritos, ajustes…), o “voltar” é SEMPRE
+// navegação interna: nunca conta para sair — nem com a gaveta aberta, nem
+// apertando rápido várias vezes.
 //
-//   • Para LIGAR de novo: troque `MODO_TESTE_SEM_SAIDA` para `false`.
-//   • O PISO DA TRILHA continua ativo (é ele que impede o “voltar” de fechar a
-//     aba/app dentro do livro) — só a “saída” fica desligada.
+// A decisão (e o estado) mora em `src/utils/guardaSaida.js`, com testes; aqui
+// só ligamos o histórico e o aviso.
 // ---------------------------------------------------------------------------
-const MODO_TESTE_SEM_SAIDA = false; // true = teste sem a saída (ver README 88)
-
-const guardaSaida = criarGuardaDeSaida({
-  telasRaiz: MODO_TESTE_SEM_SAIDA ? [] : ['home', 'painel', 'gate'],
-});
+const guardaSaida = criarGuardaDeSaida();
 
 /**
  * Pede UMA volta ao histórico — mas **nunca** quando a trilha do app já acabou.
@@ -571,18 +540,8 @@ const guardaSaida = criarGuardaDeSaida({
  * @returns {boolean} true quando a volta foi realmente pedida ao histórico
  */
 function voltarNoHistorico({ aoAcabar } = {}) {
-  // A pergunta é da TRILHA (contador próprio), não de marca no histórico:
-  // com a trilha no fim, um `history.back()` aqui fecha o app/aba (era o bug
-  // relatado — a base do histórico pode estar sem a marca `raiz`).
-  if (!trilha.podeVoltar()) {
-    registrarDiagnostico('volta-recusada', {
-      tela: guardaSaida.telaVisivel(),
-      profundidade: trilha.profundidade(),
-    });
+  if (nav.estaNaRaiz?.()) {
     if (typeof aoAcabar === 'function') aoAcabar();
-    // A gaveta fechou sem consumir histórico: repõe o piso para que o PRÓXIMO
-    // “voltar” feche o livro e leve à Home (e não feche o app/aba).
-    garantirPisoDaTrilha();
     return false;
   }
   history.back();
@@ -623,39 +582,10 @@ function tirarGuardaDoTopo() {
   if (guardaSaida.naRaiz()) return false; // nas raízes a guarda é bem-vinda
   if (!history.state?.saida) return false;
   try {
-    history.replaceState({ app: true, rota: location.pathname || '/' }, '');
+    history.replaceState({ app: true, rota: location.hash || '#/' }, '');
     return true;
   } catch {
     return false; // sem replaceState: segue como está
-  }
-}
-
-/**
- * Empilha uma entrada e CONFIRMA se o navegador aceitou.
- *
- * Por que conferir: o Chrome ignora `pushState` quando a página empilha demais em
- * pouco tempo (proteção contra manipulação de histórico). Se isso acontece, a
- * trilha do app NÃO cresce — e o “voltar” chega ao fim e fecha o app/aba.
- *
- * A conferência usa um `id` ÚNICO: olhar só `state.app` não serve (a entrada
- * anterior também tem `app: true`, e um push ignorado passava batido ✗ — foi o
- * que escondeu o problema por várias rodadas).
- */
-function empilharConferindo(estado) {
-  const id = `e${Date.now()}${Math.random().toString(36).slice(2, 7)}`;
-  try {
-    history.pushState({ ...estado, id }, '');
-    const aceitou = history.state?.id === id;
-    if (!aceitou) {
-      registrarDiagnostico('push-ignorado', {
-        estado: JSON.stringify(estado),
-        estadoReal: JSON.stringify(history.state || null),
-      });
-    }
-    return aceitou;
-  } catch (erro) {
-    registrarDiagnostico('push-erro', { erro: String(erro?.message || erro) });
-    return false;
   }
 }
 
@@ -666,7 +596,11 @@ function empilharConferindo(estado) {
  */
 function armarGuardaDeSaida() {
   if (guardaSaida.sincronizar().acao === 'armar') {
-    if (empilharConferindo({ app: true, saida: true })) trilha.registrarPush();
+    try {
+      history.pushState({ app: true, saida: true }, '');
+    } catch {
+      /* sem pushState: o “voltar” sai direto, como antes */
+    }
     return;
   }
   tirarGuardaDoTopo();
@@ -674,26 +608,28 @@ function armarGuardaDeSaida() {
 }
 
 /**
- * PISO DA TRILHA — com uma tela que TEM para onde voltar (leitura, gaveta,
- * painel numa sub-tela…), o app precisa de **ao menos uma entrada própria acima
- * da base** do histórico. Sem ela o “voltar” chega ao fim da trilha e quem fecha
- * é o sistema (o app/aba some) — é o mecanismo por trás dos itens 73–85.
+ * AUTO-CURA DA TRILHA — com uma tela que TEM para onde voltar (leitura, gaveta,
+ * painel numa sub-tela…), o app precisa de **ao menos uma entrada acima da
+ * base** do histórico. Sem ela o 1º “voltar” já cai fora do app — e no Android
+ * (PWA instalado) isso FECHA o app: é o mecanismo por trás dos itens 73/75/76.
  *
- * A pergunta “ainda tenho entrada acima?” é respondida pelo CONTADOR da trilha
- * (`src/utils/trilha.js`), não pela marca `raiz` — que pode faltar (link direto,
- * entrada pelo painel, build antiga) e deixava o app sem chão ✗.
+ * Acontece de verdade em dois casos: (1) link direto — o app abre no capítulo e
+ * a base do histórico *é* o capítulo; (2) trilha desalinhada por qualquer
+ * caminho (gesto do sistema, restauração, versão antiga em cache). Por isso,
+ * além do desenho da tela, todo `popstate` passa por aqui: se a trilha ficou no
+ * fim fora das telas-raiz, o piso é reposto na hora.
  *
  * @returns {boolean} true quando o piso foi reposto
  */
 function garantirPisoDaTrilha() {
   if (guardaSaida.naRaiz()) return false; // telas-raiz: quem manda é a guarda
-  if (trilha.profundidade() > 0) return false; // já há entrada nossa acima
-  // `piso: true` marca esta entrada como “chão do app”: caindo nela, o app vai
-  // para a HOME (nunca fecha). É o degrau que faz o “voltar” dentro do livro
-  // fechar o livro em vez de fechar o app/aba.
-  if (!empilharConferindo({ app: true, piso: true })) return false;
-  trilha.registrarPush();
-  return true;
+  if (!nav.estaNaRaiz()) return false; // já há entrada acima da base
+  try {
+    history.pushState({ app: true }, '');
+    return true;
+  } catch {
+    return false; // sem pushState: segue como está
+  }
 }
 
 /** Últimos “voltar” decididos (diagnóstico em Ajustes — 8 mais recentes). */
@@ -709,26 +645,8 @@ window.addEventListener('popstate', (evento) => {
   // A tela que vale é a que estava DESENHADA antes deste “voltar” (o render da
   // rota nova acontece depois, no listener do nav).
   const telaAntes = guardaSaida.telaVisivel();
-  // O contador da trilha acompanha: é ele que diz se ainda há entrada do app
-  // acima daqui (se não houver, o próximo “voltar” fecharia o app/aba).
-  trilha.registrarPop(evento.state || null);
   const acao = guardaSaida.aoPop({ state: evento.state || {}, telaAntes });
   registrarVoltar(telaAntes, acao);
-  // Diagnóstico: é isto que permite achar o bug do “voltar” no aparelho real
-  // (tela, decisão, profundidade da trilha e se o pushState foi aceito).
-  registrarDiagnostico('voltar', {
-    tela: telaAntes,
-    acao,
-    estado: JSON.stringify(evento.state || null),
-    profundidade: trilha.profundidade(),
-    hash: location.hash || '',
-    guarda: guardaSaida.estado().armada,
-    guardaLigada: !MODO_TESTE_SEM_SAIDA,
-    build: seloDaBuild || '—',
-  });
-  // Evento crítico: sai NA HORA e com `keepalive` — o app pode fechar em seguida
-  // (é justamente o momento que precisamos registrar).
-  enviarDiagnosticos({ keepalive: true });
 
   if (acao === 'sair') {
     // Segundo toque na tela-raiz: deixa sair. NADA de re-armar aqui — uma
@@ -739,18 +657,6 @@ window.addEventListener('popstate', (evento) => {
   }
   if (acao === 'avisar') {
     toast('Aperte novamente para sair', 'info', 1800);
-    // A entrada em que este “voltar” caiu pode ser uma GUARDA ANTIGA (a trilha
-    // vai ficando com guardas conforme a pessoa entra e sai). Para o 2º toque
-    // sair de verdade, a base precisa estar logo abaixo: aqui a guarda antiga
-    // vira a PRÓPRIA base do app (`raiz`) — assim o toque seguinte cai nela e o
-    // “sair” é autorizado (item 85 do README).
-    if (history.state?.saida) {
-      try {
-        history.replaceState({ app: true, raiz: true }, '');
-      } catch {
-        /* sem replaceState: segue como está */
-      }
-    }
     armarGuardaDeSaida();
     return;
   }
@@ -759,7 +665,7 @@ window.addEventListener('popstate', (evento) => {
     // (leitura, gaveta, abas…): em vez de arriscar sair, o app mostra a Home.
     // A entrada-base vira a própria Home — assim o próximo “voltar” encontra
     // uma raiz de verdade, com o “aperte novamente” valendo.
-    navegar('/', { replace: true });
+    navegar('#/', { replace: true });
     armarGuardaDeSaida();
     return;
   }
@@ -768,9 +674,6 @@ window.addEventListener('popstate', (evento) => {
   // ela deixa de ser guarda: o “Aperte novamente para sair” não tem como
   // disparar aqui dentro (item 78 — era o relato do dono).
   tirarGuardaDoTopo();
-  // Auto-cura: com uma tela de dentro na frente, a trilha precisa ter o piso —
-  // senão o PRÓXIMO “voltar” chegaria ao fim e fecharia o app/aba (item 85).
-  garantirPisoDaTrilha();
 });
 
 // ---------------------------------------------------------------------------
@@ -919,11 +822,9 @@ async function abrirLivro(livro, capitulo = 1, { novaEntrada = false } = {}) {
   // capítulo dentro do leitor SUBSTITUI — nunca leitor sobre leitor —, mas um
   // pulo por referência vindo de fora da gaveta (chips no fim do capítulo)
   // EMPILHA: o “voltar” precisa cair no capítulo de onde a referência foi aberta.
-  // Um segmento só + query: o build gera `/leitura/index.html`, então abrir,
-  // recarregar ou compartilhar esse endereço nunca dá 404 (item 90).
-  const rota = `/leitura?l=${livro.id}&c=${estado.capitulo}`;
-  if (jaNoLeitor && !novaEntrada) substituir(rota);
-  else empilhar(rota);
+  const hash = `#/livro/${livro.id}/${estado.capitulo}`;
+  if (jaNoLeitor && !novaEntrada) substituir(hash);
+  else empilhar(hash);
   await renderLeitor();
 }
 
@@ -935,7 +836,7 @@ async function renderLeitor() {
   marcarTelaDesenhada('leitor');
   const livro = estado.livro;
   if (!livro) {
-    navegar('/', { replace: true });
+    navegar('#/', { replace: true });
     return;
   }
 
@@ -1096,7 +997,7 @@ async function irCapitulo(delta) {
   estado.capitulo = destino;
   // Substitui a entrada do leitor: o “voltar” cai na tela anterior (Home…),
   // em vez de ficar andando capítulo por capítulo.
-  substituir(`/leitura?l=${livro.id}&c=${destino}`);
+  substituir(`#/livro/${livro.id}/${destino}`);
   await renderLeitor();
   window.scrollTo({ top: 0 });
 }
@@ -1109,7 +1010,7 @@ async function irParaCapituloNumero(numero) {
   if (destino === Number(estado.capitulo)) return;
   guardarPosicaoDeLeitura(); // salva ONDE estava antes de pular de capítulo
   estado.capitulo = destino;
-  substituir(`/leitura?l=${livro.id}&c=${destino}`);
+  substituir(`#/livro/${livro.id}/${destino}`);
   await renderLeitor();
   window.scrollTo({ top: 0 });
 }
@@ -1172,7 +1073,7 @@ async function renderFavoritosView() {
         el('button', {
           class: 'btn btn--tonal btn--full',
           type: 'button',
-          onclick: () => navegar('/'),
+          onclick: () => navegar('#/'),
         }, 'Voltar aos livros'),
       ),
     );
@@ -1302,7 +1203,7 @@ async function renderPainelView() {
   if (rotaAtual().nome !== 'painel') return; // saiu da tela enquanto baixava
 
   painelAtual = renderPainel(view, {
-    onConfiguracoes: () => navegar('/ajustes'),
+    onConfiguracoes: () => navegar('#/ajustes'),
     onSair: () => {
       atualizarBotoesDeAdmin();
       // Continua na rota do painel: como a senha saiu deste aparelho, o que
@@ -1373,9 +1274,6 @@ function render() {
     marcarTelaDesenhada('gate');
     gateAtual = renderGate(view, {
       estado: estadoGate,
-      // Dono que abre de outro aparelho/aba (inclusive anônima): o painel é rota
-      // independente e não passa pela portaria.
-      onPainel: () => navegar('/painel'),
       onLiberado: (novo) => {
         estadoGate = novo;
         gateLiberado = true;
@@ -1399,7 +1297,7 @@ function render() {
 
   // As Configurações técnicas são exclusivas do dono (via painel).
   if (rota.nome === 'ajustes' && !temPainelLocal()) {
-    navegar('/', { replace: true });
+    navegar('#/', { replace: true });
     return;
   }
 
@@ -1429,7 +1327,7 @@ function render() {
       abrirLivro(ultima.livro, ultima.capitulo);
       return;
     }
-    navegar('/', { replace: true });
+    navegar('#/', { replace: true });
     return;
   }
 
@@ -1438,7 +1336,6 @@ function render() {
 
 /** Selo da build publicado no servidor (dist/version.json). */
 let seloDaBuild = null;
-
 
 /**
  * Compara o selo da build em uso com o do servidor. Se o servidor tiver uma
@@ -1543,29 +1440,6 @@ function ligarEventos() {
   // onde voltar, o piso é reposto na hora (auto-cura) — o próximo toque nunca
   // pode cair fora do app (é isso que o fecha no Android; itens 73/75/76).
   window.addEventListener('popstate', () => garantirPisoDaTrilha());
-
-  // Notificação clicada com o app JÁ ABERTO (o caso em que antes só “focava”):
-  // o Service Worker manda `ABRIR_ROTA` e o app navega sozinho, sem recarregar.
-  ligarNotificacoes();
-
-  // Diagnóstico: manda a fila na HORA a cada evento crítico e usa `sendBeacon`
-  // quando o app sai de cena — sem isso os eventos do momento em que o app fecha
-  // sozinho se perdem (era o que escondia o bug).
-  const registrarSaida = (motivo) => {
-    registrarDiagnostico('saindo', {
-      motivo,
-      tela: guardaSaida.telaVisivel(),
-      profundidade: trilha.profundidade(),
-      hash: location.hash || '',
-      estado: JSON.stringify(history.state || null),
-      build: seloDaBuild || '—',
-    });
-    enviarDiagnosticosAoSair();
-  };
-  window.addEventListener('pagehide', () => registrarSaida('pagehide'));
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') registrarSaida('oculto');
-  });
   document.addEventListener('biblia:voltar', voltarNoApp);
 
   // Instalação do PWA (src/utils/install.js): marca o <html> para o CSS de
@@ -1650,7 +1524,7 @@ function ligarEventos() {
       'aria-label': 'Meus favoritos',
       html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>',
     });
-    botao.addEventListener('click', () => navegar('/favoritos'));
+    botao.addEventListener('click', () => navegar('#/favoritos'));
     acoes.append(botao);
   }
 }
@@ -1692,49 +1566,6 @@ function iniciarSinoDoPainel() {
   };
   verificar();
   sinoTimer = setInterval(verificar, 20000);
-}
-
-/**
- * Notificações: liga o app ao Service Worker para o clique na notificação levar
- * DIRETO ao destino (o painel, no caso da portaria) mesmo com o app já aberto.
- *
- * Por que isto existe: o SW sozinho só consegue abrir/navegar a janela quando o
- * app está FECHADO (`clients.openWindow`). Com o app aberto ele dava `focus()` e
- * a pessoa continuava onde estava — quem clicasse na notificação de “novo pedido
- * de acesso” não chegava ao painel.
- *
- * Fluxo: SW manda `ABRIR_ROTA` → o app responde (para o SW não recarregar a
- * página) e navega pela SPA.
- */
-function ligarNotificacoes() {
-  if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.addEventListener('message', (evento) => {
-    const dados = evento.data || {};
-    if (dados.type !== 'ABRIR_ROTA') return;
-    try {
-      evento.ports?.[0]?.postMessage({ ok: true });
-    } catch {
-      /* sem canal: o SW navega por conta própria depois do tempo de espera */
-    }
-    irParaRotaDoPush(dados.url);
-  });
-}
-
-/** Vai para a rota que veio na notificação (padrão: o painel). */
-function irParaRotaDoPush(url) {
-  const rota = rotaDoPush(url);
-  // Sai da leitura preservando onde a pessoa parou (a posição é gravada antes).
-  if (rotaAtual().nome === 'leitor' || rotaAtual().nome === 'continuar') {
-    guardarPosicaoDeLeitura();
-  }
-  // Gaveta aberta? Fecha na hora (sem mexer no histórico — o painel assume).
-  try {
-    sheet?.fechar?.({ viaHistorico: true });
-  } catch {
-    /* gaveta já fechada */
-  }
-  if (rota === '/painel') toast('Abrindo o painel…', 'info', 1600);
-  navegar(rota);
 }
 
 /** Portaria: a tela de “Acesso restrito” aparece sem o cabeçalho do app. */
@@ -1791,7 +1622,6 @@ async function iniciar() {
   // Marca esta entrada do histórico como raiz do app: garante que o botão “‹”
   // e o botão físico do Android nunca saiam do PWA por engano.
   nav.marcarRaiz();
-
 
   // PWA: Service Worker (Cache-First para assets estáticos)
   registrarServiceWorker().then((reg) => {
@@ -1951,42 +1781,12 @@ async function iniciarApp() {
   // Rota inicial: permite abrir direto em #/livro/43/3 (deep link do manifesto).
   render();
 
-  // Diagnóstico de abertura: carimba QUAL build está rodando neste aparelho.
-  // É o que permite saber — sem depender do relato — se a atualização chegou
-  // (e é o primeiro evento de cada sessão, já enviado na hora).
-  registrarDiagnostico('inicio', {
-    build: seloDaBuild || '—',
-    // Nome do PRÓPRIO bundle (ex.: index-t04zwrX3.js): é único por build e está
-    // disponível na hora — identifica a versão mesmo antes do selo do servidor.
-    bundle: (() => {
-      try {
-        return new URL(import.meta.url).pathname.split('/').pop() || '—';
-      } catch {
-        return '—';
-      }
-    })(),
-    // Rota e caminho atuais (o app agora usa caminhos reais, sem “#”).
-    rota: rotaAtual().nome,
-    caminho: location.pathname || '/',
-    url: location.href.slice(0, 140),
-    sw: swPronto() ? 'controlado' : 'sem-sw',
-    instalado: estaInstalado(),
-    estado: JSON.stringify(history.state || null),
-  });
-  enviarDiagnosticos();
-
   if (!swPronto()) {
     console.info('[app] Service Worker ainda não controla a página (primeira visita).');
   }
 
   // Sincroniza favoritos pendentes quando houver rede.
   sincronizarFavoritos().catch(() => null);
-
-  // Notificações: garante que este aparelho continua INSCRITO. Uma inscrição de
-  // push pode morrer (SW trocado, endpoint recusado com 404/410 e a linha
-  // apagada no banco) e o aparelho fica mudo sem avisar ninguém — o painel
-  // segue dizendo “ativadas”. Aqui o app reinscreve sozinho (no máximo 1×/6 h).
-  garantirInscricaoDePush().catch(() => null);
 
   // Botões de administrador + sino de pedidos do painel + botão do cabeçalho.
   atualizarBotaoBaixar();

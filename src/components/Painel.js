@@ -29,7 +29,6 @@ import {
   painelPushListar,
   painelPushTestar,
   painelPushRemover,
-  garantirInscricaoDePush,
 } from '../services/gate.js';
 
 const ROTULO = {
@@ -413,30 +412,6 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
             alvo.disabled = false;
           },
         }, '📣 Testar todos'),
-        el('button', {
-          class: 'btn btn--tonal btn--small',
-          type: 'button',
-          style: { flex: '1 1 0', minWidth: '0' },
-          title: 'Reinscreve este aparelho e reenvia o endpoint para o banco',
-          onclick: async (evento) => {
-            const alvo = evento.currentTarget;
-            alvo.disabled = true;
-            try {
-              const r = await garantirInscricaoDePush({ forcar: true });
-              toast(
-                r === 'reinscrita' ? 'Inscrição refeita neste aparelho ✅'
-                  : r === 'ativa' ? 'Inscrição conferida e reenviada ao banco ✅'
-                    : 'Não deu para reinscrever (permissão/rede) — veja as notificações do site',
-                r === 'ignorada' ? 'erro' : 'ok',
-                5200,
-              );
-              await carregar();
-            } catch (falha) {
-              toast(`Não foi possível reinscrever: ${falha?.message || falha}`, 'erro');
-            }
-            alvo.disabled = false;
-          },
-        }, '🔁 Reinscrever'),
       ),
       listaPush,
     ),

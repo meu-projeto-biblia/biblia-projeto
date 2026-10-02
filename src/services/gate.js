@@ -15,13 +15,9 @@
  */
 import { supabaseConfigurado, query } from './supabaseClient.js';
 import { getDeviceId, storageGetJSON, storageSetJSON, storageRemove } from '../utils/device.js';
-import { registrarDiagnostico, enviarDiagnosticos } from '../utils/diagnostico.js';
 
 const CHAVE_CACHE = 'biblia.gate.cache';
 const CHAVE_ADMIN = 'biblia.gate.admin';
-/** Quando foi a última conferência da inscrição de push (evita RPC a cada abertura). */
-const CHAVE_INSCRICAO = 'biblia.push.conferida';
-const JANELA_INSCRICAO_MS = 6 * 3600 * 1000;
 
 /**
  * Modelo do aparelho — pede ao navegador os dados de alta entropia
@@ -277,16 +273,28 @@ export async function notificacoesEstado() {
   }
 }
 
-/**
- * Manda o endpoint desta inscrição para o banco (idempotente: 1 por aparelho).
- * Usado pela ativação e pelo reparo automático (`garantirInscricaoDePush`).
- */
-async function enviarInscricao(inscricao, token) {
+/** Ativa a notificação padrão neste aparelho (permissão + inscrição + banco). */
+export async function notificacoesAtivar() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    throw new Error('este navegador não suporta notificações');
+  }
+  const cfg = await painelPushConfig();
+  if (!cfg.publica) throw new Error('chave de notificação ausente no servidor');
+  const permissao = await Notification.requestPermission();
+  if (permissao !== 'granted') throw new Error('permissão negada — libere as notificações do site');
+  const registro = await registroPronto();
+  let inscricao = await registro.pushManager.getSubscription();
+  if (!inscricao) {
+    inscricao = await registro.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: base64UrlParaBytes(cfg.publica),
+    });
+  }
   const dados = inscricao.toJSON();
   const modelo = await modeloDoAparelho().catch(() => null);
   const { error } = await query((sb) =>
     sb.rpc('rpc_push_inscrever', {
-      p_token: token,
+      p_token: tokenDoPainel(),
       p_device: getDeviceId(),
       p_endpoint: dados.endpoint,
       p_p256dh: dados.keys?.p256dh || '',
@@ -296,94 +304,7 @@ async function enviarInscricao(inscricao, token) {
     }),
   );
   if (error) throw new Error(error.message);
-}
-
-/** Ativa a notificação padrão neste aparelho (permissão + inscrição + banco). */
-export async function notificacoesAtivar() {
-  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-    registrarDiagnostico('push-ativar-erro', { erro: 'navegador sem suporte a push' });
-    throw new Error('este navegador não suporta notificações');
-  }
-  try {
-    const cfg = await painelPushConfig();
-    if (!cfg.publica) throw new Error('chave de notificação ausente no servidor');
-    const permissao = await Notification.requestPermission();
-    if (permissao !== 'granted') throw new Error('permissão negada — libere as notificações do site');
-    const registro = await registroPronto();
-    let inscricao = await registro.pushManager.getSubscription();
-    const nova = !inscricao;
-    if (!inscricao) {
-      inscricao = await registro.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: base64UrlParaBytes(cfg.publica),
-      });
-    }
-    await enviarInscricao(inscricao, tokenDoPainel());
-    storageSetJSON(CHAVE_INSCRICAO, { quando: Date.now() });
-    // Diagnóstico: confirma no banco que ESTE aparelho ficou inscrito (e como).
-    registrarDiagnostico('push-ativado', {
-      nova,
-      host: new URL(inscricao.endpoint).host,
-      publica: cfg.publica.length,
-      modelo: await modeloDoAparelho().catch(() => null),
-    });
-    enviarDiagnosticos({ keepalive: true });
-    return true;
-  } catch (erro) {
-    // O motivo REAL (permissão, chave VAPID inválida, rede…) fica registrado —
-    // é isso que permite consertar sem adivinhar.
-    registrarDiagnostico('push-ativar-erro', { erro: String(erro?.message || erro) });
-    enviarDiagnosticos({ keepalive: true }); // o motivo real precisa chegar
-    throw erro;
-  }
-}
-
-/**
- * GARANTE que este aparelho continua inscrito para receber a notificação.
- *
- * POR QUE ISTO EXISTE (leia antes de mexer): a inscrição de push **pertence ao
- * registro do Service Worker**. Se o SW for desregistrado — ou se o serviço de
- * push responder 404/410 e o banco apagar a linha — o aparelho fica **MUDO**, e
- * nada na tela avisa: o painel continua mostrando “notificações ativadas”, o
- * “Testar” diz que enviou, e nenhuma notificação chega. Foi exatamente o que
- * aconteceu depois de usar o botão “Limpar cache e recarregar” dos Ajustes
- * (item 82 do README).
- *
- * Aqui, com a permissão já dada, o app **reinscreve** (se preciso) e **reenvia o
- * endpoint** para o banco. Roda no máximo uma vez a cada 6 h — ou na hora, com
- * `{ forcar: true }` (é o botão “Reinscrever este aparelho” do painel).
- *
- * @param {{ forcar?: boolean }} [opcoes]
- * @returns {Promise<'ativa'|'reinscrita'|'ignorada'>}
- */
-export async function garantirInscricaoDePush({ forcar = false } = {}) {
-  if (!supabaseConfigurado || !temPainelLocal()) return 'ignorada';
-  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return 'ignorada';
-  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return 'ignorada';
-  const token = tokenDoPainel();
-  if (!token) return 'ignorada';
-  if (!forcar) {
-    const ultima = Number((storageGetJSON(CHAVE_INSCRICAO, null) || {}).quando || 0);
-    if (Date.now() - ultima < JANELA_INSCRICAO_MS) return 'ativa';
-  }
-  try {
-    const cfg = await painelPushConfig();
-    if (!cfg.publica) return 'ignorada';
-    const registro = await registroPronto();
-    let inscricao = await registro.pushManager.getSubscription();
-    const reinscrita = !inscricao;
-    if (!inscricao) {
-      inscricao = await registro.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: base64UrlParaBytes(cfg.publica),
-      });
-    }
-    await enviarInscricao(inscricao, token);
-    storageSetJSON(CHAVE_INSCRICAO, { quando: Date.now() });
-    return reinscrita ? 'reinscrita' : 'ativa';
-  } catch {
-    return 'ignorada'; // sem rede/sem chave: tenta de novo na próxima abertura
-  }
+  return true;
 }
 
 /** Desliga a notificação neste aparelho (remove a inscrição local e no banco). */

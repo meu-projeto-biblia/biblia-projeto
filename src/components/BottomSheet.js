@@ -48,7 +48,6 @@ const CORES = [
  * Cria a gaveta (marcação já existente no index.html) e liga os comportamentos.
  * @param {{
  *   voltarNoHistorico?: Function,
- *   registrarEntrada?: Function,
  *   onAbrirVersiculo?: Function, onMarcarCor?: Function,
  *   onFavoritoMudou?: Function, corDoVersiculo?: Function
  * }} opcoes
@@ -64,7 +63,6 @@ const CORES = [
  */
 export function criarBottomSheet({
   voltarNoHistorico,
-  registrarEntrada,
   onAbrirVersiculo,
   onMarcarCor,
   onFavoritoMudou,
@@ -170,13 +168,8 @@ export function criarBottomSheet({
   function empilharEntradaNoHistorico() {
     if (entradaNoHistorico) return false;
     try {
-      // A entrada é do APP (`app: true`) — nunca uma marca estranha na trilha —
-      // e NÃO troca a URL: passar `location.hash || '#/'` mudava o endereço
-      // quando ele não tinha hash e o navegador disparava `hashchange` (o app
-      // re-renderizava por cima da leitura!). Empilhar sem URL preserva tudo.
-      history.pushState({ app: true, biblia: 'gaveta' }, '');
+      history.pushState({ biblia: 'gaveta' }, '', location.hash || '#/');
       entradaNoHistorico = true;
-      registrarEntrada?.(); // o contador da trilha acompanha (ver src/utils/trilha.js)
       return true;
     } catch {
       entradaNoHistorico = false;

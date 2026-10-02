@@ -96,29 +96,15 @@ async function cacheFirst(request, cacheName) {
 }
 
 /** Rotas limpas do app (sem “#”) — entregues como shell (index.html). */
-// Rotas REAIS do app (um segmento cada): o SW entrega o shell nelas — inclusive
-// offline, porque o build gera um index.html para cada uma (copiar-rotas.mjs).
-const ROTAS_LIMPA = new Set([
-  '/painel', '/painel/',
-  '/favoritos', '/favoritos/',
-  '/ajustes', '/ajustes/',
-  '/continuar', '/continuar/',
-  '/leitura', '/leitura/',
-  '/download', '/download/',
-]);
+const ROTAS_LIMPA = new Set(['/painel', '/painel/']);
 
+/** Network-First para navegação: rede → cache do shell → página offline. */
 /**
- * Navegação do app: SEMPRE busca o HTML na rede, **furando o cache do CDN**.
- *
- * `cache: 'reload'` (e não `'no-store'`) é de propósito: o `reload` manda
- * `Cache-Control: no-cache`/`Pragma: no-cache` na requisição, então o CDN
- * (Cloudflare/Render) **revalida** em vez de devolver o HTML que ele guardou.
- * Com `no-store` o navegador não usava o cache, mas o CDN servia o dele — o
- * aparelho continuava abrindo o bundle antigo mesmo depois do deploy (foi o
- * sintoma do “só atualiza puxando para recarregar”; itens 82/84 do README).
- *
- * O HTML é pequeno e é ele que aponta para os arquivos com hash da build atual.
- * Sem rede, cai no cache normalmente (o app continua abrindo offline).
+ * Navegação do app: SEMPRE busca o HTML na rede (cache: 'no-store').
+ * O HTML é pequeno e é ele que aponta para os arquivos com hash da build atual —
+ * se o navegador/CDN devolver um HTML velho, o app inteiro fica preso na versão
+ * antiga (era o sintoma do “só atualiza puxando para recarregar”). Sem rede, cai
+ * no cache normalmente (o app continua abrindo offline).
  */
 async function handleNavigation(request) {
   const cache = await caches.open(PAGE_CACHE);
@@ -126,7 +112,7 @@ async function handleNavigation(request) {
   // Rota limpa (/painel): serve o shell — o arquivo do caminho pode nem existir.
   if (ROTAS_LIMPA.has(new URL(request.url).pathname)) {
     try {
-      const shell = await fetch('/index.html', { cache: 'reload' });
+      const shell = await fetch('/index.html', { cache: 'no-store' });
       if (shell && shell.ok) {
         await cache.put('/index.html', shell.clone());
         return shell;
@@ -140,7 +126,7 @@ async function handleNavigation(request) {
 
   try {
     const preload = await request.preloadResponse;
-    const response = preload || (await fetch(request, { cache: 'reload' }));
+    const response = preload || (await fetch(request, { cache: 'no-store' }));
     if (response && response.ok) await cache.put('/index.html', response.clone());
     return response;
   } catch {
@@ -244,17 +230,6 @@ self.addEventListener('push', (event) => {
   );
 });
 
-/**
- * Clique na notificação → vai DIRETO ao painel (ou à rota que veio no payload).
- *
- * Três caminhos, nesta ordem:
- *   1) o app JÁ ESTÁ ABERTO → o SW avisa o app (`ABRIR_ROTA`) e o app navega
- *      sozinho, **sem recarregar** (mantém o estado; antes daqui só se dava
- *      `focus()` e a pessoa continuava onde estava — era a reclamação);
- *   2) o app não confirmou em ~500 ms (build antiga, sem o ouvinte) → o SW
- *      **navega** a janela aberta para o destino;
- *   3) nenhuma janela do app → abre uma nova já no destino.
- */
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const alvo = new URL(event.notification.data?.url || '/painel', self.location.origin).href;
@@ -262,47 +237,11 @@ self.addEventListener('notificationclick', (event) => {
     (async () => {
       const clientes = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       const aberto = clientes.find((cliente) => cliente.url.startsWith(self.location.origin));
-      if (!aberto) return self.clients.openWindow(alvo);
-
-      const confirmou = await pedirNavegacao(aberto, alvo);
-      try {
-        await aberto.focus();
-      } catch {
-        /* foco é best-effort */
-      }
-      if (!confirmou) {
-        // 2) o app não respondeu: garante o destino navegando de verdade.
-        try {
-          await aberto.navigate(alvo);
-        } catch {
-          /* sem `navigate`: o app já está focado na tela de onde veio */
-        }
-      }
-      return undefined;
+      if (aberto) return aberto.focus();
+      return self.clients.openWindow(alvo);
     })(),
   );
 });
-
-/** Envia `ABRIR_ROTA` à janela e espera a confirmação do app (ou ~500 ms). */
-function pedirNavegacao(cliente, alvo) {
-  if (typeof MessageChannel === 'undefined' || typeof cliente.postMessage !== 'function') {
-    return Promise.resolve(false);
-  }
-  return new Promise((resolve) => {
-    const canal = new MessageChannel();
-    const temporizador = setTimeout(() => resolve(false), 500);
-    canal.port1.onmessage = () => {
-      clearTimeout(temporizador);
-      resolve(true);
-    };
-    try {
-      cliente.postMessage({ type: 'ABRIR_ROTA', url: alvo }, [canal.port2]);
-    } catch {
-      clearTimeout(temporizador);
-      resolve(false);
-    }
-  });
-}
 
 // --------------------------------------------------------------------------
 // Mensagens (atualização de SW, precache sob demanda, diagnóstico, limpeza)
