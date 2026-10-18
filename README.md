@@ -669,9 +669,9 @@ Sem isso, o Service Worker antigo continuaria servindo o app velho.
 
 | Verificação | Resultado |
 |---|---|
-| Deploy final | `dep-datafs7f3r2c73bpd240` — status **`live`** (commit `6d4b93b9`) |
-| Deploy anterior | `dep-dataee2d0e5s73ac38ig` — `live` (commit `8aa39f34`, disparo manual via API) |
-| `GET /` | `HTTP 200` · 5.410 bytes · asset `assets/index-C0Usv-4i.js` |
+| Deploy final | `dep-dbah37gae00c739p4fdg` — status **`live`** (commit `f6ebf39`, push em `main` — feature **Palavra**) |
+| Deploy anterior | `dep-davuh2vf3r2c73ag8keg` — `deactivated` (commit `d8d91c5`, original hebraico no VT) |
+| `GET /` | `HTTP 200` · 5.104 bytes · asset `assets/index-B5de9kNe.js` |
 | `GET /manifest.json` | `HTTP 200` · 2.068 bytes |
 | `GET /service-worker.js` | `HTTP 200` · 6.700 bytes · **17 entradas de precache** |
 | `GET /data/livros/geneis` → `genesis.json` | `HTTP 200` · 16.546 bytes (Gn 1-3) |
