@@ -21,12 +21,15 @@
 const DB_NAME = 'biblia-arc';
 // v2 (2026-09-28): o texto bíblico foi trocado (ARC 2009 → ARC 1948, a edição da
 // CCB). A migração limpa os stores de conteúdo para o app recarregar tudo novo.
-const DB_VERSION = 2;
+// v3 (2026-10-18): novo store `palavras` (linha do tempo “Palavra”); o conteúdo
+// baixado NÃO é limpo — só cria o store novo.
+const DB_VERSION = 3;
 
 export const STORES = {
   livros: 'livros',
   versiculos: 'versiculos',
   favoritos: 'favoritos',
+  palavras: 'palavras',
   referencias: 'referencias',
   textus: 'textus',
   progresso: 'progresso',
@@ -96,6 +99,16 @@ export function abrirDb() {
           valor: true,
           atualizado_em: Date.now(),
         });
+      }
+
+      // ---------------------------------------------------------------------
+      // v2 → v3: store das “Palavras” (linha do tempo do versículo salvo com a
+      // data). Upgrade aditivo: nada de conteúdo é apagado.
+      // ---------------------------------------------------------------------
+      if (antigo < 3 && !db.objectStoreNames.contains(STORES.palavras)) {
+        const palavras = db.createObjectStore(STORES.palavras, { keyPath: 'chave' });
+        palavras.createIndex('criado', 'criado_em', { unique: false });
+        palavras.createIndex('versiculo', 'versiculo_id', { unique: false });
       }
     };
 
@@ -339,6 +352,27 @@ export async function removerFavoritoLocal(userId, versiculoId) {
 export async function favoritosPendentes() {
   const favs = await getAll(STORES.favoritos);
   return favs.filter((f) => f.pendente);
+}
+
+// ---------------------------------------------------------------------------
+// Palavras — linha do tempo (versículo salvo com a data; local primeiro)
+// ---------------------------------------------------------------------------
+export async function listarPalavras() {
+  const lista = await getAll(STORES.palavras);
+  return lista.sort((a, b) => (b.criado_em || 0) - (a.criado_em || 0));
+}
+
+export async function salvarPalavraLocal(palavra) {
+  return put(STORES.palavras, {
+    ...palavra,
+    criado_em: palavra.criado_em || Date.now(),
+    pendente: palavra.pendente ?? true,
+  });
+}
+
+export async function palavrasPendentes() {
+  const lista = await getAll(STORES.palavras);
+  return lista.filter((p) => p.pendente);
 }
 
 // ---------------------------------------------------------------------------

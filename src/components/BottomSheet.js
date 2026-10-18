@@ -2,7 +2,8 @@
  * ============================================================================
  *  BottomSheet.js — gaveta inferior acionada ao tocar no versículo (Etapa 6)
  *
- *  Ações: ★ Favoritar (UUID local) · ✨ Estudar (aiService com failover) ·
+ *  Ações: ★ Favoritar (UUID local) · ✝ Palavra (linha do tempo) ·
+ *  ✨ Estudar (aiService com failover) ·
  *  ⚖ Similaridade (Textus Receptus / pg_trgm) · 🔗 Referências · ⧉ Copiar
  *  + linha “Cor”: marca o versículo (favorito com cor — paleta do schema).
  *
@@ -30,6 +31,7 @@ import {
   buscarTextus,
   buscarReferencias,
   listarFavoritos,
+  salvarPalavra,
 } from '../services/bibliaService.js';
 import { enviarRequisicaoEstudo } from '../services/aiService.js';
 import { getUserId } from '../utils/device.js';
@@ -49,7 +51,8 @@ const CORES = [
  * @param {{
  *   voltarNoHistorico?: Function,
  *   onAbrirVersiculo?: Function, onMarcarCor?: Function,
- *   onFavoritoMudou?: Function, corDoVersiculo?: Function
+ *   onFavoritoMudou?: Function, onPalavraSalva?: Function,
+ *   corDoVersiculo?: Function
  * }} opcoes
  *   `voltarNoHistorico` é o caminho SEGURO de voltar que o main.js injeta: ele
  *   recusa a volta quando a trilha do app já acabou (um `history.back()` ali é
@@ -66,6 +69,7 @@ export function criarBottomSheet({
   onAbrirVersiculo,
   onMarcarCor,
   onFavoritoMudou,
+  onPalavraSalva,
   corDoVersiculo,
 } = {}) {
   /** Pedido de volta pelo caminho seguro (ver o JSDoc da fábrica). */
@@ -298,6 +302,29 @@ export function criarBottomSheet({
           );
         } catch (erro) {
           toast(`Não foi possível favoritar: ${erro?.message || erro}`, 'erro');
+        }
+      }),
+    );
+
+    // ✝ Palavra — salva o versículo na linha do tempo (data + texto).
+    // Regra do dono: é uma linha do tempo de quando a Palavra foi lida —
+    // uma por versículo POR DIA (salvar de novo no mesmo dia não duplica).
+    grade.append(
+      botaoAcao('✝', 'Palavra', async (botao) => {
+        try {
+          const resultado = await salvarPalavra(versiculo, referencia);
+          botao.dataset.ativo = 'true';
+          const rotulo = botao.querySelector('.acao__rotulo');
+          if (rotulo) rotulo.textContent = 'Salva';
+          onPalavraSalva?.(resultado);
+          toast(
+            resultado.jaSalva
+              ? `Palavra já salva hoje · ${referencia}`
+              : `Palavra salva · ${referencia}`,
+            resultado.jaSalva ? 'info' : 'ok',
+          );
+        } catch (erro) {
+          toast(`Não foi possível salvar a Palavra: ${erro?.message || erro}`, 'erro');
         }
       }),
     );

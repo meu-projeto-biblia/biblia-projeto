@@ -144,6 +144,7 @@ As views de compatibilidade `v_*` foram **removidas** (deixaram de fazer sentido
 | 78 | **“Aperte novamente para sair” DENTRO do livro — eliminado por construção** | depois de desinstalar o PWA e abrir no Chrome, o relato persistiu e ficou preciso: *livro → versículo → Similaridade → “voltar” (volta às opções, certo) → “voltar” → **fecha tudo***. Ou seja, o “aperte novamente” estava disparando **dentro do livro** — o oposto da regra. Causa: uma **entrada-guarda “esquecida” no topo do histórico** é lida pela guarda como “toque de saída”; com a leitura desenhada, o 1º toque avisava e o 2º mandava sair (`history.back()` → o sistema fecha). Além disso, o “sair” só fecha de verdade quando a trilha chega ao **fim** — e o app re-armava a guarda, então o fechamento ia parar no fim da trilha com o livro na tela. Correções (todas por construção, sem depender de estado): (1) **`tirarGuardaDoTopo()`** — sempre que a tela desenhada NÃO é raiz (no desenho e **depois de cada `popstate`**), uma marca `saida` que esteja no topo é convertida em entrada comum; era exatamente esse estado que fazia o aviso aparecer no livro; (2) a guarda passou a tratar como **BASE do app** também a entrada **sem marca** (`!state.app`) — não só a marcada como raiz: cair nela com uma tela de dentro agora responde **`'home'`** (vai para a Home), nunca “nada” (que deixaria o toque seguinte sem trilha = app fechando); (3) **Diagnóstico “Últimos toques de ‘voltar’”** em Ajustes (tela + decisão dos 8 toques recentes) — se algum dia um `avisar` acontecer fora da Home/Painel/autorização, aparece ali. A **§15** ganhou o cenário da **guarda esquecida no topo** (estado que uma build antiga em cache deixava): nada avisa, nada fecha, e o app termina na Home. **148 verificações OK.** `src/main.js` (`tirarGuardaDoTopo` + `home` ampliado no `popstate`) · `src/utils/guardaSaida.js` (base sem marca) · `src/components/Settings.js` (rastro do “voltar”) · `scripts/testar-navegacao.mjs` (§13 + §15) |
 | 79 | **REVERT: volta para `88095d5` (antes do botão “Sou o dono” e de toda a mexida em rotas)** | o dono reportou que o app ficou quebrado (o **Modo Kindle** sumiu) e pediu: *“volte para a versão antes de aparecer aquele ‘sou dono do app’ embaixo do verificar — umas 2 versões antes — original sem faltar nada”*. O botão entrou em **`4335a27`**; **duas versões antes** é **`88095d5`**, que é exatamente a árvore restaurada aqui (`git checkout 88095d5 -- .`, com remoção dos arquivos que não existiam nela: `src/utils/trilha.js`, `src/utils/pushRota.js`, `src/utils/diagnostico.js`, `data/migrations/20261002_01_diagnosticos.sql`). O ponto de retorno ficou na branch **`backup-antes-do-revert`** (= `29e1d85`), caso alguma coisa de lá precise ser recuperada depois. ⚠️ Handoff: as mudanças dos itens **80–90** (tela de acesso, rotas por caminho real, diagnóstico no banco) **não** estão nesta versão — se forem retomadas, fazer **uma por vez, com teste no aparelho** entre elas, e **nunca** junto de mexidas no histórico/rotas. Estado validado após o revert: `check` 46 arquivos/0 erros · `test:navegacao` **148 OK** · `test:importador` 17/17 · dados íntegros · build ok · `Modo Kindle` presente ✓ |
 | 80 | **Antigo Testamento com o ORIGINAL HEBRAICO (era só uma nota vazia)** | no Antigo Testamento o bloco “Similaridade” mostrava apenas *“O Textus Receptus (grego) cobre só o Novo Testamento — este versículo é do Antigo.”* (pedido do dono: *“queria que tivesse no velho testamento também”*). Agora o Antigo Testamento tem o **seu original**: hebraico do **Códice de Leningrado (WLC 4.20 · STEPBible TAHOT, CC BY 4.0)** — **16.628 versículos** carregados, com **texto hebraico (vogais e acentos), transliteração e Strong (H####)** por versículo. Zero mudança de banco/RPC: entra na MESMA tabela `textus_receptus` (coluna `texto_grego` = “texto original”; `strong_codes`; `fonte`) e o app já busca por `rpc_textus` ✓. No app: título passa a **“Original hebraico × ARC”** (NT segue “Textus Receptus × ARC”), o hebraico é exibido com `dir="rtl"` + `lang="he"` e fonte própria (RTL e niqqud/te‘amim), e a legenda diz o que existe: **“Leitura em português do hebraico não está disponível”** — a comparação “% em comum” continua **só no NT**, porque só ali há tradução humana em português (gerar por IA foi reprovado no projeto). Importador novo `scripts/seed-textus-hebraico.mjs` com **autoteste do parser** (7 OK: linhas de exibição, variantes Qere, maqqef, Strong H9xxx fora) e carga por staging + upsert por posição. `scripts/seed-textus-hebraico.mjs` (novo) · `src/components/BottomSheet.js` · `src/styles/reader.css` |
+| 81 | **PALAVRA — o versículo vira linha do tempo (data + texto)** | pedido do dono: durante a leitura, salvar o versículo como **“Palavra”** e ter uma **linha do tempo** com a data em que cada trecho foi lido. Entregue: na **gaveta do versículo**, ação **“✝ Palavra”** logo após Favoritar; cada Palavra guarda **texto, referência, livro/capítulo/versículo e o dia**. Regra: **uma Palavra por versículo POR DIA** — tocar de novo no mesmo dia avisa “já salva” (sem duplicar); noutro dia, cria **novo item**. Tela **“Minhas Palavras”** (`#/palavras`): lista da mais recente para a mais antiga, data em cada item, selo “aguardando sincronização” para o que ainda não subiu, botão **Sincronizar agora** (enviados/recebidos) e toque no item **abre o capítulo no versículo** (com destaque). Acesso: **atalho fixo no cabeçalho do app** (ícone de relógio, ao lado de Favoritos — mesmo gate da tela de acesso) **+ painel na Home** (“Minhas Palavras · N Palavras · última em …”) que só aparece quando há Palavras salvas. Offline-first como o resto: grava primeiro no IndexedDB (**store novo `palavras` — banco sobe para v3**, migração aditiva que preserva tudo) e sincroniza com o Supabase quando há rede (**tabela `palavras`**, migration `20261018_01_palavras.sql` **já aplicada**; mesmo UUID anônimo dos favoritos; `unique (user_id, versiculo_id, dia)` garante a regra no servidor também; RLS `user_id is not null`). De passagem, restaurada **`semelhancaEntreTextos()`** em `bibliaService.js` — a refatoração não commitada a havia derrubado e a Similaridade ficava muda de novo (voltou com o mesmo Jaccard de `palavrasDeConteudo`). Estado: `check` **50 arquivos/0 erros** · `test:navegacao` **148 OK** · `test:importador` 17/17 · build ok. `src/services/localDb.js` · `src/services/bibliaService.js` · `src/components/BottomSheet.js` · `src/components/Home.js` · `src/main.js` · `data/migrations/20261018_01_palavras.sql` (novo, aplicado) · `schema.sql` · `README.md` |
 
 
 
@@ -199,9 +200,10 @@ As views de compatibilidade `v_*` foram **removidas** (deixaram de fazer sentido
 5. **Barra lateral de fonte** — botões flutuantes `+` / `-` com aplicação em tempo real (14–30 px), persistidos.
 6. **Progresso de leitura** — barra de progresso nos cards da Home + “Continuar leitura”.
 7. **Favoritos** — gravados localmente (funcionam offline) e sincronizados com o Supabase quando há rede (UUID anônimo como `user_id`).
-8. **Gaveta inferior do versículo** — Favoritar · Estudar · Similaridade · Referências · Copiar (Clipboard API com fallback).
+8. **Gaveta inferior do versículo** — Favoritar · Palavra · Estudar · Similaridade · Referências · Copiar (Clipboard API com fallback).
 9. **Estudo com IA + failover** — múltiplas chaves por aparelho, rotação automática em 401/429/5xx/rede e **Health Checker** visual (🟢 ativa / 🟡 reserva / 🔴 erro com log).
 10. **Textus Receptus** — grego, transliteração, tradução literal, códigos Strong e observação de variante.
+11. **Palavra (linha do tempo)** — no menu do versículo, “✝ Palavra” guarda o versículo **com a data** (uma por versículo por dia); a tela “Minhas Palavras” (atalho no cabeçalho + painel na Home) mostra a linha do tempo, funciona offline e sincroniza com o Supabase.
 
 ---
 
@@ -325,6 +327,7 @@ Projeto Biblia/
 | `livros` | metadados dos 66 livros | `slug`, `abrev`, `testamento` (`VT`/`NT`), `capitulos`, `ordem` (PK `id` 1..66) |
 | `versiculos` | texto ARC | `livro_id → livros(id) on delete cascade`, **`titulo_subtitulo`** (perícope ARC), `paragrafo`, `unique (livro_id, capitulo, numero)` |
 | `favoritos` | favoritos do leitor | `user_id UUID` (anônimo do aparelho), `versiculo_id → versiculos(id)`, `nota`, `cor`, `tags[]`, `unique (user_id, versiculo_id)` |
+| `palavras` | “Palavra” — linha do tempo | versículo salvo **com a data** (`dia`), `texto` + `referencia` gravados junto, `unique (user_id, versiculo_id, dia)` = uma por versículo **por dia** |
 | `referencias` | referências cruzadas | `versiculo_id`, `tipo` (`cruzada/profecia/paralelo/nota/harmonia`), `rotulo` (ex. `Rm 5:8`), `destino_versiculo_id`, `peso` |
 | `textus_receptus` | texto grego | `grego`, `transliteracao`, `traducao_literal`, `strong_codes text[]`, `variante`, `fonte`; `unique (livro_id, capitulo, numero)` |
 | `progresso_leitura` | barra de progresso da Home | PK composta `(user_id, livro_id)`, `capitulo`, `versiculo`, `porcentagem` |
@@ -335,6 +338,7 @@ Projeto Biblia/
 idx_versiculos_livro_capitulo        (livro_id, capitulo, numero)      -- leitura por capítulo
 idx_versiculos_texto_trgm            gin (texto gin_trgm_ops)          -- similaridade textual
 idx_favoritos_user                   (user_id, criado_em desc)
+idx_palavras_user                    (user_id, criado_em desc)
 idx_textus_livro_capitulo            (livro_id, capitulo)
 ```
 
@@ -352,7 +356,7 @@ idx_textus_livro_capitulo            (livro_id, capitulo)
 1ª execução → src/utils/device.js:getUserId()
    ├── lê localStorage['biblia.user_id']
    ├── se não existir/inválido → crypto.randomUUID() (fallback getRandomValues)
-   └── grava e passa a usar como `user_id` em favoritos e progresso_leitura
+   └── grava e passa a usar como `user_id` em favoritos, palavras e progresso_leitura
 ```
 
 * O UUID nunca é enviado para terceiros; viaja apenas para o **seu** projeto Supabase.
@@ -374,7 +378,7 @@ idx_textus_livro_capitulo            (livro_id, capitulo)
 | Tabela | Leitura (`anon`) | Escrita (`anon`) |
 |---|---|---|
 | `livros`, `versiculos`, `referencias`, `textus_receptus` | ✅ `using (true)` | ❌ (apenas `service_role` — seed/admin) |
-| `favoritos`, `progresso_leitura` | ✅ | ✅ com `user_id is not null` (política `all`) |
+| `favoritos`, `progresso_leitura`, `palavras` | ✅ | ✅ com `user_id is not null` (política `all`) |
 
 ⚠️ **Tradeoff documentado:** sem autenticação real, o isolamento é por um UUID v4 não sequencial.
 Migração recomendada (README §8) é ativar Supabase Auth e trocar as policies por `user_id = auth.uid()`.
@@ -386,7 +390,7 @@ Migração recomendada (README §8) é ativar Supabase Auth e trocar as policies
 | Projeto | `svuviaayzrkaoykzdnly` → `https://svuviaayzrkaoykzdnly.supabase.co` |
 | Conexão usada para DDL | **pooler IPv4** `aws-0-us-west-2.pooler.supabase.com:6543` (usuário `postgres.<ref>`, TLS) — o host direto `db.<ref>.supabase.co` é **IPv6-only** e não tem rota em Termux/proot sem IPv6 |
 | `schema.sql` | ✅ aplicado via `DATABASE_URL=... npm run db:apply` (idempotente; reaplicado após ajuste dos RPCs) |
-| Objetos criados | **11 tabelas** · policies RLS · índices · 1 trigger · **21 RPCs** (`rpc_progresso_livro`, `rpc_similaridade`, `rpc_textus` · portaria/`gate` · push · IA) |
+| Objetos criados | **12 tabelas** (`palavras` entrou em 18/10/2026) · policies RLS · índices · 1 trigger · **21 RPCs** (`rpc_progresso_livro`, `rpc_similaridade`, `rpc_textus` · portaria/`gate` · push · IA) |
 | Conteúdo | `livros` **66** · `versiculos` **31.105** (ARC 1948, Bíblia inteira) · perícopes **1.935** · `referencias` **344.739** (referências cruzadas do TSK) · `textus_receptus` **7.958** (todo o Novo Testamento: grego + transliteração + Strong + leitura em português) |
 
 **Testes executados contra o banco real**
@@ -783,8 +787,8 @@ npm run deploy:render -- --dry-run # mostra o payload do Render sem chamar a API
 | Texto | **ARC 1948** (a edição usada pela CCB) — 66 livros · **31.105 versículos** · **1.935 perícopes** |
 | Supabase | `livros=66 · versiculos=31105 · pericopes=1935 · referencias=344739 · textus_receptus=7958` |
 | Nomenclatura | idêntica à diretriz (`abreviacao`, `total_capitulos`, `versiculo`, `versiculo_origem_id`, `versiculo_destino_id`, `texto_grego`) |
-| App | IndexedDB **v2** (invalida cache ao trocar de edição) · SW com 17 precaches · Modo Kindle, swipe, seletor de capítulos, gaveta com 5 ações · Home em **grade/lista** · **instalar app → conteúdo offline** (Ajustes) |
-| Qualidade | `check` 46 arquivos · `test:navegacao` 148 · `test:importador` 17 · `verificar:dados` íntegro · deploy `live` |
+| App | IndexedDB **v3** (store `palavras`) · SW com 17 precaches · Modo Kindle, swipe, seletor de capítulos, gaveta com 6 ações (inclui **✝ Palavra**) · Home em **grade/lista** · **instalar app → conteúdo offline** (Ajustes) |
+| Qualidade | `check` 50 arquivos · `test:navegacao` 148 · `test:importador` 17 · `verificar:dados` íntegro · deploy `live` |
 
 ### 12.3 Comandos do dia a dia
 

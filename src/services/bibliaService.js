@@ -27,6 +27,9 @@ import {
   removerFavoritoLocal,
   listarFavoritos,
   favoritosPendentes,
+  salvarPalavraLocal,
+  palavrasPendentes,
+  listarPalavras,
   getProgresso,
   salvarProgresso,
   listarProgresso,
@@ -423,6 +426,121 @@ export async function sincronizarFavoritos() {
 export { listarFavoritos };
 
 // ---------------------------------------------------------------------------
+// Palavras — linha do tempo: o versículo salvo com a data (local + Supabase)
+// ---------------------------------------------------------------------------
+/** Data local no formato AAAA-MM-DD (o “dia” da linha do tempo). */
+function diaLocal(ts = Date.now()) {
+  const d = new Date(ts);
+  const dois = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`;
+}
+
+/**
+ * Salva o versículo como “Palavra” na linha do tempo (data + texto).
+ *
+ * Regra: UMA Palavra por versículo POR DIA — toque repetido no mesmo dia não
+ * duplica (devolve `jaSalva: true`); ler noutro dia cria um novo item, de
+ * propósito (é a linha do tempo de quando a pessoa leu aquela parte).
+ *
+ * @returns {Promise<{salva:boolean, jaSalva:boolean, registro:object}>}
+ */
+export async function salvarPalavra(versiculo, referencia) {
+  const userId = getUserId();
+  const dia = diaLocal();
+  const chave = `${userId}:${versiculo.id}:${dia}`;
+  const existente = await get(STORES.palavras, chave);
+  if (existente) return { salva: false, jaSalva: true, registro: existente };
+
+  const registro = {
+    chave,
+    user_id: userId,
+    versiculo_id: versiculo.id,
+    livro_id: versiculo.livro_id,
+    capitulo: versiculo.capitulo,
+    numero: versiculo.numero,
+    referencia,
+    texto: versiculo.texto,
+    dia,
+    criado_em: Date.now(),
+  };
+  await salvarPalavraLocal(registro);
+
+  if (supabaseConfigurado && navigator.onLine) {
+    const { error } = await query((sb) =>
+      sb.from('palavras').upsert(
+        {
+          user_id: userId,
+          versiculo_id: versiculo.id,
+          referencia,
+          texto: versiculo.texto,
+          dia,
+          criado_em: new Date(registro.criado_em).toISOString(),
+        },
+        { onConflict: 'user_id,versiculo_id,dia' },
+      ),
+    );
+    if (!error) await put(STORES.palavras, { ...registro, pendente: false });
+  }
+  return { salva: true, jaSalva: false, registro };
+}
+
+/** Reenvia Palavras pendentes e puxa as do servidor (mesmo padrão dos favoritos). */
+export async function sincronizarPalavras() {
+  if (!supabaseConfigurado || !navigator.onLine) return { enviados: 0, recebidos: 0 };
+  const userId = getUserId();
+  const pendentes = await palavrasPendentes();
+  let enviados = 0;
+
+  if (pendentes.length) {
+    const payload = pendentes.map((p) => ({
+      user_id: p.user_id,
+      versiculo_id: p.versiculo_id,
+      referencia: p.referencia ?? null,
+      texto: p.texto,
+      dia: p.dia,
+      criado_em: new Date(p.criado_em || Date.now()).toISOString(),
+    }));
+    const { error } = await query((sb) =>
+      sb.from('palavras').upsert(payload, { onConflict: 'user_id,versiculo_id,dia' }),
+    );
+    if (!error) {
+      enviados = payload.length;
+      await putEmLotes(
+        STORES.palavras,
+        pendentes.map((p) => ({ ...p, pendente: false })),
+        { tamanhoLote: 100 },
+      );
+    }
+  }
+
+  const { data } = await query((sb) =>
+    sb
+      .from('palavras')
+      .select('versiculo_id,referencia,texto,dia,criado_em,versiculos(livro_id,capitulo,versiculo)')
+      .eq('user_id', userId),
+  );
+  if (data?.length) {
+    const locais = data.map((p) => ({
+      chave: `${userId}:${p.versiculo_id}:${p.dia}`,
+      user_id: userId,
+      versiculo_id: p.versiculo_id,
+      livro_id: p.versiculos?.livro_id,
+      capitulo: p.versiculos?.capitulo,
+      numero: p.versiculos?.versiculo,
+      referencia: p.referencia,
+      texto: p.texto,
+      dia: p.dia,
+      criado_em: p.criado_em ? Date.parse(p.criado_em) : Date.now(),
+      pendente: false,
+    }));
+    await putEmLotes(STORES.palavras, locais, { tamanhoLote: 100 });
+  }
+  return { enviados, recebidos: data?.length || 0 };
+}
+
+export { listarPalavras };
+
+// ---------------------------------------------------------------------------
 // Progresso de leitura
 // ---------------------------------------------------------------------------
 /**
@@ -542,6 +660,23 @@ function comparacaoComTextus(textoArc, textus) {
     soNaEdicao: [...a].filter((p) => !b.has(p)),
     soNoTextus: [...b].filter((p) => !a.has(p)),
   };
+}
+
+/**
+ * Semelhança entre DOIS textos (Jaccard de palavras de conteúdo) — a medida da
+ * busca local de passagens semelhantes. ⚠️ Esta função foi a base da comparação
+ * com o Textus até o refactor de 01/10 (`palavrasDeConteudo`); ela continua
+ * sendo o coração da Similaridade local e por isso está de volta aqui.
+ */
+function semelhancaEntreTextos(a, b) {
+  const ta = new Set(palavrasDeConteudo(a));
+  const tb = new Set(palavrasDeConteudo(b));
+  if (!ta.size || !tb.size) return null;
+  let inter = 0;
+  ta.forEach((w) => {
+    if (tb.has(w)) inter += 1;
+  });
+  return inter / (ta.size + tb.size - inter || 1);
 }
 
 function similaridadeLocal(texto, candidatos, limite) {

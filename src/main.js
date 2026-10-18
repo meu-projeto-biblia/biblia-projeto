@@ -21,6 +21,8 @@ import {
   listarFavoritos,
   alternarFavorito,
   definirCorDoVersiculo,
+  listarPalavras,
+  sincronizarPalavras,
 } from './services/bibliaService.js';
 import { listarProgresso, salvarProgresso, getMeta, textoPrecisaRevalidar, marcarTextoRevalidado } from './services/localDb.js';
 import {
@@ -66,6 +68,7 @@ const estado = {
   origem: 'local',
   favoritos: new Set(),
   cores: new Map(),
+  palavras: [],
   progresso: new Map(),
   prontos: new Set(),
   busca: '',
@@ -107,6 +110,10 @@ const sheet = criarBottomSheet({
       estado.cores.delete(id);
     }
     pintarMarcaNoVersiculo(id, favorito ? cor || 'amarelo' : null);
+  },
+  // Palavra salva: mantém a Home em dia sem esperar a próxima leitura do banco.
+  onPalavraSalva: ({ registro, jaSalva }) => {
+    if (!jaSalva && registro) estado.palavras.unshift(registro);
   },
 });
 
@@ -426,6 +433,12 @@ async function carregarFavoritosEmMemoria() {
   return estado.favoritos;
 }
 
+/** Palavras (linha do tempo) em memória — a Home mostra o resumo sem consulta. */
+async function carregarPalavrasEmMemoria() {
+  estado.palavras = await listarPalavras();
+  return estado.palavras;
+}
+
 /** Pinta (ou limpa) a marca de cor do versículo na tela, sem re-render. */
 function pintarMarcaNoVersiculo(versiculoId, cor) {
   const alvo = view.querySelector(`.versiculo[data-id="${Number(versiculoId)}"]`);
@@ -471,6 +484,7 @@ function rotaAtual() {
     return { nome: 'leitor', livroId: Number(partes[1]), capitulo: Number(partes[2] || 1) };
   }
   if (partes[0] === 'favoritos') return { nome: 'favoritos' };
+  if (partes[0] === 'palavras') return { nome: 'palavras' };
   if (partes[0] === 'painel') return { nome: 'painel' };
   if (partes[0] === 'ajustes') return { nome: 'ajustes' };
   if (partes[0] === 'download') return { nome: 'ajustes', secao: 'download' };
@@ -702,8 +716,10 @@ function renderHomeView() {
     testamento: estado.testamento,
     resultadosBusca: estado.resultadosBusca,
     continuar: ultimaLeitura(),
+    palavras: estado.palavras,
     onAbrirLivro: (livro, capitulo) => abrirLivro(livro, capitulo),
     onAbrirVersiculo: (v) => irParaVersiculo(v),
+    onAbrirPalavras: () => navegar('#/palavras'),
     onBuscar: async (termo) => {
       estado.busca = termo;
       estado.resultadosBusca = termo.trim().length >= 3 ? await buscarNoTexto(termo) : null;
@@ -1119,6 +1135,80 @@ async function renderFavoritosView() {
 }
 
 // ---------------------------------------------------------------------------
+// Tela: Minhas Palavras (linha do tempo — data + Palavra lida)
+// ---------------------------------------------------------------------------
+async function renderPalavrasView() {
+  marcarTelaDesenhada('palavras');
+  definirTitulo({
+    titulo: 'Minhas Palavras',
+    subtitulo: '',
+    voltar: true,
+    onVoltar: voltarNoApp,
+  });
+
+  view.replaceChildren(el('p', { class: 'vazio' }, 'Carregando Palavras…'));
+  const palavras = await listarPalavras();
+  estado.palavras = palavras; // a Home mostra o resumo com o dado de agora
+  limpar(view);
+
+  if (!palavras.length) {
+    view.append(
+      el('div', { class: 'painel' },
+        el('p', { class: 'painel__titulo' }, 'Nenhuma Palavra ainda'),
+        el('p', { class: 'painel__texto' },
+          'Toque em qualquer versículo durante a leitura e use “✝ Palavra”. ' +
+          'Cada Palavra guarda a data em que foi lida e o texto — uma linha do tempo ' +
+          'de quando você leu cada parte. Fica no aparelho (funciona offline) e ' +
+          'sincroniza quando houver internet.'),
+        el('button', {
+          class: 'btn btn--tonal btn--full',
+          type: 'button',
+          onclick: () => navegar('#/'),
+        }, 'Voltar aos livros'),
+      ),
+    );
+    return;
+  }
+
+  view.append(el('div', { style: { display: 'flex', gap: '8px', marginBottom: '12px' } },
+    el('button', {
+      class: 'btn btn--tonal btn--small',
+      type: 'button',
+      onclick: async () => {
+        const r = await sincronizarPalavras();
+        toast(`Sincronizado · enviados ${r.enviados} · recebidos ${r.recebidos}`, 'ok');
+        renderPalavrasView();
+      },
+    }, 'Sincronizar agora'),
+  ));
+
+  const lista = el('div', { class: 'lista' });
+  palavras.forEach((p) => {
+    lista.append(
+      el('button', {
+        class: 'item-lista',
+        type: 'button',
+        onclick: async () => {
+          const livro = estado.livros.find((l) => Number(l.id) === Number(p.livro_id));
+          if (livro) {
+            await abrirLivro(livro, p.capitulo);
+            destacarVersiculo(p.versiculo_id);
+          } else {
+            toast('Faça o download deste livro para abrir o versículo', 'info');
+          }
+        },
+      },
+        el('span', { class: 'item-lista__ref' }, p.referencia || `#${p.versiculo_id}`),
+        el('span', { class: 'item-lista__texto' }, p.texto || ''),
+        el('span', { class: 'item-lista__meta' },
+          `${p.pendente ? 'aguardando sincronização · ' : ''}${formatarData(p.criado_em)}`),
+      ),
+    );
+  });
+  view.append(lista);
+}
+
+// ---------------------------------------------------------------------------
 // Tela: Ajustes (download em lotes, chaves de IA, armazenamento)
 // ---------------------------------------------------------------------------
 async function renderAjustesView() {
@@ -1321,6 +1411,11 @@ function render() {
     return;
   }
 
+  if (rota.nome === 'palavras') {
+    renderPalavrasView();
+    return;
+  }
+
   if (rota.nome === 'continuar') {
     const ultima = ultimaLeitura();
     if (ultima) {
@@ -1507,9 +1602,13 @@ function ligarEventos() {
 
   window.addEventListener('online', () => {
     sincronizarFavoritos().catch(() => null);
+    sincronizarPalavras().catch(() => null);
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') sincronizarFavoritos().catch(() => null);
+    if (document.visibilityState === 'visible') {
+      sincronizarFavoritos().catch(() => null);
+      sincronizarPalavras().catch(() => null);
+    }
   });
 
   // Atalho ★ (Favoritos) no App Bar, inserido dinamicamente no FIM da barra:
@@ -1527,6 +1626,21 @@ function ligarEventos() {
     botao.addEventListener('click', () => navegar('#/favoritos'));
     acoes.append(botao);
   }
+
+  // Atalho ✝ (Minhas Palavras) no App Bar — a linha do tempo fica sempre à
+  // mão no início do app (mesmo lugar dos favoritos). Ícone: “history”.
+  if (acoes && !document.getElementById('btn-palavras')) {
+    const botao = el('button', {
+      id: 'btn-palavras',
+      class: 'icon-btn',
+      type: 'button',
+      title: 'Minhas Palavras',
+      'aria-label': 'Minhas Palavras',
+      html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>',
+    });
+    botao.addEventListener('click', () => navegar('#/palavras'));
+    acoes.insertBefore(botao, document.getElementById('btn-favoritos'));
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1542,6 +1656,8 @@ function atualizarBotoesDeAdmin() {
   atualizarBotoesDaBarra();
   const btnFavoritos = document.getElementById('btn-favoritos');
   if (btnFavoritos) btnFavoritos.hidden = !gateLiberado;
+  const btnPalavras = document.getElementById('btn-palavras');
+  if (btnPalavras) btnPalavras.hidden = !gateLiberado;
 
   if (!temPainelLocal() && sinoTimer) {
     clearInterval(sinoTimer);
@@ -1605,6 +1721,7 @@ function prepararDadosLocais() {
         .then(() => carregarLivrosProntos()), // precisa dos livros carregados
       carregarProgresso(),
       carregarFavoritosEmMemoria(),
+      carregarPalavrasEmMemoria(),
       estadoSalvo().then((baixado) => { estado.download = baixado; }).catch(() => null),
       verificarDownload().catch(() => null),
     ]);

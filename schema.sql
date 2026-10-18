@@ -86,6 +86,24 @@ create index if not exists idx_favoritos_user on public.favoritos (user_id, cria
 create index if not exists idx_favoritos_versiculo on public.favoritos (versiculo_id);
 
 -- ---------------------------------------------------------------------------
+-- 3.1) PALAVRAS  (linha do tempo: versículo salvo com a data — “✝ Palavra”)
+--      Uma por versículo POR DIA (unique user_id+versiculo_id+dia).
+-- ---------------------------------------------------------------------------
+create table if not exists public.palavras (
+  id           uuid primary key default gen_random_uuid(),
+  user_id      uuid not null,                    -- UUID anônimo local (LocalStorage)
+  versiculo_id bigint not null
+               references public.versiculos (id) on delete cascade on update cascade,
+  referencia   text,                             -- ex.: 'João 3:16'
+  texto        text not null,                    -- a Palavra em si (texto do versículo)
+  dia          date not null default current_date,
+  criado_em    timestamptz not null default now(),
+  constraint palavras_uma_por_dia unique (user_id, versiculo_id, dia)
+);
+
+create index if not exists idx_palavras_user on public.palavras (user_id, criado_em desc);
+
+-- ---------------------------------------------------------------------------
 -- 4) REFERÊNCIAS  (cross-references, profecias cumpridas, paralelos)
 -- ---------------------------------------------------------------------------
 create table if not exists public.referencias (
@@ -303,6 +321,7 @@ grant execute on function public.rpc_textus(integer, integer, integer) to anon, 
 alter table public.livros            enable row level security;
 alter table public.versiculos        enable row level security;
 alter table public.favoritos         enable row level security;
+alter table public.palavras          enable row level security;
 alter table public.referencias       enable row level security;
 alter table public.textus_receptus   enable row level security;
 alter table public.progresso_leitura enable row level security;
@@ -331,6 +350,13 @@ create policy favoritos_por_usuario on public.favoritos
   using (user_id is not null)
   with check (user_id is not null);
 
+-- Palavras: idem, por (user_id, versiculo_id, dia).
+drop policy if exists palavras_por_usuario on public.palavras;
+create policy palavras_por_usuario on public.palavras
+  for all to anon, authenticated
+  using (user_id is not null)
+  with check (user_id is not null);
+
 -- Progresso: idem, por (user_id, livro_id).
 drop policy if exists progresso_por_usuario on public.progresso_leitura;
 create policy progresso_por_usuario on public.progresso_leitura
@@ -345,6 +371,8 @@ grant usage on schema public to anon, authenticated;
 grant select on public.livros, public.versiculos, public.referencias, public.textus_receptus
   to anon, authenticated;
 grant select, insert, update, delete on public.favoritos, public.progresso_leitura
+  to anon, authenticated;
+grant select, insert, update, delete on public.palavras
   to anon, authenticated;
 grant usage, select on all sequences in schema public to anon, authenticated;
 
