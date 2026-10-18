@@ -356,10 +356,14 @@ export async function favoritosPendentes() {
 
 // ---------------------------------------------------------------------------
 // Palavras — linha do tempo (versículo salvo com a data; local primeiro)
+// Remoção: o registro não é apagado na hora quando não há rede — fica com
+// `removida: true, pendente: true` (tombstone). Ele some das listas na hora e o
+// `sincronizarPalavras()` apaga de vez no aparelho e no servidor quando houver
+// rede (sem isto a linha apagada offline “ressuscitaria” na primeira sincronia).
 // ---------------------------------------------------------------------------
 export async function listarPalavras() {
   const lista = await getAll(STORES.palavras);
-  return lista.sort((a, b) => (b.criado_em || 0) - (a.criado_em || 0));
+  return lista.filter((p) => !p.removida).sort((a, b) => (b.criado_em || 0) - (a.criado_em || 0));
 }
 
 export async function salvarPalavraLocal(palavra) {
@@ -372,7 +376,12 @@ export async function salvarPalavraLocal(palavra) {
 
 export async function palavrasPendentes() {
   const lista = await getAll(STORES.palavras);
-  return lista.filter((p) => p.pendente);
+  return lista.filter((p) => p.pendente && !p.removida);
+}
+
+export async function palavrasRemovidasPendentes() {
+  const lista = await getAll(STORES.palavras);
+  return lista.filter((p) => p.removida && p.pendente);
 }
 
 // ---------------------------------------------------------------------------

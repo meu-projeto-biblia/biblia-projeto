@@ -111,9 +111,14 @@ const sheet = criarBottomSheet({
     }
     pintarMarcaNoVersiculo(id, favorito ? cor || 'amarelo' : null);
   },
-  // Palavra salva: mantém a Home em dia sem esperar a próxima leitura do banco.
-  onPalavraSalva: ({ registro, jaSalva }) => {
-    if (!jaSalva && registro) estado.palavras.unshift(registro);
+  // Palavra salva/removida: mantém a Home em dia sem esperar a próxima leitura do banco.
+  onPalavraSalva: ({ salva, registro }) => {
+    if (!registro) return;
+    if (!salva) {
+      estado.palavras = estado.palavras.filter((p) => p.chave !== registro.chave);
+    } else {
+      estado.palavras = [registro, ...estado.palavras.filter((p) => p.chave !== registro.chave)];
+    }
   },
 });
 

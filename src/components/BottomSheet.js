@@ -31,7 +31,8 @@ import {
   buscarTextus,
   buscarReferencias,
   listarFavoritos,
-  salvarPalavra,
+  alternarPalavra,
+  palavraDeHoje,
 } from '../services/bibliaService.js';
 import { enviarRequisicaoEstudo } from '../services/aiService.js';
 import { getUserId } from '../utils/device.js';
@@ -64,6 +65,13 @@ const CORES = [
  *   anexarAcoesExtras: Function, usuarioAnonimo: string
  * }}
  */
+/** Pinta o botão “✝ Palavra” conforme o estado (Salva ⇄ Palavra) — inclusive no estado inicial. */
+function marcarPalavra(botao, salva) {
+  botao.dataset.ativo = String(salva);
+  const rotulo = botao.querySelector('.acao__rotulo');
+  if (rotulo) rotulo.textContent = salva ? 'Salva' : 'Palavra';
+}
+
 export function criarBottomSheet({
   voltarNoHistorico,
   onAbrirVersiculo,
@@ -306,28 +314,28 @@ export function criarBottomSheet({
       }),
     );
 
-    // ✝ Palavra — salva o versículo na linha do tempo (data + texto).
-    // Regra do dono: é uma linha do tempo de quando a Palavra foi lida —
-    // uma por versículo POR DIA (salvar de novo no mesmo dia não duplica).
-    grade.append(
-      botaoAcao('✝', 'Palavra', async (botao) => {
-        try {
-          const resultado = await salvarPalavra(versiculo, referencia);
-          botao.dataset.ativo = 'true';
-          const rotulo = botao.querySelector('.acao__rotulo');
-          if (rotulo) rotulo.textContent = 'Salva';
-          onPalavraSalva?.(resultado);
-          toast(
-            resultado.jaSalva
-              ? `Palavra já salva hoje · ${referencia}`
-              : `Palavra salva · ${referencia}`,
-            resultado.jaSalva ? 'info' : 'ok',
-          );
-        } catch (erro) {
-          toast(`Não foi possível salvar a Palavra: ${erro?.message || erro}`, 'erro');
-        }
-      }),
-    );
+    // ✝ Palavra — salva/REMOVE o versículo na linha do tempo (data + texto).
+    // Regra do dono: uma por versículo POR DIA — clicar de novo REMOVE.
+    const botaoPalavra = botaoAcao('✝', 'Palavra', async (botao) => {
+      try {
+        const resultado = await alternarPalavra(versiculo, referencia);
+        marcarPalavra(botao, resultado.salva);
+        onPalavraSalva?.(resultado);
+        toast(
+          resultado.salva ? `Palavra salva · ${referencia}` : `Palavra removida · ${referencia}`,
+          resultado.salva ? 'ok' : 'info',
+        );
+      } catch (erro) {
+        toast(`Não foi possível salvar a Palavra: ${erro?.message || erro}`, 'erro');
+      }
+    });
+    grade.append(botaoPalavra);
+    // Estado inicial: se a Palavra de hoje já existe, o botão já nasce “Salva”.
+    palavraDeHoje(versiculo.id)
+      .then((registro) => {
+        if (registro) marcarPalavra(botaoPalavra, true);
+      })
+      .catch(() => null);
 
     // ✨ Estudar — IA com rotação de chaves e failover automático
     grade.append(botaoAcao('✨', 'Estudar', () => abrirEstudo(versiculo, referencia)));

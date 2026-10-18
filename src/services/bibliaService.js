@@ -29,6 +29,7 @@ import {
   favoritosPendentes,
   salvarPalavraLocal,
   palavrasPendentes,
+  palavrasRemovidasPendentes,
   listarPalavras,
   getProgresso,
   salvarProgresso,
@@ -435,22 +436,50 @@ function diaLocal(ts = Date.now()) {
   return `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`;
 }
 
+/** A Palavra de HOJE deste versículo (registro local) — ou null. Estado inicial da gaveta. */
+export async function palavraDeHoje(versiculoId) {
+  const chave = `${getUserId()}:${versiculoId}:${diaLocal()}`;
+  const registro = await get(STORES.palavras, chave);
+  return registro && !registro.removida ? registro : null;
+}
+
 /**
- * Salva o versículo como “Palavra” na linha do tempo (data + texto).
+ * Alterna a Palavra deste versículo HOJE: salva (data + texto) ou REMOVE —
+ * clicar de novo desfaz (pedido do dono).
  *
- * Regra: UMA Palavra por versículo POR DIA — toque repetido no mesmo dia não
- * duplica (devolve `jaSalva: true`); ler noutro dia cria um novo item, de
- * propósito (é a linha do tempo de quando a pessoa leu aquela parte).
+ * Regra: UMA Palavra por versículo POR DIA — remover e clicar de novo no mesmo
+ * dia volta a salvar; ler noutro dia cria um novo item, de propósito (é a
+ * linha do tempo de quando a pessoa leu aquela parte).
  *
- * @returns {Promise<{salva:boolean, jaSalva:boolean, registro:object}>}
+ * @returns {Promise<{salva:boolean, registro:object}>}
  */
-export async function salvarPalavra(versiculo, referencia) {
+export async function alternarPalavra(versiculo, referencia) {
   const userId = getUserId();
   const dia = diaLocal();
   const chave = `${userId}:${versiculo.id}:${dia}`;
   const existente = await get(STORES.palavras, chave);
-  if (existente) return { salva: false, jaSalva: true, registro: existente };
 
+  // ---- Clique de novo = REMOVER ----
+  if (existente && !existente.removida) {
+    // Tombstone: some das listas na hora; com rede apaga de vez no aparelho e no
+    // servidor — sem rede, o `sincronizarPalavras()` termina o recado depois
+    // (sem isto a linha removida “ressuscitaria” na próxima sincronia).
+    await put(STORES.palavras, { ...existente, removida: true, pendente: true });
+    if (supabaseConfigurado && navigator.onLine) {
+      const { error } = await query((sb) =>
+        sb
+          .from('palavras')
+          .delete()
+          .eq('user_id', userId)
+          .eq('versiculo_id', versiculo.id)
+          .eq('dia', dia),
+      );
+      if (!error) await del(STORES.palavras, chave);
+    }
+    return { salva: false, registro: existente };
+  }
+
+  // ---- Clique normal = SALVAR (cobre também re-salvar após remover) ----
   const registro = {
     chave,
     user_id: userId,
@@ -481,7 +510,7 @@ export async function salvarPalavra(versiculo, referencia) {
     );
     if (!error) await put(STORES.palavras, { ...registro, pendente: false });
   }
-  return { salva: true, jaSalva: false, registro };
+  return { salva: true, registro };
 }
 
 /** Reenvia Palavras pendentes e puxa as do servidor (mesmo padrão dos favoritos). */
@@ -513,6 +542,24 @@ export async function sincronizarPalavras() {
     }
   }
 
+  // Remoções feitas offline: apaga no servidor; dando certo, some de vez no aparelho.
+  const removidas = await palavrasRemovidasPendentes();
+  for (const p of removidas) {
+    const { error } = await query((sb) =>
+      sb
+        .from('palavras')
+        .delete()
+        .eq('user_id', p.user_id)
+        .eq('versiculo_id', p.versiculo_id)
+        .eq('dia', p.dia),
+    );
+    if (!error) await del(STORES.palavras, p.chave);
+  }
+
+  // Pull — pulando o que ainda não subiu de remoção (evita “ressurreição”).
+  const bloqueadas = new Set(
+    (await palavrasRemovidasPendentes()).map((p) => p.chave),
+  );
   const { data } = await query((sb) =>
     sb
       .from('palavras')
@@ -520,19 +567,21 @@ export async function sincronizarPalavras() {
       .eq('user_id', userId),
   );
   if (data?.length) {
-    const locais = data.map((p) => ({
-      chave: `${userId}:${p.versiculo_id}:${p.dia}`,
-      user_id: userId,
-      versiculo_id: p.versiculo_id,
-      livro_id: p.versiculos?.livro_id,
-      capitulo: p.versiculos?.capitulo,
-      numero: p.versiculos?.versiculo,
-      referencia: p.referencia,
-      texto: p.texto,
-      dia: p.dia,
-      criado_em: p.criado_em ? Date.parse(p.criado_em) : Date.now(),
-      pendente: false,
-    }));
+    const locais = data
+      .filter((p) => !bloqueadas.has(`${userId}:${p.versiculo_id}:${p.dia}`))
+      .map((p) => ({
+        chave: `${userId}:${p.versiculo_id}:${p.dia}`,
+        user_id: userId,
+        versiculo_id: p.versiculo_id,
+        livro_id: p.versiculos?.livro_id,
+        capitulo: p.versiculos?.capitulo,
+        numero: p.versiculos?.versiculo,
+        referencia: p.referencia,
+        texto: p.texto,
+        dia: p.dia,
+        criado_em: p.criado_em ? Date.parse(p.criado_em) : Date.now(),
+        pendente: false,
+      }));
     await putEmLotes(STORES.palavras, locais, { tamanhoLote: 100 });
   }
   return { enviados, recebidos: data?.length || 0 };
