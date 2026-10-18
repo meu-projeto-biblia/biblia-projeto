@@ -486,61 +486,62 @@ export function criarBottomSheet({
 
   // ------------------------------------------------------------------ estudar
   /**
-   * Painel de estudo (IA): monta a pergunta, dispara o failover e mostra o rastro.
-   * Por quê o rastro em linguagem simples: a resposta pode passar por tentativas
-   * (⏳/🔁/✅) e quem lê não precisa ver nome de chave, modelo ou “failover” —
-   * esses detalhes ficam em Ajustes → Configurações técnicas.
+   * Painel de estudo (IA): dispara a consulta com a pergunta PADRÃO já ao abrir
+   * (pedido do dono — nada de tela “Consultando…” que não consulta) e mantém o
+   * campo + “Perguntar” só para quem quiser ajustar a pergunta e pedir de novo.
+   * O rastro em linguagem simples mostra o progresso REAL (⏳/🔁/✅): a resposta
+   * pode passar por tentativas e quem lê não precisa ver nome de chave, modelo
+   * ou “failover” — esses detalhes ficam em Ajustes → Configurações técnicas.
    */
   async function abrirEstudo(versiculo, referencia) {
     const perguntaPadrao = `Explique ${referencia} em profundidade, destacando contexto e aplicação.`;
     limpar(corpo);
     gaveta.mostrarSubTela(); // sub-tela: o “voltar” devolve as opções antes de fechar
 
-    const estado = el('div', { class: 'estudo' },
-      el('span', { class: 'estudo__badge' }, 'Consultando…'),
-      el('div', { class: 'estudo__texto' }, 'Só um instante — preparando a resposta…'),
-    );
+    // Só a resposta de verdade entra aqui — o progresso real fica no `rastro`.
+    const estado = el('div', { class: 'estudo' });
     const rastro = el('div', { class: 'estudo__badge', style: { marginTop: '10px' } });
     const campoTexto = el('textarea', { id: 'pergunta-estudo', rows: '2' }, perguntaPadrao);
+
+    // Caminho ÚNICO da consulta — usado pela pesquisa automática (ao abrir) e
+    // pelo “Perguntar” (quando a pessoa ajusta a pergunta e pede de novo).
+    const executar = async (pergunta) => {
+      botaoPerguntar.disabled = true;
+      const resposta = await enviarRequisicaoEstudo({
+        pergunta,
+        contexto: `${referencia} — ${versiculo.texto}`,
+        // Textos para o USUÁRIO: nada de nome de chave, modelo ou “failover”
+        // (isso tudo aparece em Ajustes → Configurações técnicas → chaves/log).
+        onTentativa: ({ tipo }) => {
+          const texto =
+            tipo === 'tentando' ? '⏳ Consultando…'
+              : tipo === 'repetindo' ? '🔁 Tentando mais uma vez…'
+                : tipo === 'sucesso' ? '✅ Pronto'
+                  : '⌛ Tentando outra opção…';
+          rastro.textContent = texto;
+          rastro.dataset.ativo = String(tipo === 'sucesso');
+        },
+      });
+      const detalhe =
+        resposta.origem === 'cache'
+          ? 'Resposta salva no aparelho'
+          : resposta.origem === 'offline'
+            ? 'Resposta feita no aparelho'
+            : `Respondido em ${(Math.max(resposta.ms, 0) / 1000).toFixed(1).replace('.', ',')} s`;
+      estado.replaceChildren(
+        el('span', { class: 'estudo__badge' }, detalhe),
+        el('div', { class: 'estudo__texto', html: markdownSimples(resposta.resposta) }),
+      );
+      rastro.textContent = resposta.origem === 'offline'
+        ? 'Sem conexão agora — resposta gerada no aparelho.'
+        : '';
+      botaoPerguntar.disabled = false;
+    };
 
     const botaoPerguntar = el('button', {
       class: 'btn btn--filled btn--full',
       type: 'button',
-      onclick: async (evento) => {
-        const pergunta = campoTexto.value || perguntaPadrao;
-        evento.target.disabled = true;
-        evento.target.textContent = 'Consultando…';
-        const resposta = await enviarRequisicaoEstudo({
-          pergunta,
-          contexto: `${referencia} — ${versiculo.texto}`,
-          // Textos para o USUÁRIO: nada de nome de chave, modelo ou “failover”
-          // (isso tudo aparece em Ajustes → Configurações técnicas → chaves/log).
-          onTentativa: ({ tipo }) => {
-            const texto =
-              tipo === 'tentando' ? '⏳ Consultando…'
-                : tipo === 'repetindo' ? '🔁 Tentando mais uma vez…'
-                  : tipo === 'sucesso' ? '✅ Pronto'
-                    : '⌛ Tentando outra opção…';
-            rastro.textContent = texto;
-            rastro.dataset.ativo = String(tipo === 'sucesso');
-          },
-        });
-        const detalhe =
-          resposta.origem === 'cache'
-            ? 'Resposta salva no aparelho'
-            : resposta.origem === 'offline'
-              ? 'Resposta feita no aparelho'
-              : `Respondido em ${(Math.max(resposta.ms, 0) / 1000).toFixed(1).replace('.', ',')} s`;
-        estado.replaceChildren(
-          el('span', { class: 'estudo__badge' }, detalhe),
-          el('div', { class: 'estudo__texto', html: markdownSimples(resposta.resposta) }),
-        );
-        rastro.textContent = resposta.origem === 'offline'
-          ? 'Sem conexão agora — resposta gerada no aparelho.'
-          : '';
-        evento.target.disabled = false;
-        evento.target.textContent = 'Perguntar de novo';
-      },
+      onclick: () => executar(campoTexto.value || perguntaPadrao),
     }, 'Perguntar');
 
     corpo.append(
@@ -552,6 +553,9 @@ export function criarBottomSheet({
         botaoPerguntar,
       ),
     );
+
+    // Tocar em “Estudar” já pesquisa — o “Perguntar” fica para ajustes.
+    await executar(perguntaPadrao);
   }
 
   // ------------------------------------------------------------- linha “Cor”
