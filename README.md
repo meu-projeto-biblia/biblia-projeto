@@ -788,7 +788,7 @@ npm run deploy:render -- --dry-run # mostra o payload do Render sem chamar a API
 | Supabase | `livros=66 · versiculos=31105 · pericopes=1935 · referencias=344739 · textus_receptus=7958` |
 | Nomenclatura | idêntica à diretriz (`abreviacao`, `total_capitulos`, `versiculo`, `versiculo_origem_id`, `versiculo_destino_id`, `texto_grego`) |
 | App | IndexedDB **v3** (store `palavras`) · SW com 17 precaches · Modo Kindle, swipe, seletor de capítulos, gaveta com 6 ações (inclui **✝ Palavra**) · Home em **grade/lista** · **instalar app → conteúdo offline** (Ajustes) |
-| Qualidade | `check` 50 arquivos · `test:navegacao` 148 · `test:importador` 17 · `verificar:dados` íntegro · deploy `live` |
+| Qualidade | `check` 47 arquivos · `test:navegacao` 148 · `test:importador` 17 · `verificar:dados` íntegro · deploy `live` |
 
 ### 12.3 Comandos do dia a dia
 
