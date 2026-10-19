@@ -165,6 +165,13 @@ button.capitulo__posicao[aria-expanded="true"] {
 }
 .grade-capitulos button[data-lido="true"]:not([data-atual="true"]) {
   border-color: var(--md-primary);
+  color: var(--md-primary);
+  background: color-mix(in srgb, var(--md-primary) 12%, var(--md-surface-2));
+}
+.grade-capitulos button[data-lido="true"]::after {
+  content: "✓";
+  margin-left: 3px;
+  font-size: 0.72em;
 }
 
 /* ---------- Temas da LEITURA: dia · noite · kindle (escolhidos na própria tela)

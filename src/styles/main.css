@@ -442,6 +442,22 @@ a { color: var(--md-primary); }
   font-size: 0.88rem;
   color: var(--md-on-surface-variant);
 }
+/* ✓ dos capítulos já marcados como lidos (marcação manual e reversível). */
+.sumario__lido {
+  flex: none;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--md-primary) 18%, transparent);
+  color: var(--md-primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+}
 .sumario__linha[data-atual="true"] .sumario__numero { color: var(--md-primary); }
 .sumario__linha[data-atual="true"] .sumario__texto { color: var(--md-primary); font-weight: 600; }
 .sumario__seta {

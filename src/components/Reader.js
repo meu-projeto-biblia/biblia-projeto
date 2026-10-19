@@ -132,11 +132,13 @@ export function renderReader(container, props) {
   // Grade de capítulos (abre pelo botão do meio: “12 / 150”)
   const grade = el('div', { class: 'grade-capitulos', hidden: true });
   for (let n = 1; n <= Number(livro.total_capitulos); n += 1) {
+    const capituloLido = concluidos.has(n);
     grade.append(
       el('button', {
         type: 'button',
-        dataset: { atual: String(n === Number(capitulo)), lido: String(concluidos.has(n)) },
-        'aria-label': `Ir para o capítulo ${n}`,
+        dataset: { atual: String(n === Number(capitulo)), lido: String(capituloLido) },
+        'aria-label': `Ir para o capítulo ${n}${capituloLido ? ' — lido' : ''}`,
+        title: capituloLido ? `Capítulo ${n} — lido` : `Capítulo ${n}`,
         onclick: () => {
           grade.hidden = true;
           botaoPosicao.setAttribute('aria-expanded', 'false');
@@ -178,7 +180,12 @@ export function renderReader(container, props) {
   const alternarLido = () => {
     lido = !lido;
     atualizarBotaoLido();
-    grade.querySelector('[data-atual="true"]')?.setAttribute('data-lido', String(lido));
+    const botaoAtual = grade.querySelector('[data-atual="true"]');
+    if (botaoAtual) {
+      botaoAtual.setAttribute('data-lido', String(lido));
+      botaoAtual.setAttribute('aria-label', `Ir para o capítulo ${capitulo}${lido ? ' — lido' : ''}`);
+      botaoAtual.title = lido ? `Capítulo ${capitulo} — lido` : `Capítulo ${capitulo}`;
+    }
     if (lido) onCapituloConcluido?.();
     else onCapituloDesmarcado?.();
   };

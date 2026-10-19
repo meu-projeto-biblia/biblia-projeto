@@ -296,10 +296,52 @@ function aplicarTemaDeLeituraNaTela() {
 // em cada título pula direto para o versículo onde ele começa.
 // ---------------------------------------------------------------------------
 let sumarioAberto = null;
+let sumarioEntradaNoHistorico = false; // o painel empilhou uma entrada própria?
+let sumarioPedindoFechamento = false; // ✕/Esc já pediu a volta (ignora repetidos)
+let sumarioFocoAnterior = null;
 
-function fecharSumario() {
-  sumarioAberto?.remove?.();
+/**
+ * Fecha o painel do sumário.
+ *
+ * Por quê passa pelo histórico: o painel empilha uma entrada ao abrir. Sem
+ * consumi-la, o “voltar” seguinte andaria no histórico com o painel já fechado
+ * (o toque parecia “não fazer nada” e podia cair na Home).
+ *
+ * @param {{ viaHistorico?: boolean, semVoltarNoHistorico?: boolean }} opcoes
+ *   viaHistorico=true         → quem fechou foi o popstate (a entrada já foi usada).
+ *   semVoltarNoHistorico=true → outra navegação vai SUBSTITUIR a entrada do painel.
+ * @returns {boolean} true quando tratou o fechamento.
+ */
+function fecharSumario({ viaHistorico = false, semVoltarNoHistorico = false } = {}) {
+  if (!sumarioAberto) return false;
+  if (viaHistorico || semVoltarNoHistorico || !sumarioEntradaNoHistorico) {
+    fecharSumarioDeFato();
+    return true;
+  }
+  if (sumarioPedindoFechamento) return true; // já pediu: ignora o toque repetido
+  sumarioPedindoFechamento = true;
+  // Caminho seguro: com a trilha no fim, fecha direto; com entrada acima da
+  // base, pede a volta e o popstate conclui (o app nunca é fechado aqui).
+  voltarNoHistorico({
+    aoAcabar: () => {
+      sumarioPedindoFechamento = false;
+      fecharSumarioDeFato();
+    },
+  });
+  return true;
+}
+
+/** Remove o painel de fato (parte comum de TODO fechamento). */
+function fecharSumarioDeFato() {
+  const painel = sumarioAberto;
   sumarioAberto = null;
+  sumarioEntradaNoHistorico = false;
+  sumarioPedindoFechamento = false;
+  painel?.remove?.();
+  if (sumarioFocoAnterior?.isConnected) {
+    try { sumarioFocoAnterior.focus({ preventScroll: true }); } catch { /* segue */ }
+  }
+  sumarioFocoAnterior = null;
 }
 
 /** Vai direto à perícope de um título (capítulo + versículo onde ele começa). */
@@ -326,6 +368,13 @@ async function abrirSumario() {
   const livro = estado.livro;
   if (!livro || sumarioAberto) return;
 
+  // Capítulos já marcados como lidos (marcação manual, reversível) — o painel
+  // mostra o ✓ ao lado de cada um, a partir da mesma fonte da barra da Home.
+  const lidos = new Set(
+    (estado.progresso.get(Number(livro.id))?.capitulos_concluidos || []).map(Number),
+  );
+
+  sumarioFocoAnterior = document.activeElement;
   const lista = el('ol', { class: 'sumario__lista' });
   const painel = el('div', {
     class: 'sumario',
@@ -358,6 +407,15 @@ async function abrirSumario() {
   sumarioAberto = painel;
   painel.focus?.();
 
+  // Entrada própria no histórico: o “voltar” do sistema fecha SÓ o sumário e
+  // mantém a pessoa na leitura (antes, o popstate caía na tela inicial).
+  try {
+    history.pushState({ biblia: 'sumario' }, '', location.hash || '#/');
+    sumarioEntradaNoHistorico = true;
+  } catch {
+    sumarioEntradaNoHistorico = false;
+  }
+
   lista.append(el('li', { class: 'sumario__vazio' }, 'Carregando capítulos…'));
   let capitulos = [];
   try {
@@ -377,20 +435,34 @@ async function abrirSumario() {
   capitulos.forEach(({ capitulo, titulos }) => {
     const [principal, ...extras] = titulos;
     if (titulos.length) algumTitulo = true;
+    const capituloLido = lidos.has(Number(capitulo));
 
     const botaoCapitulo = el('button', {
       class: 'sumario__capitulo',
       type: 'button',
+      'aria-label': `Capítulo ${capitulo}${capituloLido ? ' — lido' : ''}${principal ? `: ${principal.texto}` : ''}`,
       title: principal
         ? `Ir para ${livro.nome} ${capitulo} — ${principal.texto}`
         : `Ir para ${livro.nome} ${capitulo}`,
       onclick: () => {
-        fecharSumario();
-        irParaCapituloNumero(capitulo);
+        if (sumarioPedindoFechamento) return; // ✕/voltar a caminho: não navega por baixo
+        // Mesmo capítulo: só fecha (pelo caminho seguro do histórico).
+        // Outro capítulo: a rota nova SUBSTITUI a entrada do sumário (o
+        // “voltar” cai no capítulo de onde o painel foi aberto).
+        const mesmoCapitulo = Number(capitulo) === Number(estado.capitulo);
+        fecharSumario({ semVoltarNoHistorico: !mesmoCapitulo });
+        if (!mesmoCapitulo) irParaCapituloNumero(capitulo);
       },
     },
       el('span', { class: 'sumario__numero' }, String(capitulo)),
       principal ? el('span', { class: 'sumario__texto' }, principal.texto) : null,
+      capituloLido
+        ? el('span', {
+            class: 'sumario__lido',
+            'aria-hidden': 'true',
+            title: 'Capítulo lido',
+          }, '✓')
+        : null,
     );
 
     const linha = el('div', {
@@ -422,8 +494,10 @@ async function abrirSumario() {
             type: 'button',
             title: `Ir para ${livro.nome} ${capitulo}:${titulo.numero}`,
             onclick: () => {
-              fecharSumario();
-              irParaPericope(capitulo, titulo.numero);
+              if (sumarioPedindoFechamento) return; // ✕/voltar a caminho: não navega por baixo
+              const mesmoCapitulo = Number(capitulo) === Number(estado.capitulo);
+              fecharSumario({ semVoltarNoHistorico: !mesmoCapitulo });
+              irParaPericope(capitulo, titulo.numero).catch(() => null);
             },
           }, titulo.texto),
         )),
@@ -675,8 +749,16 @@ const nav = criarNavegacao({
 // Toda a decisão mora em `src/utils/gavetaEstado.js` (com testes na §12 do
 // `npm run test:navegacao`); aqui só ligamos a navegação à gaveta.
 nav.registrarCamada({
-  fechar: () => Boolean(sheet.voltarUmPasso?.()),
-  fecharViaHistorico: () => sheet.fecharPeloSistema?.() === true,
+  // O sumário (tela cheia) fica por cima da leitura: participa do “voltar”
+  // antes da gaveta. Os dois nunca estão abertos ao mesmo tempo.
+  fechar: () => {
+    if (sumarioAberto) return fecharSumario();
+    return Boolean(sheet.voltarUmPasso?.());
+  },
+  fecharViaHistorico: () => {
+    if (sumarioAberto) return fecharSumario({ viaHistorico: true });
+    return sheet.fecharPeloSistema?.() === true;
+  },
 });
 
 const navegar = (hash, opcoes) => nav.ir(hash, opcoes);
@@ -1517,7 +1599,7 @@ function render() {
   atualizarBotoesDaBarra();
   aplicarRecargaPendente(); // atualização que esperou a leitura terminar
   fecharMenuTemaLeitura(); // trocar de tela fecha o menu dos temas
-  fecharSumario(); // ... e o sumário do livro (voltar do sistema não deixa painel órfão)
+  fecharSumario({ semVoltarNoHistorico: true }); // ... e o sumário (render não mexe no histórico)
 
   // Portaria: enquanto este aparelho não estiver liberado, nada do app
   // aparece — exceto a rota #/painel, para o dono entrar e liberar aparelhos.
