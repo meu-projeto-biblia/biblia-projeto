@@ -2,10 +2,12 @@
  * ============================================================================
  *  BottomSheet.js — gaveta inferior acionada ao tocar no versículo (Etapa 6)
  *
- *  Ações: ★ Favoritar (UUID local) · ✝ Palavra (linha do tempo) ·
+ *  Ações do versículo: ★ Favoritar (UUID local) · ✝ Palavra (linha do tempo) ·
  *  ✨ Estudar (aiService com failover) ·
  *  ⚖ Similaridade (Textus Receptus / pg_trgm) · 🔗 Referências · ⧉ Copiar
  *  + linha “Cor”: marca o versículo (favorito com cor — paleta do schema).
+ *  Título de perícope: a gaveta abre só com “✝ Palavra” (o título vira uma
+ *  Palavra própria, ancorada no versículo onde ele começa).
  *
  *  ---------------------------------------------------------------------------
  *  QUEM FAZ O QUÊ (a regra que evita “consertar um e quebrar o outro”)
@@ -32,6 +34,7 @@ import {
   buscarReferencias,
   listarFavoritos,
   alternarPalavra,
+  alternarPalavraTitulo,
   palavraDeHoje,
 } from '../services/bibliaService.js';
 import { enviarRequisicaoEstudo } from '../services/aiService.js';
@@ -101,17 +104,25 @@ export function criarBottomSheet({
 
   // ------------------------------------------------------------ abrir / fechar
   /**
-   * Abre a gaveta para um versículo.
+   * Abre a gaveta para um versículo — ou para um TÍTULO de perícope
+   * (`tipo: 'titulo'`, com a única ação de salvar como Palavra).
    * Por quê empilha entrada no histórico: sem ela, o “voltar” do Android sairia
    * do app em vez de fechar a gaveta (bug antigo, item 36 do README).
    * Por quê `gaveta.abrir()` sempre zera a vista: a gaveta reabre nas OPÇÕES —
    * ninguém quer cair no meio das referências do versículo anterior.
    */
-  function abrir({ versiculo, referencia }) {
-    contexto = { versiculo, referencia };
-    titulo.textContent = referencia || 'Versículo';
-    const texto = versiculo?.texto || '';
-    subtitulo.textContent = texto.slice(0, 90) + (texto.length > 90 ? '…' : '');
+  function abrir({ versiculo, referencia, tipo = 'versiculo' }) {
+    contexto = { versiculo, referencia, tipo };
+    if (tipo === 'titulo') {
+      // O título em si vira o cabeçalho da gaveta; a referência (versículo onde
+      // ele começa) fica embaixo, pequena.
+      titulo.textContent = versiculo?.titulo_subtitulo || 'Título';
+      subtitulo.textContent = `Título · ${referencia || ''}`;
+    } else {
+      titulo.textContent = referencia || 'Versículo';
+      const texto = versiculo?.texto || '';
+      subtitulo.textContent = texto.slice(0, 90) + (texto.length > 90 ? '…' : '');
+    }
     backdrop.hidden = false;
     sheet.hidden = false;
     requestAnimationFrame(() => {
@@ -284,10 +295,40 @@ export function criarBottomSheet({
   function renderizarConteudo() {
     gaveta.mostrarAcoes(); // desenhar o conteúdo padrão = estar nas OPÇÕES
     limpar(corpo);
-    const { versiculo, referencia } = contexto || {};
+    const { versiculo, referencia, tipo } = contexto || {};
     if (!versiculo) return;
 
     const grade = el('div', { class: 'acoes-grade' });
+
+    // Título de perícope: a única ação é salvá-lo como Palavra. Favoritar,
+    // estudar, similaridade e copiar continuam sendo do VERSÍCULO (o título
+    // não é um versículo) — por isso a gaveta do título é enxuta.
+    if (tipo === 'titulo') {
+      const botaoPalavra = botaoAcao('✝', 'Palavra', async (botao) => {
+        try {
+          const resultado = await alternarPalavraTitulo(versiculo, referencia);
+          marcarPalavra(botao, resultado.salva);
+          onPalavraSalva?.(resultado);
+          toast(
+            resultado.salva
+              ? `Título salvo como Palavra · ${referencia}`
+              : `Título removido das Palavras · ${referencia}`,
+            resultado.salva ? 'ok' : 'info',
+          );
+        } catch (erro) {
+          toast(`Não foi possível salvar a Palavra: ${erro?.message || erro}`, 'erro');
+        }
+      });
+      grade.append(botaoPalavra);
+      // Estado inicial: o título já salvo hoje nasce com o botão “Salva”.
+      palavraDeHoje(versiculo.id, 'titulo')
+        .then((registro) => {
+          if (registro) marcarPalavra(botaoPalavra, true);
+        })
+        .catch(() => null);
+      corpo.append(grade);
+      return;
+    }
 
     // ★ Favoritar — usa o UUID anônimo local (Etapa 2.2 / 6.1)
     grade.append(

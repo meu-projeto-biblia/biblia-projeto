@@ -1083,6 +1083,8 @@ async function renderLeitor() {
     cores: estado.cores,
     capitulosConcluidos: Array.isArray(progresso?.capitulos_concluidos) ? progresso.capitulos_concluidos : [],
     onTapVersiculo: (versiculo, referencia) => sheet.abrir({ versiculo, referencia }),
+    // Título de perícope: gaveta enxuta, só com “✝ Palavra”.
+    onTapTitulo: (versiculo, referencia) => sheet.abrir({ versiculo, referencia, tipo: 'titulo' }),
     onCapituloConcluido: () => concluirCapitulo(),
     onCapituloDesmarcado: () => desmarcarCapitulo(),
     onMudarCapitulo: (delta) => irCapitulo(delta),

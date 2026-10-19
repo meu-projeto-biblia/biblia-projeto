@@ -504,27 +504,36 @@ function diaLocal(ts = Date.now()) {
   return `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`;
 }
 
-/** A Palavra de HOJE deste versículo (registro local) — ou null. Estado inicial da gaveta. */
-export async function palavraDeHoje(versiculoId) {
-  const chave = `${getUserId()}:${versiculoId}:${diaLocal()}`;
+/** Chave local da Palavra no dia. Versículos mantêm o formato antigo
+ *  (`user:versiculo:dia`); títulos usam prefixo próprio para poderem coexistir
+ *  com a Palavra do versículo de onde o título veio. */
+function chaveDaPalavra(userId, versiculoId, dia, tipo = 'versiculo') {
+  return tipo === 'titulo'
+    ? `${userId}:titulo:${versiculoId}:${dia}`
+    : `${userId}:${versiculoId}:${dia}`;
+}
+
+/** A Palavra de HOJE deste versículo/título (registro local) — ou null. */
+export async function palavraDeHoje(versiculoId, tipo = 'versiculo') {
+  const chave = chaveDaPalavra(getUserId(), versiculoId, diaLocal(), tipo);
   const registro = await get(STORES.palavras, chave);
   return registro && !registro.removida ? registro : null;
 }
 
 /**
- * Alterna a Palavra deste versículo HOJE: salva (data + texto) ou REMOVE —
- * clicar de novo desfaz (pedido do dono).
+ * Alterna a Palavra (do versículo OU do título de perícope) HOJE: salva
+ * (data + texto) ou REMOVE — clicar de novo desfaz.
  *
- * Regra: UMA Palavra por versículo POR DIA — remover e clicar de novo no mesmo
- * dia volta a salvar; ler noutro dia cria um novo item, de propósito (é a
+ * Regra: UMA Palavra por versículo/título POR DIA — remover e clicar de novo no
+ * mesmo dia volta a salvar; ler noutro dia cria um novo item, de propósito (é a
  * linha do tempo de quando a pessoa leu aquela parte).
  *
  * @returns {Promise<{salva:boolean, registro:object}>}
  */
-export async function alternarPalavra(versiculo, referencia) {
+async function alternarPalavraPorTipo(versiculo, referencia, tipo, texto) {
   const userId = getUserId();
   const dia = diaLocal();
-  const chave = `${userId}:${versiculo.id}:${dia}`;
+  const chave = chaveDaPalavra(userId, versiculo.id, dia, tipo);
   const existente = await get(STORES.palavras, chave);
 
   // ---- Clique de novo = REMOVER ----
@@ -540,6 +549,7 @@ export async function alternarPalavra(versiculo, referencia) {
           .delete()
           .eq('user_id', userId)
           .eq('versiculo_id', versiculo.id)
+          .eq('tipo', tipo)
           .eq('dia', dia),
       );
       if (!error) await del(STORES.palavras, chave);
@@ -552,11 +562,12 @@ export async function alternarPalavra(versiculo, referencia) {
     chave,
     user_id: userId,
     versiculo_id: versiculo.id,
+    tipo,
     livro_id: versiculo.livro_id,
     capitulo: versiculo.capitulo,
     numero: versiculo.numero,
     referencia,
-    texto: versiculo.texto,
+    texto,
     dia,
     criado_em: Date.now(),
   };
@@ -568,17 +579,29 @@ export async function alternarPalavra(versiculo, referencia) {
         {
           user_id: userId,
           versiculo_id: versiculo.id,
+          tipo,
           referencia,
-          texto: versiculo.texto,
+          texto,
           dia,
           criado_em: new Date(registro.criado_em).toISOString(),
         },
-        { onConflict: 'user_id,versiculo_id,dia' },
+        { onConflict: 'user_id,versiculo_id,tipo,dia' },
       ),
     );
     if (!error) await put(STORES.palavras, { ...registro, pendente: false });
   }
   return { salva: true, registro };
+}
+
+/** Alterna a Palavra do VERSÍCULO (texto do versículo). */
+export async function alternarPalavra(versiculo, referencia) {
+  return alternarPalavraPorTipo(versiculo, referencia, 'versiculo', versiculo.texto);
+}
+
+/** Alterna a Palavra do TÍTULO de perícope — ancorado no versículo onde ele
+ *  começa (para “Minhas Palavras” abrir a leitura no lugar certo). */
+export async function alternarPalavraTitulo(versiculo, referencia) {
+  return alternarPalavraPorTipo(versiculo, referencia, 'titulo', versiculo.titulo_subtitulo || '');
 }
 
 /** Reenvia Palavras pendentes e puxa as do servidor (mesmo padrão dos favoritos). */
@@ -592,13 +615,14 @@ export async function sincronizarPalavras() {
     const payload = pendentes.map((p) => ({
       user_id: p.user_id,
       versiculo_id: p.versiculo_id,
+      tipo: p.tipo || 'versiculo',
       referencia: p.referencia ?? null,
       texto: p.texto,
       dia: p.dia,
       criado_em: new Date(p.criado_em || Date.now()).toISOString(),
     }));
     const { error } = await query((sb) =>
-      sb.from('palavras').upsert(payload, { onConflict: 'user_id,versiculo_id,dia' }),
+      sb.from('palavras').upsert(payload, { onConflict: 'user_id,versiculo_id,tipo,dia' }),
     );
     if (!error) {
       enviados = payload.length;
@@ -619,6 +643,7 @@ export async function sincronizarPalavras() {
         .delete()
         .eq('user_id', p.user_id)
         .eq('versiculo_id', p.versiculo_id)
+        .eq('tipo', p.tipo || 'versiculo')
         .eq('dia', p.dia),
     );
     if (!error) await del(STORES.palavras, p.chave);
@@ -631,16 +656,19 @@ export async function sincronizarPalavras() {
   const { data } = await query((sb) =>
     sb
       .from('palavras')
-      .select('versiculo_id,referencia,texto,dia,criado_em,versiculos(livro_id,capitulo,versiculo)')
+      .select('versiculo_id,tipo,referencia,texto,dia,criado_em,versiculos(livro_id,capitulo,versiculo)')
       .eq('user_id', userId),
   );
   if (data?.length) {
     const locais = data
-      .filter((p) => !bloqueadas.has(`${userId}:${p.versiculo_id}:${p.dia}`))
+      .filter((p) => !bloqueadas.has(
+        chaveDaPalavra(userId, p.versiculo_id, p.dia, p.tipo || 'versiculo'),
+      ))
       .map((p) => ({
-        chave: `${userId}:${p.versiculo_id}:${p.dia}`,
+        chave: chaveDaPalavra(userId, p.versiculo_id, p.dia, p.tipo || 'versiculo'),
         user_id: userId,
         versiculo_id: p.versiculo_id,
+        tipo: p.tipo || 'versiculo',
         livro_id: p.versiculos?.livro_id,
         capitulo: p.versiculos?.capitulo,
         numero: p.versiculos?.versiculo,

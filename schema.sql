@@ -86,19 +86,21 @@ create index if not exists idx_favoritos_user on public.favoritos (user_id, cria
 create index if not exists idx_favoritos_versiculo on public.favoritos (versiculo_id);
 
 -- ---------------------------------------------------------------------------
--- 3.1) PALAVRAS  (linha do tempo: versículo salvo com a data — “✝ Palavra”)
---      Uma por versículo POR DIA (unique user_id+versiculo_id+dia).
+-- 3.1) PALAVRAS  (linha do tempo: versículo/título salvo com a data — “✝ Palavra”)
+--      Uma por versículo/título POR DIA (unique user_id+versiculo_id+tipo+dia).
 -- ---------------------------------------------------------------------------
 create table if not exists public.palavras (
   id           uuid primary key default gen_random_uuid(),
   user_id      uuid not null,                    -- UUID anônimo local (LocalStorage)
   versiculo_id bigint not null
                references public.versiculos (id) on delete cascade on update cascade,
+  tipo         text not null default 'versiculo'
+               check (tipo in ('versiculo', 'titulo')),
   referencia   text,                             -- ex.: 'João 3:16'
-  texto        text not null,                    -- a Palavra em si (texto do versículo)
+  texto        text not null,                    -- a Palavra em si (versículo ou título)
   dia          date not null default current_date,
   criado_em    timestamptz not null default now(),
-  constraint palavras_uma_por_dia unique (user_id, versiculo_id, dia)
+  constraint palavras_uma_por_dia unique (user_id, versiculo_id, tipo, dia)
 );
 
 create index if not exists idx_palavras_user on public.palavras (user_id, criado_em desc);

@@ -20,7 +20,8 @@ import { anexarSwipe } from '../utils/swipe.js';
  *   favoritos?: Set<number>,
  *   cores?: Map<number, string>,
  *   capitulosConcluidos?: number[],
- *   onTapVersiculo?: Function, onMudarCapitulo?: Function, onIrCapitulo?: Function,
+ *   onTapVersiculo?: Function, onTapTitulo?: Function,
+ *   onMudarCapitulo?: Function, onIrCapitulo?: Function,
  *   onCapituloConcluido?: Function,
  *   onCapituloDesmarcado?: Function,
  * }} props
@@ -35,6 +36,7 @@ export function renderReader(container, props) {
     cores = new Map(),
     capitulosConcluidos = [],
     onTapVersiculo,
+    onTapTitulo,
     onMudarCapitulo,
     onIrCapitulo,
     onCapituloConcluido,
@@ -64,7 +66,28 @@ export function renderReader(container, props) {
   const texto = el('article', { class: 'texto', 'aria-label': `Texto de ${referencia}` });
   versiculos.forEach((v) => {
     if (v.titulo_subtitulo) {
-      texto.append(el('h3', { class: 'pericope' }, v.titulo_subtitulo));
+      // O título também é “selecionável”: tocar abre a gaveta com “✝ Palavra”
+      // (salva o título na linha do tempo, ancorado neste versículo).
+      const tituloPericope = el('h3', {
+        class: 'pericope',
+        role: 'button',
+        tabindex: '0',
+        'aria-label': `${v.titulo_subtitulo} — abrir ações do título`,
+        title: 'Título da perícope — toque para salvar como Palavra',
+      }, v.titulo_subtitulo);
+
+      const abrirTitulo = () => {
+        onTapTitulo?.({ ...v, livro_nome: livro.nome }, `${referencia}:${v.numero}`);
+      };
+      tituloPericope.addEventListener('click', abrirTitulo);
+      tituloPericope.addEventListener('keydown', (evento) => {
+        if (evento.key === 'Enter' || evento.key === ' ') {
+          evento.preventDefault();
+          abrirTitulo();
+        }
+      });
+
+      texto.append(tituloPericope);
     }
     const classes = ['versiculo'];
     if (v.paragrafo) classes.push('versiculo--paragrafo');
