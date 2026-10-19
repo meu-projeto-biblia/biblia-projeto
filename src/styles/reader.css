@@ -472,10 +472,26 @@ button.capitulo__posicao[aria-expanded="true"] {
   color: var(--md-on-surface);
   font-size: 0.72rem;
   cursor: pointer;
+  -webkit-touch-callout: none;
+  user-select: none;
 }
 .acao:active { background: var(--md-surface-3); }
 .acao[data-ativo="true"] { border-color: var(--md-primary); color: var(--md-primary); }
 .acao__icone { font-size: 1.15rem; }
+/* Toque longo: o botão vira um encaixe e um clone segue o dedo. */
+.acao--encaixe {
+  opacity: 0.28;
+  outline: 2px dashed var(--md-primary);
+  outline-offset: -2px;
+}
+.acao--fantasma {
+  position: fixed;
+  z-index: 35; /* acima da gaveta (31), abaixo dos toasts (40) */
+  margin: 0;
+  pointer-events: none;
+  box-shadow: 0 18px 36px #0009;
+  will-change: transform;
+}
 .estudo__texto {
   white-space: pre-wrap;
   font-size: 0.86rem;

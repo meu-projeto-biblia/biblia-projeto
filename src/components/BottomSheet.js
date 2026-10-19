@@ -38,7 +38,7 @@ import {
   palavraDeHoje,
 } from '../services/bibliaService.js';
 import { enviarRequisicaoEstudo } from '../services/aiService.js';
-import { getUserId } from '../utils/device.js';
+import { getPrefs, getUserId, setPref } from '../utils/device.js';
 import { criarEstadoDaGaveta } from '../utils/gavetaEstado.js';
 
 /** Paleta aceita pelo schema (`favoritos.cor`). */
@@ -49,6 +49,14 @@ const CORES = [
   ['rosa', 'Rosa'],
   ['roxo', 'Roxo'],
 ];
+
+/**
+ * Ordem dos botões da gaveta — preferência DO APARELHO (não vai para o banco).
+ * Fica em `prefs` porque é só aparência: cada pessoa arruma do seu jeito.
+ */
+const PREF_ORDEM_ACOES = 'ordemAcoesGaveta';
+const TOQUE_LONGO_MS = 420; // segurar sem mover = entra no modo “arrastar”
+const TOLERANCIA_MOVIMENTO = 8; // px: antes disso o toque cancela (era rolagem)
 
 /**
  * Cria a gaveta (marcação já existente no index.html) e liga os comportamentos.
@@ -352,7 +360,7 @@ export function criarBottomSheet({
         } catch (erro) {
           toast(`Não foi possível favoritar: ${erro?.message || erro}`, 'erro');
         }
-      }),
+      }, 'favoritar'),
     );
 
     // ✝ Palavra — salva/REMOVE o versículo na linha do tempo (data + texto).
@@ -369,7 +377,7 @@ export function criarBottomSheet({
       } catch (erro) {
         toast(`Não foi possível salvar a Palavra: ${erro?.message || erro}`, 'erro');
       }
-    });
+    }, 'palavra');
     grade.append(botaoPalavra);
     // Estado inicial: se a Palavra de hoje já existe, o botão já nasce “Salva”.
     palavraDeHoje(versiculo.id)
@@ -379,7 +387,7 @@ export function criarBottomSheet({
       .catch(() => null);
 
     // ✨ Estudar — IA com rotação de chaves e failover automático
-    grade.append(botaoAcao('✨', 'Estudar', () => abrirEstudo(versiculo, referencia)));
+    grade.append(botaoAcao('✨', 'Estudar', () => abrirEstudo(versiculo, referencia), 'estudar'));
 
     // ⚖ Similaridade — Textus Receptus + passagens paralelas (pg_trgm local/RPC)
     // Por quê em ETAPAS: a busca de passagens depende da rede (~1 s — mais no
@@ -437,7 +445,7 @@ export function criarBottomSheet({
               })
               .catch(() => null);
           });
-      }),
+      }, 'similaridade'),
     );
 
     // 🔗 Referências cruzadas (tabela `referencias`)
@@ -490,7 +498,7 @@ export function criarBottomSheet({
           );
         });
         corpo.append(lista);
-      }),
+      }, 'referencias'),
     );
 
     // ⧉ Copiar — Clipboard API com fallback execCommand
@@ -499,11 +507,20 @@ export function criarBottomSheet({
         const ok = await copiarTexto(citarVersiculo(versiculo, referencia));
         botao.dataset.ativo = String(ok);
         toast(ok ? 'Versículo copiado' : 'Não foi possível copiar', ok ? 'ok' : 'erro');
-      }),
+      }, 'copiar'),
     );
 
     // Ações extras injetadas pelo app (ex.: “abrir capítulo”, “marcar lido”)
-    acoesExtras.forEach((acao) => grade.append(botaoAcao(acao.icone, acao.rotulo, acao.executar)));
+    acoesExtras.forEach((acao) =>
+      grade.append(
+        botaoAcao(acao.icone, acao.rotulo, acao.executar, acao.chave || `extra:${acao.rotulo}`),
+      ),
+    );
+
+    // Ordem pessoal dos botões (definida por toque longo + arrastar) e o
+    // gesto ligado já nesta grade — antes de ela ir para a tela.
+    aplicarOrdemDasAcoes(grade);
+    habilitarReordenacao(grade);
 
     // Grade de ações + linha “Cor” (a cor é gravada no favorito — schema aceita
     // amarelo/verde/azul/rosa/roxo — e o versículo fica marcado na leitura).
@@ -515,7 +532,7 @@ export function criarBottomSheet({
       .then((favoritos) => {
         const marcado = favoritos.some((f) => Number(f.versiculo_id) === Number(versiculo.id));
         sheet.dataset.favorito = marcado ? '1' : '0';
-        const botao = corpo.querySelector('.acao');
+        const botao = corpo.querySelector('.acao[data-acao="favoritar"]');
         if (botao) {
           botao.dataset.ativo = String(marcado);
           const rotulo = botao.querySelector('.acao__rotulo');
@@ -786,16 +803,220 @@ export function criarBottomSheet({
     corpo.append(el('p', { class: 'item-lista__meta' }, texto));
   }
 
+  // ------------------------------------------------- ordem pessoal dos botões
+  /** Lê a ordem salva no aparelho; tolera lixo/versões antigas. */
+  function lerOrdemDasAcoes() {
+    const ordem = getPrefs()?.[PREF_ORDEM_ACOES];
+    return Array.isArray(ordem) ? ordem.filter((chave) => typeof chave === 'string') : [];
+  }
+
+  /** Aplica a ordem salva; botões novos (sem chave salva) ficam no fim. */
+  function aplicarOrdemDasAcoes(grade) {
+    const ordem = lerOrdemDasAcoes();
+    if (!ordem.length) return;
+    const posicao = new Map(ordem.map((chave, indice) => [chave, indice]));
+    const posicaoDe = (botao) =>
+      posicao.has(botao.dataset.acao) ? posicao.get(botao.dataset.acao) : Infinity;
+    const botoes = [...grade.querySelectorAll('.acao')];
+    botoes.sort((a, b) => {
+      const pa = posicaoDe(a);
+      const pb = posicaoDe(b);
+      if (pa === pb) return 0; // sort estável: preserva a ordem de fábrica
+      return pa < pb ? -1 : 1;
+    });
+    botoes.forEach((botao) => grade.append(botao));
+  }
+
+  /** Grava a ordem visível (só as chaves; nada de dados pessoais). */
+  function salvarOrdemDasAcoes(grade) {
+    const ordem = [...grade.querySelectorAll('.acao[data-acao]')]
+      .map((botao) => botao.dataset.acao)
+      .filter(Boolean);
+    try {
+      setPref(PREF_ORDEM_ACOES, ordem);
+    } catch {
+      // armazenamento indisponível (modo privado): vale só nesta sessão
+    }
+  }
+
+  /** Liga “segurar e arrastar” em cada botão da grade. */
+  function habilitarReordenacao(grade) {
+    grade.querySelectorAll('.acao').forEach((botao) => {
+      botao.addEventListener('pointerdown', (evento) => prepararToqueLongo(evento, botao, grade));
+    });
+  }
+
+  /**
+   * Toque longo → um clone flutuante segue o dedo, o botão vira um “encaixe” e
+   * troca de posição quando o dedo cruza outro botão. Soltar salva a ordem.
+   * Toque curto continua executando a ação normal — nada muda no resto.
+   */
+  function prepararToqueLongo(evento, botao, grade) {
+    if (evento.button !== 0 || evento.isPrimary === false) return;
+    if (gaveta.vista() !== 'acoes') return; // sub-telas mantêm o toque normal
+
+    const inicioX = evento.clientX;
+    const inicioY = evento.clientY;
+    const pointerId = evento.pointerId;
+    const ordemInicial = [...grade.querySelectorAll('.acao')];
+    let timer = null;
+    let arrastando = false;
+    let fantasma = null;
+    let encaixe = null;
+    let mudou = false;
+
+    const bloquearRolagem = (ev) => {
+      if (arrastando) ev.preventDefault();
+    };
+    const bloquearMenu = (ev) => ev.preventDefault();
+    botao.addEventListener('contextmenu', bloquearMenu);
+
+    const limpar = () => {
+      clearTimeout(timer);
+      timer = null;
+      window.removeEventListener('pointermove', aoMover);
+      window.removeEventListener('pointerup', aoSoltar);
+      window.removeEventListener('pointercancel', aoCancelar);
+      document.removeEventListener('touchmove', bloquearRolagem, { passive: false });
+      botao.removeEventListener('contextmenu', bloquearMenu);
+      try {
+        if (botao.hasPointerCapture?.(pointerId)) botao.releasePointerCapture(pointerId);
+      } catch {
+        // o navegador já soltou o ponteiro
+      }
+    };
+
+    const finalizar = () => {
+      arrastando = false;
+      limpar();
+      fantasma?.remove();
+      fantasma = null;
+      encaixe?.classList.remove('acao--encaixe');
+      encaixe = null;
+    };
+
+    const aoMover = (ev) => {
+      if (ev.pointerId !== pointerId) return;
+
+      if (!arrastando) {
+        // Antes do tempo: se mexeu, era rolagem/toque normal — desiste.
+        if (Math.hypot(ev.clientX - inicioX, ev.clientY - inicioY) > TOLERANCIA_MOVIMENTO) {
+          limpar();
+        }
+        return;
+      }
+
+      ev.preventDefault();
+      if (fantasma) {
+        const dx = ev.clientX - inicioX;
+        const dy = ev.clientY - inicioY;
+        fantasma.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.03)`;
+      }
+
+      const alvo = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.('.acao');
+      if (!alvo || alvo === encaixe || !grade.contains(alvo)) return;
+
+      const area = alvo.getBoundingClientRect();
+      const depois =
+        ev.clientY > area.top + area.height / 2 ||
+        (ev.clientY >= area.top &&
+          ev.clientY <= area.bottom &&
+          ev.clientX > area.left + area.width / 2);
+
+      // Já está no lugar? (evita reinsertar e marcar “mudou” à toa)
+      if (depois && alvo.nextElementSibling === encaixe) return;
+      if (!depois && alvo.previousElementSibling === encaixe) return;
+
+      grade.insertBefore(encaixe, depois ? alvo.nextElementSibling : alvo);
+      mudou = true;
+    };
+
+    const iniciarArrasto = () => {
+      if (gaveta.vista() !== 'acoes' || !grade.isConnected || !botao.isConnected) {
+        limpar();
+        return;
+      }
+      const area = botao.getBoundingClientRect();
+      if (!area.width || !area.height) {
+        limpar();
+        return;
+      }
+
+      arrastando = true;
+      encaixe = botao;
+      encaixe.classList.add('acao--encaixe');
+
+      fantasma = botao.cloneNode(true);
+      fantasma.classList.add('acao--fantasma');
+      fantasma.classList.remove('acao--encaixe');
+      fantasma.setAttribute('aria-hidden', 'true');
+      fantasma.tabIndex = -1;
+      fantasma.style.width = `${area.width}px`;
+      fantasma.style.height = `${area.height}px`;
+      fantasma.style.left = `${area.left}px`;
+      fantasma.style.top = `${area.top}px`;
+      document.body.append(fantasma);
+
+      try {
+        botao.setPointerCapture(pointerId);
+      } catch {
+        // sem captura o gesto ainda acompanha pelos listeners do window
+      }
+      globalThis.navigator?.vibrate?.(12);
+      toast('Arraste para reordenar · solte para salvar', 'info', 1500);
+    };
+
+    const aoSoltar = (ev) => {
+      if (ev.pointerId !== pointerId) return;
+      if (!arrastando) {
+        limpar();
+        return;
+      }
+      finalizar();
+      if (mudou && grade.isConnected) {
+        salvarOrdemDasAcoes(grade);
+        toast('Ordem dos botões salva', 'ok', 1700);
+      }
+      mudou = false;
+      // O “soltar” também gera click: bloqueia para não copiar/favoritar sem querer.
+      const bloquearClique = (clique) => {
+        clique.preventDefault();
+        clique.stopPropagation();
+      };
+      document.addEventListener('click', bloquearClique, { capture: true, once: true });
+      setTimeout(() => document.removeEventListener('click', bloquearClique, true), 400);
+    };
+
+    const aoCancelar = (ev) => {
+      if (ev.pointerId !== pointerId) return;
+      if (arrastando) {
+        // O navegador tomou o gesto (rolagem): devolve a ordem de antes.
+        if (grade.isConnected) ordemInicial.forEach((b) => grade.append(b));
+      }
+      finalizar();
+    };
+
+    timer = setTimeout(iniciarArrasto, TOQUE_LONGO_MS);
+    window.addEventListener('pointermove', aoMover);
+    window.addEventListener('pointerup', aoSoltar);
+    window.addEventListener('pointercancel', aoCancelar);
+    // Registrado JÁ no toque (não só no arrasto): o navegador sabe, desde o
+    // começo do gesto, que pode cancelar a rolagem quando o arrasto começar.
+    document.addEventListener('touchmove', bloquearRolagem, { passive: false });
+  }
+
   /**
    * Cria um botão da grade de ações (ícone + rótulo + handler).
    * Por quê uma fábrica: as ações têm a mesma cara e o mesmo comportamento de
    * toque — assim ninguém esquece de ligar o clique nem de usar o rótulo certo.
+   * `chave` é o nome estável usado para guardar a ordem escolhida pela pessoa.
    */
-  function botaoAcao(icone, rotulo, executar) {
+  function botaoAcao(icone, rotulo, executar, chave = '') {
     const botao = el('button', { class: 'acao', type: 'button' },
       el('span', { class: 'acao__icone', 'aria-hidden': 'true' }, icone),
       el('span', { class: 'acao__rotulo' }, rotulo),
     );
+    if (chave) botao.dataset.acao = chave;
     botao.addEventListener('click', () => executar(botao));
     return botao;
   }
