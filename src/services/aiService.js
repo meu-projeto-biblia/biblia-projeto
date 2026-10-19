@@ -28,6 +28,19 @@ const ESPERA_REPETICAO_MS = 3000;
 const CHAVE_CACHE_IA = 'biblia.ai.cache';
 const LIMITE_CACHE = 80;
 
+// ---------------------------------------------------------------------------
+// Limite de saída do “Estudar”.
+// Por que 2000 e não 900: o prompt pede contexto, análise, original, aplicação
+// e referências cruzadas — 900 tokens cortavam a resposta no meio da última
+// seção (o provedor devolve `finish_reason: "length"`). Se ainda assim bater no
+// teto, refazemos UMA vez com 4000 tokens; o texto cortado nunca vai para o cache.
+// ---------------------------------------------------------------------------
+const MAX_TOKENS_ESTUDO = 2000;
+const MAX_TOKENS_REFACAO = 4000;
+const TIMEOUT_ESTUDO_MS = 60_000;
+const TIMEOUT_REFACAO_MS = 90_000;
+const CACHE_VERSAO = 2; // v1 guardava respostas cortadas pelo limite antigo
+
 /** Espera cancelável (fechar a gaveta interrompe sem travar nada). */
 function esperar(ms, sinal) {
   return new Promise((resolver) => {
@@ -47,7 +60,8 @@ const erroPassageiro = (http) => [429, 503, 529, 408, 0].includes(http);
 /** Chave do cache: mesma pergunta + mesmo versículo (contexto) = mesma resposta. */
 function chaveDoCacheIA(pergunta, contexto) {
   const limpo = (texto) => String(texto || '').trim().toLowerCase().replace(/\s+/g, ' ');
-  return `${limpo(pergunta)}|${limpo(contexto).slice(0, 140)}`;
+  // A versão invalida respostas antigas (v1) que foram cortadas em 900 tokens.
+  return `v${CACHE_VERSAO}|${limpo(pergunta)}|${limpo(contexto).slice(0, 140)}`;
 }
 
 /** Apaga as respostas guardadas (a próxima consulta pergunta tudo de novo). */
@@ -113,7 +127,8 @@ export const PROMPT_ESTUDO = `Você é um assistente de estudo bíblico evangél
 Responda em português do Brasil, em no máximo 6 parágrafos curtos, sempre citando a referência (ex.: Jo 3:16).
 Estrutura sugerida: (1) contexto histórico-literário; (2) análise do texto ARC; (3) palavras-chave no original
 (quando houver Textus Receptus); (4) aplicação prática; (5) referências cruzadas. Não invente versículos:
-se não tiver certeza de uma citação, diga que é uma paráfrase.`;
+se não tiver certeza de uma citação, diga que é uma paráfrase.
+Termine a resposta por inteiro: todas as seções devem ter frases completas, sem deixar o final pela metade.`;
 
 // ---------------------------------------------------------------------------
 // Log (base do Health Checker)
@@ -301,7 +316,13 @@ function descreverHttp(status) {
 /** Uma chamada a um provedor compatível com OpenAI Chat Completions. */
 async function chamarProvedor(
   chave,
-  { mensagens, temperatura = 0.4, maxTokens = 900, timeoutMs = 30000, sinal },
+  {
+    mensagens,
+    temperatura = 0.4,
+    maxTokens = MAX_TOKENS_ESTUDO,
+    timeoutMs = TIMEOUT_ESTUDO_MS,
+    sinal,
+  },
 ) {
   const inicio = performance.now();
   const controlador = new AbortController();
@@ -350,7 +371,18 @@ async function chamarProvedor(
       json?.candidates?.[0]?.content?.parts?.[0]?.text ||
       '';
     if (!texto) return { ok: false, http: 200, ms, erro: 'Resposta vazia do provedor' };
-    return { ok: true, http: 200, ms, texto, modelo: json?.model || chave.modelo };
+    // `length` = o provedor parou porque atingiu o teto de tokens. Sem isto a
+    // gaveta mostrava a frase pela metade como se a resposta estivesse completa.
+    const finishReason = json?.choices?.[0]?.finish_reason || null;
+    return {
+      ok: true,
+      http: 200,
+      ms,
+      texto,
+      finishReason,
+      truncada: finishReason === 'length',
+      modelo: json?.model || chave.modelo,
+    };
   } catch (erro) {
     const ms = Math.round(performance.now() - inicio);
     const abortado = erro?.name === 'AbortError';
@@ -402,6 +434,7 @@ export async function enviarRequisicaoEstudo({
     return {
       ok: true,
       resposta: guardada.resposta,
+      incompleta: false,
       chave: null,
       tentativas,
       ms: 0,
@@ -418,6 +451,7 @@ export async function enviarRequisicaoEstudo({
     return {
       ok: true,
       resposta: estudoOffline(pergunta, contexto),
+      incompleta: false,
       chave: null,
       tentativas,
       ms: 0,
@@ -453,6 +487,40 @@ export async function enviarRequisicaoEstudo({
     }
 
     if (resultado.ok) {
+      let incompleta = Boolean(resultado.truncada);
+
+      // Bateu no teto de tokens? Refaz UMA vez com o dobro do limite. Regenerar
+      // é mais seguro do que emendar dois textos (evita palavra colada/repetida),
+      // e a versão cortada não é mostrada nem guardada no cache.
+      if (incompleta) {
+        registrarLog({
+          evento: 'resposta-cortada',
+          chaveId: chave.id,
+          provedor: chave.provedor,
+          mensagem:
+            `${chave.nome}: resposta atingiu ${MAX_TOKENS_ESTUDO} tokens; `
+            + `refazendo com ${MAX_TOKENS_REFACAO}.`,
+        });
+        onTentativa?.({ tipo: 'refazendo', chave, indice: i, total: fila.length });
+        const refeita = await chamarProvedor(chave, {
+          mensagens,
+          maxTokens: MAX_TOKENS_REFACAO,
+          timeoutMs: TIMEOUT_REFACAO_MS,
+          sinal,
+        });
+        if (refeita.ok) {
+          // A completa vence, mesmo que seja mais curta; entre duas parciais,
+          // fica a que trouxe mais conteúdo.
+          if (!refeita.truncada) {
+            resultado = refeita;
+          } else if (String(refeita.texto || '').length >= String(resultado.texto || '').length) {
+            resultado = refeita;
+          }
+          incompleta = Boolean(resultado.truncada);
+        }
+        // Se a refeita falhar, mantém a parcial e avisa na tela (`incompleta`).
+      }
+
       atualizarChave(chave.id, {
         status: 'ativa',
         ultimoErro: null,
@@ -460,37 +528,64 @@ export async function enviarRequisicaoEstudo({
         atualizadoEm: Date.now(),
         cooldownAte: null,
       });
-      tentativas.push({ chaveId: chave.id, nome: chave.nome, ok: true, http: 200, ms: resultado.ms });
+      tentativas.push({
+        chaveId: chave.id,
+        nome: chave.nome,
+        ok: true,
+        http: 200,
+        ms: resultado.ms,
+        incompleta,
+      });
       registrarLog({
         evento: 'sucesso',
         chaveId: chave.id,
         provedor: chave.provedor,
         http: 200,
         ms: resultado.ms,
-        mensagem: `${chave.nome} respondeu em ${resultado.ms} ms`,
+        mensagem: `${chave.nome} respondeu em ${resultado.ms} ms`
+          + (incompleta ? ' (resposta incompleta)' : ''),
       });
+      if (incompleta) {
+        registrarLog({
+          evento: 'incompleta',
+          chaveId: chave.id,
+          provedor: chave.provedor,
+          mensagem:
+            `${chave.nome}: a resposta ainda atingiu o limite de tokens; `
+            + 'não foi guardada no cache.',
+        });
+      }
       onTentativa?.({ tipo: 'sucesso', chave, resultado, indice: i, total: fila.length });
-      // Guarda para as próximas vezes (LRU simples: descarta as respostas mais antigas).
-      try {
-        cache[idCache] = {
-          resposta: resultado.texto,
-          modelo: resultado.modelo || chave.modelo,
-          em: Date.now(),
-        };
-        const ids = Object.keys(cache);
-        if (ids.length > LIMITE_CACHE) {
-          ids
-            .sort((a, b) => (cache[a].em || 0) - (cache[b].em || 0))
-            .slice(0, ids.length - LIMITE_CACHE)
-            .forEach((id) => delete cache[id]);
+      // Resposta cortada NÃO entra no cache: senão a próxima consulta
+      // reaproveitaria justamente o texto incompleto.
+      if (!incompleta) {
+        try {
+          // Limpa entradas da versão antiga (v1), que podiam estar cortadas.
+          const prefixo = `v${CACHE_VERSAO}|`;
+          Object.keys(cache).forEach((id) => {
+            if (!id.startsWith(prefixo)) delete cache[id];
+          });
+          cache[idCache] = {
+            resposta: resultado.texto,
+            modelo: resultado.modelo || chave.modelo,
+            em: Date.now(),
+          };
+          const ids = Object.keys(cache);
+          if (ids.length > LIMITE_CACHE) {
+            ids
+              .sort((a, b) => (cache[a].em || 0) - (cache[b].em || 0))
+              .slice(0, ids.length - LIMITE_CACHE)
+              .forEach((id) => delete cache[id]);
+          }
+          storageSetJSON(CHAVE_CACHE_IA, cache);
+        } catch {
+          /* sem espaço no aparelho: segue sem cache */
         }
-        storageSetJSON(CHAVE_CACHE_IA, cache);
-      } catch {
-        /* sem espaço no aparelho: segue sem cache */
       }
       return {
         ok: true,
         resposta: resultado.texto,
+        incompleta,
         chave,
         tentativas,
         ms: Math.round(performance.now() - t0),
@@ -541,6 +636,7 @@ export async function enviarRequisicaoEstudo({
   return {
     ok: true,
     resposta: estudoOffline(pergunta, contexto),
+    incompleta: false,
     chave: null,
     tentativas,
     ms: Math.round(performance.now() - t0),

@@ -574,8 +574,9 @@ export function criarBottomSheet({
           const texto =
             tipo === 'tentando' ? '⏳ Consultando…'
               : tipo === 'repetindo' ? '🔁 Tentando mais uma vez…'
-                : tipo === 'sucesso' ? '✅ Pronto'
-                  : '⌛ Tentando outra opção…';
+                : tipo === 'refazendo' ? '✍️ Finalizando a resposta…'
+                  : tipo === 'sucesso' ? '✅ Pronto'
+                    : '⌛ Tentando outra opção…';
           rastro.textContent = texto;
           rastro.dataset.ativo = String(tipo === 'sucesso');
         },
@@ -586,10 +587,18 @@ export function criarBottomSheet({
           : resposta.origem === 'offline'
             ? 'Resposta feita no aparelho'
             : `Respondido em ${(Math.max(resposta.ms, 0) / 1000).toFixed(1).replace('.', ',')} s`;
-      estado.replaceChildren(
+      const blocos = [
         el('span', { class: 'estudo__badge' }, detalhe),
         el('div', { class: 'estudo__texto', html: markdownSimples(resposta.resposta) }),
-      );
+      ];
+      if (resposta.incompleta) {
+        blocos.push(
+          el('p', { class: 'estudo__aviso' },
+            '⚠️ A resposta chegou ao limite do provedor e pode estar incompleta. '
+            + 'Toque em “Perguntar” para gerar de novo.'),
+        );
+      }
+      estado.replaceChildren(...blocos);
       rastro.textContent = resposta.origem === 'offline'
         ? 'Sem conexão agora — resposta gerada no aparelho.'
         : '';

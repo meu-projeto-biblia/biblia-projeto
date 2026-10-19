@@ -499,6 +499,16 @@ button.capitulo__posicao[aria-expanded="true"] {
   color: var(--md-on-surface);
 }
 .estudo__texto strong { color: var(--md-primary); }
+.estudo__aviso {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--md-warning);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--md-warning) 10%, transparent);
+  color: var(--md-on-surface-variant);
+  font-size: 0.74rem;
+  line-height: 1.45;
+}
 .estudo__badge {
   display: inline-flex;
   align-items: center;
