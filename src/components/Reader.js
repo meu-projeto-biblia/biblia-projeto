@@ -72,7 +72,7 @@ export function renderReader(container, props) {
 
     const linha = el('p', {
       class: classes.join(' '),
-      dataset: { id: String(v.id) },
+      dataset: { id: String(v.id), numero: String(v.numero) },
       role: 'button',
       tabindex: '0',
       'aria-label': `${referencia}:${v.numero}`,

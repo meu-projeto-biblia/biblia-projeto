@@ -21,6 +21,7 @@ import {
   salvarLivros,
   prepararVersiculo,
   getCapitulo,
+  listarVersiculosDoLivro,
   getMeta,
   setMeta,
   salvarFavoritoLocal,
@@ -160,6 +161,73 @@ export function prefetchVizinhos(livro, capitulo, janela = 1) {
   alvos.forEach((cap) => {
     carregarCapitulo(livro.id, cap).catch(() => null); // background, sem bloquear
   });
+}
+
+/**
+ * Títulos de perícope de TODOS os capítulos de um livro, em ordem — alimenta o
+ * sumário do leitor (lista de capítulos do cabeçalho).
+ *
+ * Fontes, na ordem:
+ *   1. JSON estático do livro (1 request; o Service Worker guarda o JSON dos
+ *      livros baixados, então funciona offline quando o livro está completo);
+ *   2. IndexedDB (versículos já no aparelho — cobre capítulos lidos/baixados).
+ *
+ * Degrada em silêncio: o que não existir vira capítulo sem título (a lista
+ * ainda mostra o número). É só leitura — não grava nada.
+ *
+ * @param {object} livro item de `livros` (precisa de id, slug, total_capitulos)
+ * @returns {Promise<Array<{capitulo:number, titulos:Array<{numero:number, texto:string}>}>>}
+ */
+export async function listarTitulosDosCapitulos(livro) {
+  const total = Math.max(0, Number(livro?.total_capitulos) || 0);
+  const porCapitulo = new Map(); // capitulo → [{ numero, texto }]
+
+  const anotar = (capitulo, lista) => {
+    porCapitulo.set(
+      Number(capitulo),
+      (lista || [])
+        .filter((v) => v.titulo_subtitulo)
+        .map((v) => ({ numero: Number(v.numero ?? v.versiculo), texto: String(v.titulo_subtitulo) }))
+        .sort((a, b) => a.numero - b.numero),
+    );
+  };
+
+  // 1) JSON estático do livro — o capítulo que veio, veio por inteiro.
+  if (livro?.slug) {
+    try {
+      const res = await fetch(`${baseDados()}/livros/${livro.slug}.json`, { cache: 'force-cache' });
+      if (res.ok) {
+        const json = await res.json();
+        for (const [capitulo, lista] of Object.entries(json.capitulos || {})) {
+          if (!porCapitulo.has(Number(capitulo))) anotar(capitulo, lista);
+        }
+      }
+    } catch {
+      /* offline sem cache: cai no IndexedDB */
+    }
+  }
+
+  // 2) IndexedDB — completa os capítulos que o JSON não cobriu.
+  if (porCapitulo.size < total) {
+    try {
+      const locais = await listarVersiculosDoLivro(livro.id);
+      const porCapituloLocal = new Map();
+      locais.forEach((v) => {
+        if (!v.titulo_subtitulo || porCapitulo.has(Number(v.capitulo))) return;
+        if (!porCapituloLocal.has(Number(v.capitulo))) porCapituloLocal.set(Number(v.capitulo), []);
+        porCapituloLocal.get(Number(v.capitulo)).push(v);
+      });
+      porCapituloLocal.forEach((lista, capitulo) => anotar(capitulo, lista));
+    } catch {
+      /* sem IndexedDB: segue com o que o JSON trouxe */
+    }
+  }
+
+  const sumario = [];
+  for (let capitulo = 1; capitulo <= total; capitulo += 1) {
+    sumario.push({ capitulo, titulos: porCapitulo.get(capitulo) || [] });
+  }
+  return sumario;
 }
 
 // ---------------------------------------------------------------------------

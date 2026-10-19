@@ -309,6 +309,17 @@ export async function contarVersiculosDoLivro(livroId) {
   return paraPromise(idx.count(IDBKeyRange.bound([Number(livroId), 0], [Number(livroId), 999])));
 }
 
+/** Todos os versículos do livro (índice livro_capitulo) — usado pelo sumário do
+ *  leitor para montar os títulos de cada capítulo sem depender de rede. */
+export async function listarVersiculosDoLivro(livroId) {
+  const db = await abrirDb();
+  const idx = db
+    .transaction(STORES.versiculos, 'readonly')
+    .objectStore(STORES.versiculos)
+    .index('livro_capitulo');
+  return paraPromise(idx.getAll(IDBKeyRange.bound([Number(livroId), 0], [Number(livroId), 999])));
+}
+
 /** Remove o livro do armazenamento local (economia de espaço). */
 export async function apagarLivroLocal(livroId) {
   const db = await abrirDb();

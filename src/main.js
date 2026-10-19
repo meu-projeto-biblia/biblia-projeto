@@ -12,6 +12,7 @@ import { criarBottomSheet } from './components/BottomSheet.js';
 import {
   listarLivros,
   carregarCapitulo,
+  listarTitulosDosCapitulos,
   prefetchVizinhos,
   buscarNoTexto,
   buscarReferencias,
@@ -205,9 +206,11 @@ function atualizarBotoesDaBarra() {
   const btnBaixar = document.getElementById('btn-baixar');
   const btnTemaApp = document.getElementById('btn-tema');
   const btnTemaLivro = document.getElementById('btn-tema-leitura');
+  const btnCapitulos = document.getElementById('btn-capitulos');
   if (btnBaixar) btnBaixar.hidden = !gateLiberado || lendo;
   if (btnTemaApp) btnTemaApp.hidden = lendo;
   if (btnTemaLivro) btnTemaLivro.hidden = !lendo;
+  if (btnCapitulos) btnCapitulos.hidden = !lendo;
   atualizarBotaoTemaLeitura();
 }
 
@@ -287,6 +290,159 @@ function aplicarTemaDeLeituraNaTela() {
 }
 
 // ---------------------------------------------------------------------------
+// Sumário do livro — botão do cabeçalho (DENTRO do livro) abre TODOS os
+// capítulos em lista, com o título principal de cada um (1ª perícope da ARC).
+// Quando o capítulo tem mais títulos, a setinha expande os demais — e o toque
+// em cada título pula direto para o versículo onde ele começa.
+// ---------------------------------------------------------------------------
+let sumarioAberto = null;
+
+function fecharSumario() {
+  sumarioAberto?.remove?.();
+  sumarioAberto = null;
+}
+
+/** Vai direto à perícope de um título (capítulo + versículo onde ele começa). */
+async function irParaPericope(capitulo, numero) {
+  await irParaCapituloNumero(capitulo); // já no capítulo: não recarrega nada
+  destacarVersiculoPorNumero(numero);
+}
+
+/** Como `destacarVersiculo`, mas pelo NÚMERO do versículo — o id muda conforme
+ *  a origem do texto (Supabase × bundle estático), o número não. O rAF espera
+ *  a restauração de posição do capítulo (também em rAF) para a rolagem vencer. */
+function destacarVersiculoPorNumero(numero) {
+  requestAnimationFrame(() => {
+    const alvo = view.querySelector(`.versiculo[data-numero="${numero}"]`);
+    if (!alvo) return;
+    alvo.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    alvo.classList.add('versiculo--ativo');
+    setTimeout(() => alvo.classList.remove('versiculo--ativo'), 2200);
+  });
+}
+
+/** Abre o painel do sumário (tela cheia, sobre a leitura). */
+async function abrirSumario() {
+  const livro = estado.livro;
+  if (!livro || sumarioAberto) return;
+
+  const lista = el('ol', { class: 'sumario__lista' });
+  const painel = el('div', {
+    class: 'sumario',
+    role: 'dialog',
+    'aria-modal': 'true',
+    'aria-label': `Sumário de ${livro.nome}`,
+    tabindex: '-1',
+  },
+    el('header', { class: 'sumario__topo' },
+      el('h2', { class: 'sumario__titulo' }, `${livro.nome} — capítulos`),
+      el('button', {
+        class: 'icon-btn',
+        type: 'button',
+        'aria-label': 'Fechar sumário',
+        title: 'Fechar',
+        html: ICONE_FECHAR,
+        onclick: () => fecharSumario(),
+      }),
+    ),
+    lista,
+  );
+
+  painel.addEventListener('keydown', (evento) => {
+    if (evento.key === 'Escape') fecharSumario();
+    // As setas não podem trocar de capítulo por baixo do painel.
+    if (evento.key === 'ArrowLeft' || evento.key === 'ArrowRight') evento.stopPropagation();
+  });
+
+  document.body.append(painel);
+  sumarioAberto = painel;
+  painel.focus?.();
+
+  lista.append(el('li', { class: 'sumario__vazio' }, 'Carregando capítulos…'));
+  let capitulos = [];
+  try {
+    capitulos = await listarTitulosDosCapitulos(livro);
+  } catch (erro) {
+    console.warn('[app] falha ao carregar os títulos do sumário:', erro);
+  }
+  if (sumarioAberto !== painel) return; // fecharam enquanto carregava
+
+  limpar(lista);
+  if (!capitulos.length) {
+    lista.append(el('li', { class: 'sumario__vazio' }, 'Não foi possível montar o sumário agora.'));
+    return;
+  }
+
+  let algumTitulo = false;
+  capitulos.forEach(({ capitulo, titulos }) => {
+    const [principal, ...extras] = titulos;
+    if (titulos.length) algumTitulo = true;
+
+    const botaoCapitulo = el('button', {
+      class: 'sumario__capitulo',
+      type: 'button',
+      title: principal
+        ? `Ir para ${livro.nome} ${capitulo} — ${principal.texto}`
+        : `Ir para ${livro.nome} ${capitulo}`,
+      onclick: () => {
+        fecharSumario();
+        irParaCapituloNumero(capitulo);
+      },
+    },
+      el('span', { class: 'sumario__numero' }, String(capitulo)),
+      principal ? el('span', { class: 'sumario__texto' }, principal.texto) : null,
+    );
+
+    const linha = el('div', {
+      class: 'sumario__linha',
+      dataset: { atual: String(Number(capitulo) === Number(estado.capitulo)) },
+    }, botaoCapitulo);
+
+    let blocoExtras = null;
+    if (extras.length) {
+      const seta = el('button', {
+        class: 'sumario__seta',
+        type: 'button',
+        'aria-expanded': 'false',
+        'aria-label': `Mostrar os outros ${extras.length} títulos do capítulo ${capitulo}`,
+        title: `Mostrar os outros ${extras.length} títulos do capítulo ${capitulo}`,
+        html: ICONE_SETA,
+      });
+      seta.addEventListener('click', () => {
+        const abrindo = blocoExtras.hidden;
+        blocoExtras.hidden = !abrindo;
+        seta.setAttribute('aria-expanded', String(abrindo));
+      });
+      linha.append(seta);
+
+      blocoExtras = el('ul', { class: 'sumario__extras', hidden: true },
+        ...extras.map((titulo) => el('li', {},
+          el('button', {
+            class: 'sumario__extra',
+            type: 'button',
+            title: `Ir para ${livro.nome} ${capitulo}:${titulo.numero}`,
+            onclick: () => {
+              fecharSumario();
+              irParaPericope(capitulo, titulo.numero);
+            },
+          }, titulo.texto),
+        )),
+      );
+    }
+
+    lista.append(el('li', { class: 'sumario__item' }, linha, blocoExtras));
+  });
+
+  if (!algumTitulo) {
+    lista.prepend(el('li', { class: 'sumario__vazio' },
+      'Títulos deste livro ainda não estão no aparelho — eles aparecem com conexão '
+      + 'ou depois de baixar o livro.'));
+  }
+
+  lista.querySelector('[data-atual="true"]')?.scrollIntoView({ block: 'center' });
+}
+
+// ---------------------------------------------------------------------------
 // Progresso do download (o chip de conexão saiu da barra: o botão mostra o %)
 // ---------------------------------------------------------------------------
 function mostrarProgressoNoBotao(porcentagem) {
@@ -308,6 +464,8 @@ const ICONE_VERIFICAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1
 const ICONE_SOL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.76 4.84l-1.8-1.79-1.41 1.41 1.79 1.79 1.42-1.41zM4 10.5H1v2h3v-2zm9-9.95h-2V3.5h2V.55zm7.45 3.91l-1.41-1.41-1.79 1.79 1.41 1.41 1.79-1.79zm-3.21 13.7l1.79 1.8 1.41-1.41-1.8-1.79-1.4 1.4zM20 10.5v2h3v-2h-3zm-8-5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm-1 16.95h2V19.5h-2v2.95zm-7.45-3.91l1.41 1.41 1.79-1.8-1.41-1.41-1.79 1.8z"/></svg>';
 const ICONE_LUA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>';
 const ICONE_LIVRO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zM6 4h5v8l-2.5-1.5L6 12V4z"/></svg>';
+const ICONE_SETA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z"/></svg>';
+const ICONE_FECHAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>';
 const ROTULO_BAIXAR = {
   instalar: 'Instalar o aplicativo neste aparelho',
   baixar: 'Baixar o conteúdo que falta para ler offline',
@@ -1357,6 +1515,7 @@ function render() {
   atualizarBotoesDaBarra();
   aplicarRecargaPendente(); // atualização que esperou a leitura terminar
   fecharMenuTemaLeitura(); // trocar de tela fecha o menu dos temas
+  fecharSumario(); // ... e o sumário do livro (voltar do sistema não deixa painel órfão)
 
   // Portaria: enquanto este aparelho não estiver liberado, nada do app
   // aparece — exceto a rota #/painel, para o dono entrar e liberar aparelhos.
@@ -1583,6 +1742,15 @@ function ligarEventos() {
   document.getElementById('btn-tema-leitura')?.addEventListener('click', (evento) => {
     evento.stopPropagation(); // o clique não fecha o menu que acabou de abrir
     alternarMenuTemaLeitura();
+  });
+
+  // Dentro do livro: o botão do sumário abre a lista de TODOS os capítulos do
+  // livro, com o título principal de cada um e a setinha para expandir os demais.
+  document.getElementById('btn-capitulos')?.addEventListener('click', () => {
+    abrirSumario().catch((erro) => {
+      console.warn('[app] falha ao abrir o sumário:', erro);
+      toast('Não foi possível abrir o sumário agora', 'erro');
+    });
   });
 
   // Botão único do cabeçalho: instalar / baixar / verificar (depende do estado).
