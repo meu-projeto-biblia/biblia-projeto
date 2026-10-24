@@ -487,6 +487,9 @@ export async function sincronizarFavoritos() {
       criado_em: f.criado_em ? Date.parse(f.criado_em) : Date.now(),
       pendente: false,
     }));
+    // O perfil pode ter trocado enquanto a rede respondia (código novo). Nunca
+    // grave dados do perfil antigo por cima do que acabou de ser limpo.
+    if (getUserId() !== userId) return { enviados, recebidos: 0, trocou: true };
     await putEmLotes(STORES.favoritos, locais, { tamanhoLote: 100 });
   }
   return { enviados, recebidos: data?.length || 0 };
@@ -678,6 +681,8 @@ export async function sincronizarPalavras() {
         criado_em: p.criado_em ? Date.parse(p.criado_em) : Date.now(),
         pendente: false,
       }));
+    // Mesmo cuidado dos favoritos: o perfil ativo pode ter mudado na rede.
+    if (getUserId() !== userId) return { enviados, recebidos: 0, trocou: true };
     await putEmLotes(STORES.palavras, locais, { tamanhoLote: 100 });
   }
   return { enviados, recebidos: data?.length || 0 };
@@ -749,12 +754,122 @@ export async function registrarProgresso({
           versiculo: registro.versiculo,
           porcentagem: registro.porcentagem,
           capitulos_lidos: registro.capitulos_lidos,
+          capitulos_concluidos: registro.capitulos_concluidos,
         },
         { onConflict: 'user_id,livro_id' },
       ),
     ).catch(() => null);
   }
   return { ...registro, jaEstava };
+}
+
+/**
+ * Sincroniza o progresso do perfil com o Supabase (mão dupla).
+ *
+ * Por que existe: até aqui o progresso só era ENVIADO. Ao limpar os dados do
+ * navegador (ou entrar com o código em outro aparelho) a Home não tinha como
+ * recuperar a posição/capítulos lidos. A lista `capitulos_concluidos` também
+ * passou a subir, para as marcações ✓ voltarem junto.
+ *
+ * Regra de conflito: o registro mais novo vence (atualizado_em). Assim uma
+ * leitura feita offline não é apagada por um servidor desatualizado.
+ */
+let sincronizandoProgresso = null;
+
+export function sincronizarProgresso() {
+  if (sincronizandoProgresso) return sincronizandoProgresso;
+  sincronizandoProgresso = (async () => {
+    if (!supabaseConfigurado || !navigator.onLine) {
+      return { enviados: 0, recebidos: 0, offline: true };
+    }
+    const userId = getUserId();
+    const locais = await listarProgresso();
+    const localPorLivro = new Map(locais.map((r) => [Number(r.livro_id), r]));
+
+    const { data, error } = await query((sb) =>
+      sb
+        .from('progresso_leitura')
+        .select('livro_id,capitulo,versiculo,porcentagem,capitulos_lidos,capitulos_concluidos,atualizado_em')
+        .eq('user_id', userId),
+    );
+    if (error) return { enviados: 0, recebidos: 0, erro: error.message };
+
+    const remotas = new Map((data || []).map((r) => [Number(r.livro_id), r]));
+    const quando = (valor) => {
+      const ms = Date.parse(valor);
+      return Number.isFinite(ms) ? ms : 0;
+    };
+
+    // 1) Sobe o que é mais novo AQUI (ex.: capítulo lido offline). Registro de
+    // modelo antigo (sem lista de concluídos) NÃO sobe: ele não sabe o que foi
+    // lido de verdade e apagaria a lista que outro aparelho já sincronizou.
+    const paraEnviar = locais.filter((local) => {
+      if (local.legado) return false;
+      const remota = remotas.get(Number(local.livro_id));
+      if (!remota) return true;
+      return Number(local.atualizado_em || 0) > quando(remota.atualizado_em);
+    });
+    if (paraEnviar.length) {
+      const payload = paraEnviar.map((r) => ({
+        user_id: userId,
+        livro_id: Number(r.livro_id),
+        capitulo: Math.max(1, Number(r.capitulo) || 1),
+        versiculo: Math.max(1, Number(r.versiculo) || 1),
+        porcentagem: Number(r.porcentagem) || 0,
+        capitulos_lidos: Math.max(
+          0,
+          Number(r.capitulos_lidos) || (Array.isArray(r.capitulos_concluidos) ? r.capitulos_concluidos.length : 0),
+        ),
+        capitulos_concluidos: Array.isArray(r.capitulos_concluidos) ? r.capitulos_concluidos : [],
+      }));
+      const { error: erroEnvio } = await query((sb) =>
+        sb.from('progresso_leitura').upsert(payload, { onConflict: 'user_id,livro_id' }),
+      );
+      if (erroEnvio) return { enviados: 0, recebidos: 0, erro: erroEnvio.message };
+    }
+
+    // 2) Baixa o que é mais novo NO SERVIDOR (ex.: aparelho novo).
+    const livros = await listarLivrosLocal().catch(() => []);
+    const livroPorId = new Map((livros || []).map((l) => [Number(l.id), l]));
+    let recebidos = 0;
+    for (const [livroId, remota] of remotas) {
+      const local = localPorLivro.get(livroId);
+      if (
+        local &&
+        !local.legado &&
+        Number(local.atualizado_em || 0) >= quando(remota.atualizado_em)
+      ) {
+        continue;
+      }
+
+      const lista = Array.isArray(remota.capitulos_concluidos)
+        ? [...new Set(remota.capitulos_concluidos.map(Number).filter((n) => Number.isFinite(n) && n > 0))]
+            .sort((a, b) => a - b)
+        : [];
+      const livro = livroPorId.get(livroId);
+      const capitulo = Math.max(1, Number(remota.capitulo) || 1);
+      // Se um código trocou o perfil no meio da sincronização, o que chegou é
+      // do perfil antigo e não pode entrar no IndexedDB do novo.
+      if (getUserId() !== userId) return { enviados: paraEnviar.length, recebidos, trocou: true };
+      await salvarProgresso({
+        livro_id: livroId,
+        nome: livro?.nome || `Livro ${livroId}`,
+        abreviacao: livro?.abreviacao || '',
+        capitulo,
+        versiculo: Math.max(1, Number(remota.versiculo) || 1),
+        totalCapitulos: Math.max(capitulo, Number(livro?.total_capitulos) || 1),
+        capitulos_concluidos: lista,
+        capitulos_lidos: Math.max(Number(remota.capitulos_lidos) || 0, lista.length),
+        porcentagem: Number(remota.porcentagem) || 0,
+      });
+      recebidos += 1;
+    }
+
+    return { enviados: paraEnviar.length, recebidos };
+  })().finally(() => {
+    sincronizandoProgresso = null;
+  });
+  return sincronizandoProgresso;
 }
 
 export { listarProgresso };

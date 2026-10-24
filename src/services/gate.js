@@ -190,6 +190,14 @@ export function acessoLembrado() {
   return storageGetJSON(CHAVE_CACHE, null);
 }
 
+/**
+ * Marca este aparelho como liberado no cache local (sem esperar a rede).
+ * Usado quando um código de acesso válido libera a portaria.
+ */
+export function lembrarAcessoPermitido(extra = {}) {
+  storageSetJSON(CHAVE_CACHE, { ...extra, status: 'permitido', vistoEm: Date.now() });
+}
+
 /** Aparelho do dono com a senha salva: aprova a si mesmo e entra. */
 export async function autoAprovarSeAdmin() {
   if (!temPainelLocal()) return false;

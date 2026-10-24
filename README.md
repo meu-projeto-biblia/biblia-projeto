@@ -9,7 +9,7 @@
 
 ## 0. Recapitulação — conformidade com a diretriz do projeto
 
-> Leia este quadro primeiro em qualquer sessão nova. Atualizado em 28/09/2026.
+> Leia este quadro primeiro em qualquer sessão nova. Atualizado em 24/10/2026.
 
 | # | Item da diretriz | Situação | Onde / evidência |
 |---|---|---|---|
@@ -46,7 +46,7 @@
 | `favoritos` | `id, user_id, versiculo_id, nota, cor, tags, criado_em` |
 | `referencias` | `id, versiculo_origem_id, tipo, rotulo, versiculo_destino_id, descricao, peso` |
 | `textus_receptus` | `id, versiculo_id, livro_id, capitulo, versiculo, texto_grego, transliteracao, traducao_literal, strong_codes, variante, fonte` |
-| `progresso_leitura` | `user_id, livro_id, capitulo, versiculo, porcentagem, capitulos_lidos` |
+| `progresso_leitura` | `user_id, livro_id, capitulo, versiculo, porcentagem, capitulos_lidos, capitulos_concluidos` |
 
 **Como foi feito:** `npm run db:migrar` aplica `data/migrations/20260928_01_renomear_colunas_diretriz.sql`
 (idempotente — confere `information_schema` antes de cada `alter table … rename column`) e, em seguida,
@@ -147,6 +147,7 @@ As views de compatibilidade `v_*` foram **removidas** (deixaram de fazer sentido
 | 81 | **PALAVRA — o versículo vira linha do tempo (data + texto)** | pedido do dono: durante a leitura, salvar o versículo como **“Palavra”** e ter uma **linha do tempo** com a data em que cada trecho foi lido. Entregue: na **gaveta do versículo**, ação **“✝ Palavra”** logo após Favoritar; cada Palavra guarda **texto, referência, livro/capítulo/versículo e o dia**. Regra: **uma Palavra por versículo POR DIA** — tocar de novo no mesmo dia avisa “já salva” (sem duplicar); noutro dia, cria **novo item**. Tela **“Minhas Palavras”** (`#/palavras`): lista da mais recente para a mais antiga, data em cada item, selo “aguardando sincronização” para o que ainda não subiu, botão **Sincronizar agora** (enviados/recebidos) e toque no item **abre o capítulo no versículo** (com destaque). Acesso: **atalho fixo no cabeçalho do app** (ícone de relógio, ao lado de Favoritos — mesmo gate da tela de acesso) **+ painel na Home** (“Minhas Palavras · N Palavras · última em …”) que só aparece quando há Palavras salvas. Offline-first como o resto: grava primeiro no IndexedDB (**store novo `palavras` — banco sobe para v3**, migração aditiva que preserva tudo) e sincroniza com o Supabase quando há rede (**tabela `palavras`**, migration `20261018_01_palavras.sql` **já aplicada**; mesmo UUID anônimo dos favoritos; `unique (user_id, versiculo_id, dia)` garante a regra no servidor também; RLS `user_id is not null`). De passagem, restaurada **`semelhancaEntreTextos()`** em `bibliaService.js` — a refatoração não commitada a havia derrubado e a Similaridade ficava muda de novo (voltou com o mesmo Jaccard de `palavrasDeConteudo`). Estado: `check` **50 arquivos/0 erros** · `test:navegacao` **148 OK** · `test:importador` 17/17 · build ok. `src/services/localDb.js` · `src/services/bibliaService.js` · `src/components/BottomSheet.js` · `src/components/Home.js` · `src/main.js` · `data/migrations/20261018_01_palavras.sql` (novo, aplicado) · `schema.sql` · `README.md` |
 | 82 | **PALAVRA — clicar de novo REMOVE (alternar)** | pedido do dono: *“ao clicar na opção deveria poder clicar novamente para remover”*. A ação **✝ Palavra** da gaveta agora **alterna**: o 1º toque salva (rótulo vira **“Salva”**), o 2º **remove** (rótulo volta a “Palavra”; toast “Palavra removida”). Ao reabrir a gaveta num versículo que já tem a Palavra de hoje, o botão **já nasce “Salva”** (novo `palavraDeHoje()` consulta o IndexedDB). Regra mantida: **uma Palavra por versículo POR DIA** — remover e salvar de novo no mesmo dia é a mesma linha; noutro dia, item novo. Remoção offline-first: sem rede o item sai da lista na hora e fica uma **marca de remoção (tombstone)** no IndexedDB; o `sincronizarPalavras()` apaga no Supabase e no aparelho quando houver rede, e o pull **pula** o que ainda não subiu — sem isto a linha removida “ressuscitaria” na primeira sincronia. Estado: `check` 47/0 · `test:navegacao` 148 OK · `test:importador` 17/17 · build ok. `src/services/bibliaService.js` (`alternarPalavra` + `palavraDeHoje` + sync de remoções) · `src/services/localDb.js` (`palavrasRemovidasPendentes`; listas ignoram removidas) · `src/components/BottomSheet.js` (estado inicial + toggle) · `src/main.js` (`onPalavraSalva` ciente de remoção) |
 | 83 | **ESTUDAR — já pesquisa ao abrir (sem “Consultando…” de mentira)** | pedido do dono: *“ao apertar em um versículo e apertar em ‘estudar’ aparece ‘Consultando… Só um instante — preparando a resposta…’, porém não é verdade, pois preciso ainda clicar em ‘Perguntar’ para que funcione (…) remova esses indicativos e faça com que, ao apertar em estudar, automaticamente já pesquise — mas mantenha a opção ‘Perguntar’ apenas para caso eu ajuste a pergunta”*. Agora tocar em **✨ Estudar** dispara a consulta **na hora**, com a pergunta padrão (“Explique {referência} em profundidade, destacando contexto e aplicação.”), e a tela só mostra o que é real: o **rastro** de progresso (⏳/🔁/✅ conforme as tentativas de fato acontecem) e a resposta quando chega — o texto fixo “Só um instante — preparando a resposta…” foi **removido**. O campo de pergunta + botão **Perguntar** continuam ali só para ajustar a pergunta e pedir de novo (o botão fica desabilitado enquanto uma consulta está em andamento, sem disparar duas). Caminho único de consulta (`executar`) usado pela pesquisa automática e pelo “Perguntar”; cache/failover/heurística offline seguem iguais. Estado: `check` 47/0 · `test:navegacao` 148 OK · `test:importador` 17/17 · build ok. `src/components/BottomSheet.js` (`abrirEstudo`) · `README.md` |
+| 84 | **Código único por aparelho (recuperar progresso após limpar dados/aba anônima)** | cada aparelho aprovado ganha um **código de 10 caracteres** (ex.: `K7M4P-9QXR2`) e o vê pelo **ícone de chave** do cabeçalho. Na portaria, **“Já tenho um código”** valida o código, libera o aparelho e troca o perfil para o mesmo `user_id` — favoritos, Palavras e progresso voltam (o progresso agora também sobe a lista `capitulos_concluidos` e é **puxado** no boot, não só enviado). O servidor guarda **só o hash SHA-256** em `codigos_acesso` (tabela fechada: RLS sem policies; acesso apenas por `rpc_codigo_criar`/`rpc_codigo_usar`). O prazo é de **30 dias sem uso do código** (cada uso renova); vencido, o código é apagado e um novo é criado no próximo boot — **o progresso não é apagado**. Aparelho **bloqueado** no painel não é liberado pelo código. Vários códigos podem apontar para o mesmo perfil (um por aparelho). Backend: `data/migrations/20261024_02_codigo_acesso.sql` · UI: `src/components/CodigoAcesso.js` · serviço: `src/services/codigoAcesso.js` · identidade: `src/utils/device.js` |
 
 
 
@@ -352,18 +353,38 @@ idx_textus_livro_capitulo            (livro_id, capitulo)
 > avisa (“Capítulo X concluído”). Contagens das versões antigas foram zeradas (não havia como saber o que foi lido).
 > Gravado primeiro no IndexedDB (offline) e sincronizado quando há rede — `src/services/bibliaService.js`.
 
-### 4.2 Identidade anônima (sem tela de login)
+### 4.2 Identidade anônima + código de recuperação
 
 ```
 1ª execução → src/utils/device.js:getUserId()
    ├── lê localStorage['biblia.user_id']
    ├── se não existir/inválido → crypto.randomUUID() (fallback getRandomValues)
    └── grava e passa a usar como `user_id` em favoritos, palavras e progresso_leitura
+
+Aparelho aprovado → rpc_codigo_criar() (uma vez)
+   ├── gera 10 caracteres (ex.: K7M4P-9QXR2) e guarda só o hash SHA-256 em `codigos_acesso`
+   ├── devolve o código uma única vez → localStorage['biblia.codigo_acesso']
+   └── a partir daí, todo boot/volta ao app chama rpc_codigo_usar() para renovar o prazo
+
+“Já tenho um código” na portaria → rpc_codigo_usar()
+   ├── acha o perfil pelo hash, marca ESTE aparelho como `permitido` na portaria
+   ├── troca o `user_id` local para o do código
+   └── o app baixa favoritos, Palavras e progresso daquele perfil
 ```
 
 * O UUID nunca é enviado para terceiros; viaja apenas para o **seu** projeto Supabase.
-* `progresso_leitura` usa esse UUID como parte da chave primária → o progresso acompanha o aparelho.
-* Limpar os dados do site gera **nova identidade** (os favoritos antigos permanecem no servidor, órfãos por design).
+* `progresso_leitura` usa esse UUID como parte da chave primária → o progresso acompanha o perfil.
+* **O código é a credencial de recuperação.** Cada aparelho tem o seu, mas todos os códigos de um
+  mesmo perfil apontam para o mesmo `user_id` (entrar com um deles **não invalida** os outros).
+* **Expiração:** 30 dias contados do **último uso do código** (não da criação). Cada boot/volta ao
+  primeiro plano renova. Vencido, o código é apagado; o app cria um novo no próximo boot. O código
+  sozinho é apagado — **favoritos, Palavras e progresso do perfil continuam**.
+* **Limite honesto:** se os dados do navegador forem apagados e você não tiver guardado o código em
+  lugar nenhum, o perfil antigo não é recuperável (o servidor guarda só o hash, não o código).
+* Ao entrar com um código de **outro** perfil, o app limpa favoritos/Palavras/progresso locais antes
+  de baixar os dados do código — nada de misturar dois perfis.
+* Limpar os dados do site sem código gera **nova identidade** (os dados antigos permanecem no
+  servidor, órfãos por design).
 
 ### 4.3 RPCs (`src/services/bibliaService.js` consome via `supabase.rpc(...)`)
 
@@ -375,24 +396,34 @@ idx_textus_livro_capitulo            (livro_id, capitulo)
 
 > Fallback local: se não houver rede, `buscarSimilares()` usa similaridade de **Jaccard por tokens** sobre os versículos já baixados, e `buscarTextus()` lê do store `textus` do IndexedDB.
 
+**Código de acesso (credencial de perfil):**
+
+| Função | Assinatura | Uso na UI |
+|---|---|---|
+| `rpc_codigo_criar(p_device, p_user_id, p_modelo)` | só para aparelho `permitido`; devolve o código **uma vez** | gera o código do aparelho no boot e no botão do cabeçalho |
+| `rpc_codigo_usar(p_codigo, p_device, p_modelo, p_user_agent, p_local)` | valida o hash, renova `ultimo_acesso`, libera o aparelho e devolve o `user_id` | “Já tenho um código” na portaria; revalidação no boot |
+
+Ambas são `SECURITY DEFINER`; a tabela `codigos_acesso` não tem policy nem `GRANT` para `anon`.
+
 ### 4.4 RLS (Row Level Security)
 
 | Tabela | Leitura (`anon`) | Escrita (`anon`) |
 |---|---|---|
 | `livros`, `versiculos`, `referencias`, `textus_receptus` | ✅ `using (true)` | ❌ (apenas `service_role` — seed/admin) |
 | `favoritos`, `progresso_leitura`, `palavras` | ✅ | ✅ com `user_id is not null` (política `all`) |
+| `codigos_acesso` | ❌ (sem policies: só as RPCs `SECURITY DEFINER`) | ❌ |
 
 ⚠️ **Tradeoff documentado:** sem autenticação real, o isolamento é por um UUID v4 não sequencial.
 Migração recomendada (README §8) é ativar Supabase Auth e trocar as policies por `user_id = auth.uid()`.
 
-### 4.5 Estado aplicado no Supabase (verificado em 28/09/2026 · números reconferidos em 01/10/2026)
+### 4.5 Estado aplicado no Supabase (verificado em 28/09/2026 · reconferido em 24/10/2026)
 
 | Item | Valor |
 |---|---|
 | Projeto | `svuviaayzrkaoykzdnly` → `https://svuviaayzrkaoykzdnly.supabase.co` |
 | Conexão usada para DDL | **pooler IPv4** `aws-0-us-west-2.pooler.supabase.com:6543` (usuário `postgres.<ref>`, TLS) — o host direto `db.<ref>.supabase.co` é **IPv6-only** e não tem rota em Termux/proot sem IPv6 |
 | `schema.sql` | ✅ aplicado via `DATABASE_URL=... npm run db:apply` (idempotente; reaplicado após ajuste dos RPCs) |
-| Objetos criados | **12 tabelas** (`palavras` entrou em 18/10/2026) · policies RLS · índices · 1 trigger · **21 RPCs** (`rpc_progresso_livro`, `rpc_similaridade`, `rpc_textus` · portaria/`gate` · push · IA) |
+| Objetos criados | **13 tabelas** (`palavras` entrou em 18/10/2026 · `codigos_acesso` em 24/10/2026) · policies RLS · índices · 1 trigger · **23 RPCs** (`rpc_progresso_livro`, `rpc_similaridade`, `rpc_textus` · portaria/`gate` · push · IA · `rpc_codigo_criar`/`rpc_codigo_usar`) |
 | Conteúdo | `livros` **66** · `versiculos` **31.105** (ARC 1948, Bíblia inteira) · perícopes **1.935** · `referencias` **344.739** (referências cruzadas do TSK) · `textus_receptus` **7.958** (todo o Novo Testamento: grego + transliteração + Strong + leitura em português) |
 
 **Testes executados contra o banco real**
@@ -406,6 +437,8 @@ Migração recomendada (README §8) é ativar Supabase Auth e trocar as policies
 | `GET /rest/v1/livros` | ✅ 66 livros ordenados (Gn 50 cap., Êx 40…) |
 | `GET /rest/v1/versiculos?livro_id=eq.43&capitulo=eq.3` | ✅ `Jo 3:1` com `titulo_subtitulo = "Jesus e Nicodemos"` |
 | Upsert em `favoritos` (`Prefer: resolution=merge-duplicates`) | ✅ idempotente por `(user_id, versiculo_id)` |
+| **Código de acesso (24/10/2026)** | ✅ criar em aparelho aprovado · usar em outro aparelho/aba anônima (libera a portaria e recupera favoritos/Palavras/progresso) · aparelho **bloqueado** recusa · código marcado com 31 dias sem uso retorna `expirado` e é apagado · aparelho pendente **não** cria código (`sem_acesso`) |
+| **RLS de `codigos_acesso`** | ✅ `set role anon; select …` → `permission denied for table codigos_acesso` (só as RPCs `SECURITY DEFINER` acessam) |
 | **Chave publicável** (`sb_publishable_…`) via REST | ✅ `GET /livros` 200 · `POST /rpc/rpc_textus` 200 · `POST /rpc/rpc_similaridade` 200 (`Jo 3:16` 51%) · `POST /favoritos` 201 |
 | **Segurança:** `POST /livros` e `PATCH /versiculos` com a chave publicável | ✅ bloqueados pelo RLS (`42501` / 0 linhas afetadas — o texto permaneceu intacto) |
 
@@ -694,6 +727,7 @@ Sem isso, o Service Worker antigo continuaria servindo o app velho.
 | Chaves de IA | Ficam **no LocalStorage do aparelho**; nunca são enviadas ao Supabase nem versionadas |
 | Banco | RLS habilitado em todas as tabelas; escrita do conteúdo bíblico só com `service_role` |
 | Isolamento do leitor | `user_id` = UUID v4 anônimo não sequencial (tradeoff documentado em §4.4) |
+| Código de recuperação | Guardado só como **hash SHA-256** no servidor; a tabela não é legível pelo cliente; expira após 30 dias sem uso. Quem tem o código entra no perfil — trate como senha |
 
 **Recomendações para produção**
 
@@ -789,8 +823,8 @@ npm run deploy:render -- --dry-run # mostra o payload do Render sem chamar a API
 | Texto | **ARC 1948** (a edição usada pela CCB) — 66 livros · **31.105 versículos** · **1.935 perícopes** |
 | Supabase | `livros=66 · versiculos=31105 · pericopes=1935 · referencias=344739 · textus_receptus=7958` |
 | Nomenclatura | idêntica à diretriz (`abreviacao`, `total_capitulos`, `versiculo`, `versiculo_origem_id`, `versiculo_destino_id`, `texto_grego`) |
-| App | IndexedDB **v3** (store `palavras`) · SW com 17 precaches · Modo Kindle, swipe, seletor de capítulos, gaveta com 6 ações (inclui **✝ Palavra**) · Home em **grade/lista** · **instalar app → conteúdo offline** (Ajustes) |
-| Qualidade | `check` 47 arquivos · `test:navegacao` 148 · `test:importador` 17 · `verificar:dados` íntegro · deploy `live` |
+| App | IndexedDB **v3** (store `palavras`) · SW com 20 precaches · Modo Kindle, swipe, seletor de capítulos, gaveta com 6 ações (inclui **✝ Palavra**) · Home em **grade/lista** · **código de acesso por aparelho** (ver/inserir no cabeçalho e na portaria) · **instalar app → conteúdo offline** (Ajustes) |
+| Qualidade | `check` 50 arquivos · `test:navegacao` 148 · `test:importador` 17 · `verificar:dados` íntegro · deploy `live` |
 
 ### 12.3 Comandos do dia a dia
 

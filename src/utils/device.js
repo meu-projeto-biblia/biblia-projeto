@@ -10,6 +10,7 @@
 const KEYS = {
   userId: 'biblia.user_id',
   deviceId: 'biblia.device_id',
+  codigoAcesso: 'biblia.codigo_acesso',
   prefs: 'biblia.prefs',
   lastPosition: 'biblia.last_position',
   posicoesPorCapitulo: 'biblia.posicoes_por_capitulo',
@@ -20,6 +21,7 @@ const KEYS = {
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const CODIGO_RE = /^[A-Z0-9]{10}$/;
 
 /** LocalStorage tolerante a falhas (modo privado, quota, SSR). */
 const memory = new Map();
@@ -83,11 +85,91 @@ export function gerarUuid() {
 
 /** UUID anônimo persistente do usuário (criado na primeira inicialização). */
 export function getUserId() {
+  // O código de acesso é a identidade de recuperação: se ele existe, o
+  // user_id tem de ser o mesmo do código (favoritos/Palavras/progresso).
+  const doCodigo = getCodigoAcesso();
+  if (doCodigo) {
+    storageSet(KEYS.userId, doCodigo.user_id);
+    return doCodigo.user_id;
+  }
   const atual = storageGet(KEYS.userId, null);
   if (atual && UUID_RE.test(atual)) return atual;
   const novo = gerarUuid();
   storageSet(KEYS.userId, novo);
   return novo;
+}
+
+/** Troca o perfil ativo (usado ao entrar com um código existente). */
+export function setUserId(userId) {
+  const valor = String(userId || '');
+  if (!UUID_RE.test(valor)) return null;
+  storageSet(KEYS.userId, valor);
+  return valor;
+}
+
+// ---------------------------------------------------------------------------
+// Código de acesso (credencial de recuperação do perfil)
+// ---------------------------------------------------------------------------
+/** Normaliza o que a pessoa digitou/colou (sem hífen, maiúsculo, 10 símbolos). */
+export function normalizarCodigoAcesso(codigo) {
+  return String(codigo ?? '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 10);
+}
+
+/** Formata para leitura: XXXXX-XXXXX (se ainda não tiver 10 símbolos, devolve o parcial). */
+export function formatarCodigoAcesso(codigo) {
+  const limpo = normalizarCodigoAcesso(codigo);
+  return limpo.length > 5 ? `${limpo.slice(0, 5)}-${limpo.slice(5)}` : limpo;
+}
+
+/** Código salvo neste aparelho + perfil ao qual ele pertence. */
+export function getCodigoAcesso() {
+  const registro = storageGetJSON(KEYS.codigoAcesso, null);
+  const user = String(registro?.user_id || '');
+  const codigo = normalizarCodigoAcesso(registro?.codigo);
+  if (!UUID_RE.test(user) || !CODIGO_RE.test(codigo)) return null;
+  return {
+    ...registro,
+    codigo: formatarCodigoAcesso(codigo),
+    user_id: user,
+  };
+}
+
+/** Guarda o código e sincroniza o user_id do perfil (operação atômica local). */
+export function setCodigoAcesso(registro) {
+  const user = String(registro?.user_id || '');
+  const codigo = normalizarCodigoAcesso(registro?.codigo);
+  if (!UUID_RE.test(user) || !CODIGO_RE.test(codigo)) return null;
+  const salvo = {
+    ...registro,
+    codigo: formatarCodigoAcesso(codigo),
+    user_id: user,
+  };
+  storageSetJSON(KEYS.codigoAcesso, salvo);
+  storageSet(KEYS.userId, user);
+  return salvo;
+}
+
+export function limparCodigoAcesso() {
+  storageRemove(KEYS.codigoAcesso);
+}
+
+/**
+ * Antes de qualquer leitura de dados: se há código salvo, o user_id do código
+ * manda. Evita abrir favoritos/progresso de um perfil diferente por engano.
+ */
+export function aplicarIdentidadeLocalDoCodigo() {
+  const registro = getCodigoAcesso();
+  if (registro) storageSet(KEYS.userId, registro.user_id);
+  return registro;
+}
+
+/** Esquece onde a leitura parou (ao trocar de perfil/código). */
+export function limparPosicoesDeLeitura() {
+  storageRemove(KEYS.lastPosition);
+  storageRemove(KEYS.posicoesPorCapitulo);
 }
 
 export function getDeviceId() {
@@ -172,7 +254,7 @@ export function salvarPosicaoDoCapitulo(pos) {
 }
 
 export function limparIdentidadeLocal() {
-  [KEYS.userId, KEYS.deviceId, KEYS.prefs, KEYS.lastPosition, KEYS.posicoesPorCapitulo, KEYS.favoritos]
+  [KEYS.userId, KEYS.deviceId, KEYS.codigoAcesso, KEYS.prefs, KEYS.lastPosition, KEYS.posicoesPorCapitulo, KEYS.favoritos]
     .forEach(storageRemove);
 }
 

@@ -24,6 +24,7 @@ import {
   definirCorDoVersiculo,
   listarPalavras,
   sincronizarPalavras,
+  sincronizarProgresso,
 } from './services/bibliaService.js';
 import { listarProgresso, salvarProgresso, getMeta, textoPrecisaRevalidar, marcarTextoRevalidado } from './services/localDb.js';
 import {
@@ -39,7 +40,9 @@ import { ativarRailFlutuante } from './utils/railFlutuante.js';
 import { aoMudarInstalacao, estaInstalado, podeInstalar, instalar, ehIOS } from './utils/install.js';
 import { ativarPullRefresh } from './utils/pullRefresh.js';
 import { renderGate } from './components/Gate.js';
+import { abrirCodigoAcesso } from './components/CodigoAcesso.js';
 import { verificarAcesso, temPainelLocal, autoAprovarSeAdmin, painelResumo, buscarChavesIA, acessoLembrado } from './services/gate.js';
+import { validarCodigoAcesso, garantirCodigoAcesso } from './services/codigoAcesso.js';
 import { listarChaves, adicionarChave, atualizarChave, removerChave, PROVEDORES } from './services/aiService.js';
 import {
   getPrefs,
@@ -48,6 +51,7 @@ import {
   setLastPosition,
   getPosicaoDoCapitulo,
   salvarPosicaoDoCapitulo,
+  aplicarIdentidadeLocalDoCodigo,
 } from './utils/device.js';
 import { el, limpar, definirTitulo, toast, numeroBr, formatarData } from './utils/dom.js';
 
@@ -207,10 +211,15 @@ function atualizarBotoesDaBarra() {
   const btnTemaApp = document.getElementById('btn-tema');
   const btnTemaLivro = document.getElementById('btn-tema-leitura');
   const btnCapitulos = document.getElementById('btn-capitulos');
+  const btnCodigo = document.getElementById('btn-codigo');
   if (btnBaixar) btnBaixar.hidden = !gateLiberado || lendo;
   if (btnTemaApp) btnTemaApp.hidden = lendo;
   if (btnTemaLivro) btnTemaLivro.hidden = !lendo;
   if (btnCapitulos) btnCapitulos.hidden = !lendo;
+  if (btnCodigo) {
+    btnCodigo.hidden =
+      !gateLiberado || lendo || ['painel', 'ajustes'].includes(rotaAtual().nome);
+  }
   atualizarBotaoTemaLeitura();
 }
 
@@ -642,6 +651,9 @@ async function carregarProgresso() {
     reg.capitulos_concluidos = [];
     reg.capitulos_lidos = 0;
     reg.porcentagem = 0;
+    // Marca o modelo antigo. O sync NÃO pode empurrar este zero para o
+    // servidor: se outro aparelho já tiver a lista nova, ela é mais confiável.
+    reg.legado = true;
     delete reg.capitulo_max;
     delete reg.capitulos_visitados;
     // eslint-disable-next-line no-await-in-loop
@@ -674,6 +686,51 @@ async function carregarFavoritosEmMemoria() {
 async function carregarPalavrasEmMemoria() {
   estado.palavras = await listarPalavras();
   return estado.palavras;
+}
+
+/**
+ * Puxa favoritos, Palavras e progresso do Supabase e atualiza a Home.
+ *
+ * Roda em segundo plano para não atrasar a abertura. É o que faz um aparelho
+ * novo (ou uma aba anônima) se encher com os dados do código recém-entrado.
+ */
+async function sincronizarDadosRemotos({ redesenhar = true } = {}) {
+  await Promise.allSettled([
+    sincronizarFavoritos(),
+    sincronizarPalavras(),
+    sincronizarProgresso(),
+  ]);
+  await Promise.allSettled([
+    carregarFavoritosEmMemoria(),
+    carregarPalavrasEmMemoria(),
+    carregarProgresso(),
+  ]);
+
+  if (!redesenhar) return;
+  if (rotaAtual().nome !== 'home') return;
+  // Não atropela quem está digitando na busca (o render recria o campo).
+  const ativo = document.activeElement;
+  const digitando = ativo && ['INPUT', 'TEXTAREA'].includes(ativo.tagName);
+  if (!digitando && !sumarioAberto) renderHomeView();
+}
+
+/**
+ * Renova o código salvo (30 dias contam do último USO) e, se ele venceu/foi
+ * apagado, cria um novo para este aparelho. Chamado na abertura e quando o app
+ * volta ao primeiro plano.
+ */
+async function atualizarCodigoEmSegundoPlano({ forcar = false } = {}) {
+  const resultado = await validarCodigoAcesso({ forcar }).catch(() => null);
+  if (resultado?.ok) return resultado;
+
+  if (resultado?.motivo === 'sem_codigo' || resultado?.motivo === 'invalido' || resultado?.motivo === 'expirado') {
+    const novo = await garantirCodigoAcesso().catch(() => null);
+    if (novo?.ok && resultado?.motivo !== 'sem_codigo') {
+      toast('Seu código anterior expirou — um novo código foi criado para este aparelho.', 'info', 5600);
+    }
+    return novo;
+  }
+  return null;
 }
 
 /** Pinta (ou limpa) a marca de cor do versículo na tela, sem re-render. */
@@ -1612,6 +1669,7 @@ function render() {
     marcarTelaDesenhada('gate');
     gateAtual = renderGate(view, {
       estado: estadoGate,
+      onAbrirCodigo: () => abrirCodigoAcesso({ modo: 'entrar' }),
       onLiberado: (novo) => {
         estadoGate = novo;
         gateLiberado = true;
@@ -1858,13 +1916,15 @@ function ligarEventos() {
   railFlutuante = ativarRailFlutuante(document.getElementById('font-rail'));
 
   window.addEventListener('online', () => {
-    sincronizarFavoritos().catch(() => null);
-    sincronizarPalavras().catch(() => null);
+    sincronizarDadosRemotos().catch(() => null);
+    atualizarCodigoEmSegundoPlano().catch(() => null);
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      sincronizarFavoritos().catch(() => null);
-      sincronizarPalavras().catch(() => null);
+      // Sem redesenhar a Home: voltar de outra aba não pode fazer a lista
+      // pular para o topo. Os dados em memória continuam atualizados.
+      sincronizarDadosRemotos({ redesenhar: false }).catch(() => null);
+      atualizarCodigoEmSegundoPlano().catch(() => null);
     }
   });
 
@@ -1896,6 +1956,21 @@ function ligarEventos() {
       html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>',
     });
     botao.addEventListener('click', () => navegar('#/palavras'));
+    acoes.insertBefore(botao, document.getElementById('btn-favoritos'));
+  }
+
+  // Atalho 🔑 (código de acesso) no App Bar. Fica visível fora da leitura e
+  // depois da portaria: é o lugar de ver o código e entrar com um existente.
+  if (acoes && !document.getElementById('btn-codigo')) {
+    const botao = el('button', {
+      id: 'btn-codigo',
+      class: 'icon-btn',
+      type: 'button',
+      title: 'Código de acesso',
+      'aria-label': 'Ver ou inserir código de acesso',
+      html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.65 10A5.99 5.99 0 0 0 7 6a6 6 0 1 0 5.65 8H14v2h2v-2h2v-2h-2v-2h-3.35zM7 14a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>',
+    });
+    botao.addEventListener('click', () => abrirCodigoAcesso());
     acoes.insertBefore(botao, document.getElementById('btn-favoritos'));
   }
 }
@@ -1991,6 +2066,9 @@ function prepararDadosLocais() {
 // ---------------------------------------------------------------------------
 async function iniciar() {
   carregarPreferencias();
+  // Antes de qualquer favorito/progresso: se há um código salvo, o user_id
+  // dele manda (identidade de recuperação).
+  aplicarIdentidadeLocalDoCodigo();
   ligarEventos();
 
   // Marca esta entrada do histórico como raiz do app: garante que o botão “‹”
@@ -2027,18 +2105,34 @@ async function iniciar() {
     estadoGate = { ...lembrado };
     gateLiberado = true;
     revalidarPortaria();
+    // Renova os 30 dias do código em segundo plano (não atrasa a abertura).
+    atualizarCodigoEmSegundoPlano({ forcar: true }).catch(() => null);
   } else {
-    try {
-      estadoGate = await verificarAcesso();
-      if (estadoGate.status === 'pendente' && temPainelLocal()) {
-        const liberado = await autoAprovarSeAdmin().catch(() => false);
-        if (liberado) estadoGate = { ...estadoGate, status: 'permitido' };
+    // Um código válido também é uma credencial de acesso: se o aparelho tem
+    // um código salvo, ele pode liberar a portaria sem esperar aprovação.
+    const [portaria, codigo] = await Promise.all([
+      verificarAcesso().then((valor) => ({ ok: true, valor })).catch((erro) => ({ ok: false, erro })),
+      validarCodigoAcesso({ forcar: true }).then((valor) => ({ ok: true, valor })).catch((erro) => ({ ok: false, erro })),
+    ]);
+
+    if (codigo.ok && codigo.valor?.ok) {
+      estadoGate = { status: 'permitido' };
+      gateLiberado = true;
+      revalidarPortaria();
+    } else {
+      try {
+        if (!portaria.ok) throw portaria.erro;
+        estadoGate = portaria.valor;
+        if (estadoGate.status === 'pendente' && temPainelLocal()) {
+          const liberado = await autoAprovarSeAdmin().catch(() => false);
+          if (liberado) estadoGate = { ...estadoGate, status: 'permitido' };
+        }
+      } catch (erro) {
+        console.warn('[app] portaria indisponível:', erro);
+        estadoGate = { status: 'sem-gate' };
       }
-    } catch (erro) {
-      console.warn('[app] portaria indisponível:', erro);
-      estadoGate = { status: 'sem-gate' };
+      gateLiberado = estadoGate.status === 'permitido' || estadoGate.status === 'sem-gate';
     }
-    gateLiberado = estadoGate.status === 'permitido' || estadoGate.status === 'sem-gate';
   }
 
   if (!gateLiberado) {
@@ -2155,12 +2249,17 @@ async function iniciarApp() {
   // Rota inicial: permite abrir direto em #/livro/43/3 (deep link do manifesto).
   render();
 
+  // Código de acesso: garante que este aparelho liberado tenha o seu (e renova
+  // os 30 dias em segundo plano). Não bloqueia a abertura.
+  atualizarCodigoEmSegundoPlano({ forcar: false }).catch(() => null);
+
   if (!swPronto()) {
     console.info('[app] Service Worker ainda não controla a página (primeira visita).');
   }
 
-  // Sincroniza favoritos pendentes quando houver rede.
-  sincronizarFavoritos().catch(() => null);
+  // Favoritos, Palavras e progresso do perfil — em segundo plano; quando
+  // chegam, a Home se atualiza sozinha.
+  sincronizarDadosRemotos().catch(() => null);
 
   // Botões de administrador + sino de pedidos do painel + botão do cabeçalho.
   atualizarBotaoBaixar();

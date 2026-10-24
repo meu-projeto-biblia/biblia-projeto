@@ -12,7 +12,7 @@
 import { el, limpar } from '../utils/dom.js';
 import { verificarAcesso } from '../services/gate.js';
 
-export function renderGate(container, { estado, onLiberado } = {}) {
+export function renderGate(container, { estado, onLiberado, onAbrirCodigo } = {}) {
   let atual = estado || { status: 'pendente' };
   let liberado = false;
 
@@ -30,10 +30,17 @@ export function renderGate(container, { estado, onLiberado } = {}) {
     },
   }, 'Verificar');
 
+  const botaoCodigo = el('button', {
+    class: 'btn btn--outline btn--full gate__codigo',
+    type: 'button',
+    onclick: () => onAbrirCodigo?.(),
+  }, 'Já tenho um código');
+
   const painel = el('div', { class: 'gate' },
     el('div', { class: 'gate__icone' }, '🔒'),
     el('h2', { class: 'gate__titulo' }, 'Acesso restrito'),
     botao,
+    onAbrirCodigo ? botaoCodigo : null,
   );
 
   limpar(container).append(painel);
@@ -43,7 +50,9 @@ export function renderGate(container, { estado, onLiberado } = {}) {
    * pedir). A checagem continua em ritmo lento — se o dono liberar, entra só.
    */
   const atualizarEstado = () => {
-    botao.hidden = atual?.status === 'bloqueado';
+    const bloqueado = atual?.status === 'bloqueado';
+    botao.hidden = bloqueado;
+    botaoCodigo.hidden = bloqueado || !onAbrirCodigo;
   };
   atualizarEstado();
 

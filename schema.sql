@@ -162,6 +162,11 @@ create table if not exists public.progresso_leitura (
   versiculo     smallint not null default 1 check (versiculo > 0),
   porcentagem   numeric(5, 2) not null default 0 check (porcentagem between 0 and 100),
   capitulos_lidos smallint not null default 0,
+  -- Lista dos capítulos marcados como lidos (para restaurar o ✓ após limpar
+  -- os dados do navegador ou entrar com o código em outro aparelho).
+  capitulos_concluidos jsonb not null default '[]'::jsonb
+                 constraint progresso_capitulos_concluidos_array
+                 check (jsonb_typeof(capitulos_concluidos) = 'array'),
   atualizado_em timestamptz not null default now(),
   primary key (user_id, livro_id)
 );

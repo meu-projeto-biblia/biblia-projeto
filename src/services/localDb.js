@@ -181,6 +181,17 @@ export async function limparTudo() {
   await comTransacao(stores, 'readwrite', (s) => stores.forEach((n) => s[n].clear()));
 }
 
+/**
+ * Limpa só os dados PESSOAIS do perfil ativo (favoritos, Palavras e
+ * progresso). Usado quando um código existente troca a identidade deste
+ * aparelho: nada do perfil anterior pode se misturar com o recuperado.
+ * O texto bíblico baixado NÃO é tocado.
+ */
+export async function limparDadosDaIdentidade() {
+  const stores = [STORES.favoritos, STORES.palavras, STORES.progresso];
+  await comTransacao(stores, 'readwrite', (s) => stores.forEach((n) => s[n].clear()));
+}
+
 // ---------------------------------------------------------------------------
 // Escrita em LOTES (Regra de Ouro da Etapa 3: não travar a Main Thread)
 // ---------------------------------------------------------------------------
