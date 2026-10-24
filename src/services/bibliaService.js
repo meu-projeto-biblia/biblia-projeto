@@ -750,6 +750,10 @@ export async function registrarProgresso({
   // número. Nesse caso o sync não pode usar a lista local para apagar a
   // lista completa que outro aparelho já tenha.
   const legado = listaLidos.length < quantidade;
+  // Registro local vazio pode ser só a primeira abertura antes do sync. Não
+  // envie zero por cima do progresso que o servidor já tem (foi assim que os
+  // 20 capítulos de Gênesis sumiram): nesse caso sobe só a posição.
+  const semProgressoLocal = listaLidos.length === 0 && quantidade === 0 && porcentagem === 0;
   const registro = {
     livro_id: Number(livro_id),
     nome,
@@ -773,9 +777,10 @@ export async function registrarProgresso({
       capitulo: registro.capitulo,
       versiculo: registro.versiculo,
     };
-    // Com lista incompleta, envia só a posição: omitir as colunas de progresso
-    // preserva a lista/contagem que o servidor (ou outro aparelho) já tem.
-    if (!legado) {
+    // Com lista incompleta ou registro local ainda vazio, envia só a posição:
+    // omitir as colunas de progresso preserva a lista/contagem que o servidor
+    // (ou outro aparelho) já tem.
+    if (!legado && !semProgressoLocal) {
       dados.porcentagem = registro.porcentagem;
       dados.capitulos_lidos = registro.capitulos_lidos;
       dados.capitulos_concluidos = registro.capitulos_concluidos;
@@ -841,6 +846,9 @@ export function sincronizarProgresso() {
       if (!remota) return true;
       const listaRemota = listaDeCapitulos(remota);
       const quantidadeRemota = quantidadeDe(remota, listaRemota);
+      // Local vazio + servidor com progresso = abertura antes do pull. Nunca
+      // suba o zero: o servidor é a fonte até o pull restaurar o aparelho.
+      if (quantidadeLocal === 0 && quantidadeRemota > 0) return false;
       if (local.legado) {
         if (quantidadeRemota > 0) return false;
         if (quantidadeLocal > 0) return true;
@@ -885,7 +893,11 @@ export function sincronizarProgresso() {
       if (local) {
         if (quantidadeRemota === 0 && quantidadeLocal > 0) continue;
         if (listaRemota.length === 0 && listaLocal.length > 0) continue;
-        if (!local.legado && Number(local.atualizado_em || 0) >= quando(remota.atualizado_em)) {
+        // Local vazio precisa aceitar o progresso do servidor mesmo que o
+        // carimbo local seja mais novo (abertura antes do sync).
+        const servidorTemProgresso = quantidadeLocal === 0 && quantidadeRemota > 0;
+        if (!servidorTemProgresso && !local.legado
+          && Number(local.atualizado_em || 0) >= quando(remota.atualizado_em)) {
           continue;
         }
       }
