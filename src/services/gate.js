@@ -15,6 +15,7 @@
  */
 import { supabaseConfigurado, query } from './supabaseClient.js';
 import { getDeviceId, storageGetJSON, storageSetJSON, storageRemove } from '../utils/device.js';
+import { ehRobo } from '../utils/robos.js';
 
 const CHAVE_CACHE = 'biblia.gate.cache';
 const CHAVE_ADMIN = 'biblia.gate.admin';
@@ -106,6 +107,12 @@ export function sairDoPainel() {
  */
 export async function verificarAcesso() {
   if (!supabaseConfigurado) return { status: 'sem-gate' };
+
+  // Crawler não é “aparelho novo”: não gasta consulta de localização, não entra
+  // na fila e não dispara notificação. O servidor repete a checagem (protege
+  // versões antigas do app), então aqui é só o caminho mais curto.
+  if (ehRobo()) return { status: 'bloqueado', robo: true };
+
   const cache = storageGetJSON(CHAVE_CACHE, null);
 
   if (!navigator.onLine) {
@@ -178,6 +185,8 @@ export async function buscarChavesIA() {
  * continua rodando em segundo plano).
  */
 export function acessoLembrado() {
+  // Um robô nunca abre o app por um cache que tenha sobrado no perfil.
+  if (ehRobo()) return null;
   return storageGetJSON(CHAVE_CACHE, null);
 }
 
