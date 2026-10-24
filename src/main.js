@@ -642,17 +642,23 @@ async function tocarBaixar() {
 // ---------------------------------------------------------------------------
 async function carregarProgresso() {
   const regs = await listarProgresso();
-  // Modelos antigos (“posição mais distante” / “capítulos abertos”): zera a
-  // contagem para o modelo “capítulos concluídos” — o registro antigo não sabe
-  // o que foi lido de verdade. A posição (`capitulo`) permanece para o
-  // “Continuar leitura”; a barra volta a subir só com leituras reais.
+  // Modelos antigos (“posição mais distante” / “capítulos abertos”): preserva
+  // a contagem e a porcentagem que já existem; só a lista de capítulos pode
+  // faltar. Nunca transformar um progresso antigo em zero — isso apagava os
+  // 20 capítulos de Gênesis de quem já tinha lido. O sync usa `legado` para
+  // não empurrar uma lista incompleta por cima da lista de outro aparelho.
   for (const reg of regs) {
-    if (Array.isArray(reg.capitulos_concluidos)) continue;
-    reg.capitulos_concluidos = [];
-    reg.capitulos_lidos = 0;
-    reg.porcentagem = 0;
-    // Marca o modelo antigo. O sync NÃO pode empurrar este zero para o
-    // servidor: se outro aparelho já tiver a lista nova, ela é mais confiável.
+    const lista = Array.isArray(reg.capitulos_concluidos) ? reg.capitulos_concluidos : [];
+    const quantidade = Math.max(Number(reg.capitulos_lidos) || 0, lista.length);
+    const incompleto = !Array.isArray(reg.capitulos_concluidos) || lista.length < quantidade;
+    if (!incompleto) continue;
+    reg.capitulos_concluidos = lista;
+    reg.capitulos_lidos = quantidade;
+    if (!Number(reg.porcentagem) && quantidade > 0 && Number(reg.totalCapitulos) > 0) {
+      reg.porcentagem = Math.round((quantidade / Number(reg.totalCapitulos)) * 10000) / 100;
+    }
+    // Marca o modelo antigo. O sync NÃO pode empurrar esta lista incompleta
+    // por cima da lista nova que outro aparelho já sincronizou.
     reg.legado = true;
     delete reg.capitulo_max;
     delete reg.capitulos_visitados;
@@ -682,7 +688,7 @@ async function carregarFavoritosEmMemoria() {
   return estado.favoritos;
 }
 
-/** Palavras (linha do tempo) em memória — a Home mostra o resumo sem consulta. */
+/** Palavras (linha do tempo) em memória — usadas pela tela do cabeçalho. */
 async function carregarPalavrasEmMemoria() {
   estado.palavras = await listarPalavras();
   return estado.palavras;
@@ -715,9 +721,9 @@ async function sincronizarDadosRemotos({ redesenhar = true } = {}) {
 }
 
 /**
- * Renova o código salvo (30 dias contam do último USO) e, se ele venceu/foi
- * apagado, cria um novo para este aparelho. Chamado na abertura e quando o app
- * volta ao primeiro plano.
+ * Renova o último acesso da CONTA e, se todos os códigos dela foram apagados
+ * por 30 dias sem nenhum acesso, cria um novo para este aparelho. Chamado na
+ * abertura e quando o app volta ao primeiro plano.
  */
 async function atualizarCodigoEmSegundoPlano({ forcar = false } = {}) {
   const resultado = await validarCodigoAcesso({ forcar }).catch(() => null);
@@ -726,7 +732,7 @@ async function atualizarCodigoEmSegundoPlano({ forcar = false } = {}) {
   if (resultado?.motivo === 'sem_codigo' || resultado?.motivo === 'invalido' || resultado?.motivo === 'expirado') {
     const novo = await garantirCodigoAcesso().catch(() => null);
     if (novo?.ok && resultado?.motivo !== 'sem_codigo') {
-      toast('Seu código anterior expirou — um novo código foi criado para este aparelho.', 'info', 5600);
+      toast('Os códigos antigos da conta foram apagados após 30 dias sem acesso — um novo foi criado para este aparelho.', 'info', 5600);
     }
     return novo;
   }
@@ -1018,10 +1024,8 @@ function renderHomeView() {
     testamento: estado.testamento,
     resultadosBusca: estado.resultadosBusca,
     continuar: ultimaLeitura(),
-    palavras: estado.palavras,
     onAbrirLivro: (livro, capitulo) => abrirLivro(livro, capitulo),
     onAbrirVersiculo: (v) => irParaVersiculo(v),
-    onAbrirPalavras: () => navegar('#/palavras'),
     onBuscar: async (termo) => {
       estado.busca = termo;
       estado.resultadosBusca = termo.trim().length >= 3 ? await buscarNoTexto(termo) : null;
@@ -1452,7 +1456,7 @@ async function renderPalavrasView() {
 
   view.replaceChildren(el('p', { class: 'vazio' }, 'Carregando Palavras…'));
   const palavras = await listarPalavras();
-  estado.palavras = palavras; // a Home mostra o resumo com o dado de agora
+  estado.palavras = palavras; // mantém a lista atualizada para o cabeçalho
   limpar(view);
 
   if (!palavras.length) {
@@ -2105,7 +2109,7 @@ async function iniciar() {
     estadoGate = { ...lembrado };
     gateLiberado = true;
     revalidarPortaria();
-    // Renova os 30 dias do código em segundo plano (não atrasa a abertura).
+    // Renova o último acesso da conta em segundo plano (não atrasa a abertura).
     atualizarCodigoEmSegundoPlano({ forcar: true }).catch(() => null);
   } else {
     // Um código válido também é uma credencial de acesso: se o aparelho tem
@@ -2250,7 +2254,7 @@ async function iniciarApp() {
   render();
 
   // Código de acesso: garante que este aparelho liberado tenha o seu (e renova
-  // os 30 dias em segundo plano). Não bloqueia a abertura.
+  // o último acesso da conta em segundo plano). Não bloqueia a abertura.
   atualizarCodigoEmSegundoPlano({ forcar: false }).catch(() => null);
 
   if (!swPronto()) {

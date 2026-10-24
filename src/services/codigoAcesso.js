@@ -7,8 +7,9 @@
  *  • “Ver código” no cabeçalho mostra esse código; “Inserir um já existente”
  *    troca este aparelho para o user_id daquele código e restaura os dados
  *    sincronizados (favoritos, Palavras e progresso).
- *  • O servidor guarda só o hash. O código expira após 30 dias SEM USO dele
- *    (cada uso renova); aparelho bloqueado no painel não é liberado por código.
+ *  • O servidor guarda só o hash. O código NÃO vence sozinho: só é apagado
+ *    quando a CONTA fica 30 dias sem nenhum acesso (qualquer código renova
+ *    todos os códigos do mesmo perfil). Aparelho bloqueado não é liberado.
  * ============================================================================
  */
 import { supabaseConfigurado, query } from './supabaseClient.js';
@@ -56,7 +57,7 @@ export function mensagemDoCodigo(motivo) {
     case 'invalido':
       return 'Código não encontrado. Confira as letras e tente de novo.';
     case 'expirado':
-      return 'Este código expirou por ficar 30 dias sem uso.';
+      return 'Os códigos desta conta foram apagados após 30 dias sem nenhum acesso.';
     case 'bloqueado':
       return 'Este aparelho está bloqueado no painel. O código não libera aparelho bloqueado.';
     case 'sem_acesso':

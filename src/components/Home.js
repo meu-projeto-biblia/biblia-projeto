@@ -2,10 +2,10 @@
  * ============================================================================
  *  Home.js — tela inicial: lista dos 66 livros (grade OU lista) com barra de
  *  progresso + continuar leitura + busca no texto + filtro por testamento
- *  (Todos · Antigo · Novo) + painel “Minhas Palavras” (linha do tempo).
+ *  (Todos · Antigo · Novo). “Minhas Palavras” fica só no cabeçalho.
  * ============================================================================
  */
-import { el, limpar, debounce, formatarData } from '../utils/dom.js';
+import { el, limpar, debounce } from '../utils/dom.js';
 
 /**
  * @param {HTMLElement} container
@@ -13,10 +13,9 @@ import { el, limpar, debounce, formatarData } from '../utils/dom.js';
  *   livros: Array<object>, progressoPorLivro: Map<number, object>,
  *   prontos: Set<number>, busca: string, testamento: 'TODOS'|'VT'|'NT',
  *   resultadosBusca: Array<object>|null, continuar: object|null,
- *   palavras: Array<object>,
  *   visualizacao: 'grade'|'lista',
  *   onAbrirLivro: Function, onAbrirVersiculo: Function, onBuscar: Function,
- *   onFiltrar: Function, onMudarVisualizacao: Function, onAbrirPalavras: Function
+ *   onFiltrar: Function, onMudarVisualizacao: Function
  * }} estado
  */
 export function renderHome(container, estado) {
@@ -28,14 +27,12 @@ export function renderHome(container, estado) {
     testamento = 'TODOS',
     resultadosBusca = null,
     continuar = null,
-    palavras = [],
     visualizacao = 'grade',
     onAbrirLivro,
     onAbrirVersiculo,
     onBuscar,
     onFiltrar,
     onMudarVisualizacao,
-    onAbrirPalavras,
   } = estado;
 
   limpar(container);
@@ -59,29 +56,6 @@ export function renderHome(container, estado) {
             type: 'button',
             onclick: () => onAbrirLivro?.(continuar.livro, continuar.capitulo),
           }, 'Continuar'),
-        ),
-      ),
-    );
-  }
-
-  // ---------------- Minhas Palavras (linha do tempo) ----------------
-  // Só aparece quando existe pelo menos uma Palavra salva — a Home fica limpa
-  // para quem ainda não usou o recurso.
-  if (palavras.length) {
-    frag.append(
-      el('div', { class: 'painel', style: { marginBottom: '14px' } },
-        el('div', { class: 'painel__linha' },
-          el('div', {},
-            el('p', { class: 'painel__titulo' }, 'Minhas Palavras'),
-            el('p', { class: 'painel__texto', style: { margin: 0 } },
-              `${palavras.length === 1 ? '1 Palavra salva' : `${palavras.length} Palavras salvas`}`
-              + ` · última em ${formatarData(palavras[0].criado_em)}`),
-          ),
-          el('button', {
-            class: 'btn btn--tonal btn--small',
-            type: 'button',
-            onclick: () => onAbrirPalavras?.(),
-          }, 'Abrir'),
         ),
       ),
     );

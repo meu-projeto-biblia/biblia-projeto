@@ -125,7 +125,8 @@ export function abrirCodigoAcesso({ modo = 'completo', onEntrou } = {}) {
       el('p', { class: 'codigo-ajuda' },
         'Guarde este código. Com ele você recupera seu progresso em outro aparelho ou depois de limpar os dados do navegador.'),
       el('p', { class: 'codigo-aviso' },
-        'Se ficar 30 dias sem abrir o app usando este código, ele é apagado.'),
+        'Os códigos só são apagados se a conta ficar 30 dias sem nenhum acesso. '
+        + 'Enquanto você usar o app em algum aparelho, este código continua valendo.'),
     );
   }
 

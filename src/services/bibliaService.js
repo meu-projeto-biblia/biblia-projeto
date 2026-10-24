@@ -720,15 +720,36 @@ export async function registrarProgresso({
   const capituloAtual = Math.max(1, Number(capitulo) || 1);
 
   const anterior = await getProgresso(Number(livro_id)).catch(() => null);
-  const lidos = new Set(
-    (Array.isArray(anterior?.capitulos_concluidos) ? anterior.capitulos_concluidos : []).map(Number),
-  );
+  const listaAnterior = Array.isArray(anterior?.capitulos_concluidos)
+    ? anterior.capitulos_concluidos.map(Number).filter((n) => Number.isFinite(n) && n > 0)
+    : [];
+  const lidos = new Set(listaAnterior);
   const jaEstava = lidos.has(capituloAtual);
+  const contagemAnterior = Math.max(Number(anterior?.capitulos_lidos) || 0, lidos.size);
+
   if (concluido) lidos.add(capituloAtual);
   else if (desmarcar) lidos.delete(capituloAtual);
 
   const listaLidos = [...lidos].sort((a, b) => a - b);
-  const porcentagem = Math.round((listaLidos.length / total) * 10000) / 100;
+
+  // Atualizar só a POSIÇÃO (abrir/virar capítulo) não pode recalcular a
+  // contagem a partir de uma lista incompleta — era isso que zerava o
+  // progresso antigo ao abrir o capítulo 20 de Gênesis.
+  let quantidade = contagemAnterior;
+  if (concluido) {
+    quantidade = jaEstava ? contagemAnterior : Math.max(contagemAnterior, listaLidos.length);
+  } else if (desmarcar) {
+    quantidade = jaEstava ? Math.max(listaLidos.length, contagemAnterior - 1) : contagemAnterior;
+  }
+
+  const porcentagemAnterior = Number(anterior?.porcentagem) || 0;
+  const porcentagem = !concluido && !desmarcar && porcentagemAnterior > 0
+    ? porcentagemAnterior
+    : Math.round((quantidade / total) * 10000) / 100;
+  // Lista incompleta = modelo antigo ou pull de servidor que só tinha o
+  // número. Nesse caso o sync não pode usar a lista local para apagar a
+  // lista completa que outro aparelho já tenha.
+  const legado = listaLidos.length < quantidade;
   const registro = {
     livro_id: Number(livro_id),
     nome,
@@ -737,27 +758,30 @@ export async function registrarProgresso({
     versiculo: Number(versiculo),
     totalCapitulos: total,
     capitulos_concluidos: listaLidos,
-    capitulos_lidos: listaLidos.length,
+    capitulos_lidos: quantidade,
     porcentagem,
+    ...(legado ? { legado: true } : {}),
   };
   await salvarProgresso(registro);
 
   // Sync remoto em segundo plano: falha de rede não afeta a leitura.
   if (supabaseConfigurado && navigator.onLine) {
     const userId = getUserId();
+    const dados = {
+      user_id: userId,
+      livro_id: registro.livro_id,
+      capitulo: registro.capitulo,
+      versiculo: registro.versiculo,
+    };
+    // Com lista incompleta, envia só a posição: omitir as colunas de progresso
+    // preserva a lista/contagem que o servidor (ou outro aparelho) já tem.
+    if (!legado) {
+      dados.porcentagem = registro.porcentagem;
+      dados.capitulos_lidos = registro.capitulos_lidos;
+      dados.capitulos_concluidos = registro.capitulos_concluidos;
+    }
     query((sb) =>
-      sb.from('progresso_leitura').upsert(
-        {
-          user_id: userId,
-          livro_id: registro.livro_id,
-          capitulo: registro.capitulo,
-          versiculo: registro.versiculo,
-          porcentagem: registro.porcentagem,
-          capitulos_lidos: registro.capitulos_lidos,
-          capitulos_concluidos: registro.capitulos_concluidos,
-        },
-        { onConflict: 'user_id,livro_id' },
-      ),
+      sb.from('progresso_leitura').upsert(dados, { onConflict: 'user_id,livro_id' }),
     ).catch(() => null);
   }
   return { ...registro, jaEstava };
@@ -799,14 +823,31 @@ export function sincronizarProgresso() {
       const ms = Date.parse(valor);
       return Number.isFinite(ms) ? ms : 0;
     };
+    const listaDeCapitulos = (r) => (Array.isArray(r?.capitulos_concluidos)
+      ? [...new Set(r.capitulos_concluidos.map(Number).filter((n) => Number.isFinite(n) && n > 0))]
+        .sort((a, b) => a - b)
+      : []);
+    const quantidadeDe = (r, lista = listaDeCapitulos(r)) =>
+      Math.max(Number(r?.capitulos_lidos) || 0, lista.length);
 
     // 1) Sobe o que é mais novo AQUI (ex.: capítulo lido offline). Registro de
-    // modelo antigo (sem lista de concluídos) NÃO sobe: ele não sabe o que foi
-    // lido de verdade e apagaria a lista que outro aparelho já sincronizou.
+    // modelo antigo (lista incompleta) só sobe quando o servidor está zerado:
+    // ele não sabe quais capítulos foram lidos e não pode apagar a lista que
+    // outro aparelho já sincronizou.
     const paraEnviar = locais.filter((local) => {
-      if (local.legado) return false;
+      const listaLocal = listaDeCapitulos(local);
+      const quantidadeLocal = quantidadeDe(local, listaLocal);
       const remota = remotas.get(Number(local.livro_id));
       if (!remota) return true;
+      const listaRemota = listaDeCapitulos(remota);
+      const quantidadeRemota = quantidadeDe(remota, listaRemota);
+      if (local.legado) {
+        if (quantidadeRemota > 0) return false;
+        if (quantidadeLocal > 0) return true;
+        return Number(local.atualizado_em || 0) > quando(remota.atualizado_em);
+      }
+      // Servidor zerado não apaga o progresso que existe neste aparelho.
+      if (quantidadeRemota === 0 && quantidadeLocal > 0) return true;
       return Number(local.atualizado_em || 0) > quando(remota.atualizado_em);
     });
     if (paraEnviar.length) {
@@ -834,20 +875,47 @@ export function sincronizarProgresso() {
     let recebidos = 0;
     for (const [livroId, remota] of remotas) {
       const local = localPorLivro.get(livroId);
-      if (
-        local &&
-        !local.legado &&
-        Number(local.atualizado_em || 0) >= quando(remota.atualizado_em)
-      ) {
-        continue;
+      const listaLocal = listaDeCapitulos(local);
+      const listaRemota = listaDeCapitulos(remota);
+      const quantidadeLocal = local ? quantidadeDe(local, listaLocal) : 0;
+      const quantidadeRemota = quantidadeDe(remota, listaRemota);
+
+      // O servidor não pode apagar um progresso local só porque ainda não tem
+      // a lista/contagem (ex.: registro antigo, coluna recém-criada).
+      if (local) {
+        if (quantidadeRemota === 0 && quantidadeLocal > 0) continue;
+        if (listaRemota.length === 0 && listaLocal.length > 0) continue;
+        if (!local.legado && Number(local.atualizado_em || 0) >= quando(remota.atualizado_em)) {
+          continue;
+        }
       }
 
-      const lista = Array.isArray(remota.capitulos_concluidos)
-        ? [...new Set(remota.capitulos_concluidos.map(Number).filter((n) => Number.isFinite(n) && n > 0))]
-            .sort((a, b) => a - b)
-        : [];
       const livro = livroPorId.get(livroId);
-      const capitulo = Math.max(1, Number(remota.capitulo) || 1);
+      // Ao puxar a lista de um registro antigo, não perde a posição mais nova
+      // deste aparelho (o “Continuar leitura” continua onde a pessoa parou).
+      const localMaisNovo = Boolean(local)
+        && Number(local.atualizado_em || 0) >= quando(remota.atualizado_em);
+      const capitulo = Math.max(
+        1,
+        Number(localMaisNovo ? local.capitulo : remota.capitulo) || 1,
+      );
+      const versiculo = Math.max(
+        1,
+        Number(localMaisNovo ? local.versiculo : remota.versiculo) || 1,
+      );
+      const totalCapitulos = Math.max(capitulo, Number(livro?.total_capitulos) || 1);
+      // Registro antigo com mais contagem que a lista remota: preserva a
+      // contagem maior, mas aproveita as marcações que o servidor tiver.
+      const quantidade = local?.legado
+        ? Math.max(quantidadeLocal, quantidadeRemota)
+        : quantidadeRemota;
+      const porcentagem = Math.max(
+        local?.legado ? Number(local.porcentagem) || 0 : 0,
+        Number(remota.porcentagem) || 0,
+        Math.round((quantidade / totalCapitulos) * 10000) / 100,
+      );
+      const incompleto = listaRemota.length < quantidade;
+
       // Se um código trocou o perfil no meio da sincronização, o que chegou é
       // do perfil antigo e não pode entrar no IndexedDB do novo.
       if (getUserId() !== userId) return { enviados: paraEnviar.length, recebidos, trocou: true };
@@ -856,11 +924,12 @@ export function sincronizarProgresso() {
         nome: livro?.nome || `Livro ${livroId}`,
         abreviacao: livro?.abreviacao || '',
         capitulo,
-        versiculo: Math.max(1, Number(remota.versiculo) || 1),
-        totalCapitulos: Math.max(capitulo, Number(livro?.total_capitulos) || 1),
-        capitulos_concluidos: lista,
-        capitulos_lidos: Math.max(Number(remota.capitulos_lidos) || 0, lista.length),
-        porcentagem: Number(remota.porcentagem) || 0,
+        versiculo,
+        totalCapitulos,
+        capitulos_concluidos: listaRemota,
+        capitulos_lidos: quantidade,
+        porcentagem,
+        ...(incompleto ? { legado: true } : {}),
       });
       recebidos += 1;
     }
