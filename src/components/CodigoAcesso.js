@@ -21,6 +21,11 @@ import {
   usarCodigoAcesso,
   mensagemDoCodigo,
 } from '../services/codigoAcesso.js';
+import {
+  estadoAviso,
+  ativarAviso,
+  desativarAviso,
+} from '../services/avisos.js';
 
 let janelaAberta = null;
 
@@ -103,6 +108,64 @@ export function abrirCodigoAcesso({ modo = 'completo', onEntrou } = {}) {
     );
   }
 
+  async function carregarAviso(container, codigo) {
+    const estado = await estadoAviso(codigo).catch(() => ({
+      ativo: false,
+      disponivel: true,
+      motivo: 'rede',
+    }));
+    if (!container.isConnected) return;
+
+    const ativo = Boolean(estado?.ativo);
+    const indisponivel = estado?.disponivel === false;
+    const motivo = estado?.motivo || '';
+    let detalhe = ativo
+      ? 'Você receberá uma notificação antes de apagarmos este perfil por inatividade.'
+      : 'Ative para receber uma notificação antes de apagarmos este perfil após 3 meses sem acesso.';
+
+    if (motivo === 'sem_suporte') {
+      detalhe = 'Este navegador não suporta notificações. No iPhone, instale o app na tela inicial para poder ativar.';
+    } else if (motivo === 'sem_supabase' || motivo === 'sem_migracao') {
+      detalhe = 'O aviso por notificação ainda não está disponível neste servidor.';
+    } else if (motivo === 'offline') {
+      detalhe = 'Sem conexão agora. O aviso volta a aparecer quando você estiver online.';
+    } else if (motivo === 'rede') {
+      detalhe = 'Não foi possível consultar o aviso agora. Tente novamente em instantes.';
+    }
+
+    const botao = el('button', {
+      class: 'btn btn--outline btn--small',
+      type: 'button',
+      disabled: indisponivel || motivo === 'offline' || motivo === 'rede',
+    }, ativo ? '🔕 Desativar aviso' : '🔔 Avisar antes de apagar');
+
+    botao.addEventListener('click', async () => {
+      if (botao.disabled) return;
+      botao.disabled = true;
+      botao.textContent = ativo ? 'Desativando…' : 'Ativando…';
+      try {
+        if (ativo) {
+          await desativarAviso(codigo);
+          toast('Aviso desligado neste aparelho.', 'info', 3200);
+        } else {
+          await ativarAviso(codigo);
+          toast('Aviso ativado — você será avisado antes da limpeza.', 'ok', 4200);
+        }
+        await carregarAviso(container, codigo);
+      } catch (erro) {
+        toast(erro?.message || 'Não foi possível alterar o aviso agora.', 'erro', 5200);
+        botao.disabled = false;
+        botao.textContent = ativo ? '🔕 Desativar aviso' : '🔔 Avisar antes de apagar';
+      }
+    });
+
+    limpar(container).append(
+      el('p', { class: 'codigo-rotulo' }, 'Aviso antes da limpeza'),
+      el('p', { class: 'codigo-ajuda' }, detalhe),
+      el('div', { class: 'codigo-acoes' }, botao),
+    );
+  }
+
   function mostrarCodigo(registro) {
     const codigo = registro?.codigo || '';
     const valor = el('p', { class: 'codigo-valor', 'aria-label': `Código ${codigo}` }, codigo);
@@ -117,6 +180,7 @@ export function abrirCodigoAcesso({ modo = 'completo', onEntrou } = {}) {
         }, 2000);
       },
     }, 'Copiar');
+    const areaAviso = el('div', { class: 'codigo-secao codigo-secao--aviso' });
 
     limpar(areaSeuCodigo).append(
       el('p', { class: 'codigo-rotulo' }, 'Seu código'),
@@ -125,14 +189,26 @@ export function abrirCodigoAcesso({ modo = 'completo', onEntrou } = {}) {
       el('p', { class: 'codigo-ajuda' },
         'Guarde este código. Com ele você recupera seu progresso em outro aparelho ou depois de limpar os dados do navegador.'),
       el('p', { class: 'codigo-aviso' },
-        'Os códigos só são apagados se a conta ficar 30 dias sem nenhum acesso. '
-        + 'Enquanto você usar o app em algum aparelho, este código continua valendo.'),
+        'Seu código é único e não muda. Se você ficar 3 meses sem acessar o app, '
+        + 'o código, o progresso, os favoritos e as Palavras deste perfil serão apagados '
+        + 'para liberar espaço. Ative o aviso abaixo para ser avisado antes.'),
+      areaAviso,
     );
+    carregarAviso(areaAviso, codigo).catch(() => null);
   }
 
   function mostrarFalhaCodigo(resultado) {
     const motivo = resultado?.motivo || 'erro';
     const mensagem = mensagemDoCodigo(motivo);
+    if (motivo === 'codigo_existente') {
+      limpar(areaSeuCodigo).append(
+        el('p', { class: 'codigo-rotulo' }, 'Seu código'),
+        el('p', { class: 'codigo-erro' }, mensagem),
+        el('p', { class: 'codigo-ajuda' },
+          'Digite o código que você guardou no campo abaixo para recuperar este perfil.'),
+      );
+      return;
+    }
     const tentar = el('button', {
       class: 'btn btn--outline',
       type: 'button',

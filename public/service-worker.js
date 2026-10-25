@@ -223,7 +223,7 @@ self.addEventListener('push', (event) => {
       body: dados.body || 'Alguém pedindo acesso ao app',
       icon: '/icons/icon-192.png',
       badge: '/icons/badge-96.png',
-      tag: 'biblia-portaria',
+      tag: dados.tag || 'biblia-portaria',
       renotify: true,
       data: { url: dados.url || '/painel' },
     }),

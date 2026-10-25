@@ -855,6 +855,12 @@ a { color: var(--md-primary); }
   color: var(--md-error);
 }
 .codigo-erro:empty { display: none; }
+.codigo-secao--aviso {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--md-outline-variant);
+}
+.codigo-secao--aviso .codigo-acoes .btn { width: 100%; }
 .codigo-separador {
   display: flex;
   align-items: center;

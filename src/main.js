@@ -721,9 +721,9 @@ async function sincronizarDadosRemotos({ redesenhar = true } = {}) {
 }
 
 /**
- * Renova o último acesso da CONTA e, se todos os códigos dela foram apagados
- * por 30 dias sem nenhum acesso, cria um novo para este aparelho. Chamado na
- * abertura e quando o app volta ao primeiro plano.
+ * Renova o último acesso do PERFIL e, se ele ficou 3 meses sem acesso, cria
+ * um código novo para este aparelho (o perfil antigo já foi limpo). Chamado
+ * na abertura e quando o app volta ao primeiro plano.
  */
 async function atualizarCodigoEmSegundoPlano({ forcar = false } = {}) {
   const resultado = await validarCodigoAcesso({ forcar }).catch(() => null);
@@ -732,7 +732,9 @@ async function atualizarCodigoEmSegundoPlano({ forcar = false } = {}) {
   if (resultado?.motivo === 'sem_codigo' || resultado?.motivo === 'invalido' || resultado?.motivo === 'expirado') {
     const novo = await garantirCodigoAcesso().catch(() => null);
     if (novo?.ok && resultado?.motivo !== 'sem_codigo') {
-      toast('Os códigos antigos da conta foram apagados após 30 dias sem acesso — um novo foi criado para este aparelho.', 'info', 5600);
+      toast('Este perfil ficou 3 meses sem acesso e foi limpo — um novo código foi criado para este aparelho.', 'info', 5600);
+    } else if (novo?.motivo === 'codigo_existente') {
+      toast('Este perfil já tem um código único. Use o código que você guardou; ele não muda.', 'info', 5600);
     }
     return novo;
   }

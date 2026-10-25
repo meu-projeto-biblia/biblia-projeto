@@ -1,6 +1,11 @@
 -- ============================================================================
 --  MIGRATION 2026-10-24 · CÓDIGO SÓ EXPIRA COM A CONTA INATIVA
 --
+--  ⚠️ SUBSTITUÍDA pela migration 20261024_04_limpeza_perfis.sql: o prazo
+--  passou a ser 3 meses, cada perfil tem UM código imutável e, ao vencer, o
+--  perfil inteiro (não só o código) é apagado, com aviso opcional por push.
+--  Este arquivo fica no histórico; o runner aplica o 04 depois dele.
+--
 --  Correção do prazo: o código NÃO tem validade própria. Todos os códigos de
 --  um mesmo perfil continuam valendo enquanto a CONTA tiver algum acesso.
 --  Só quando o perfil inteiro fica 30 dias sem usar nenhum código é que os

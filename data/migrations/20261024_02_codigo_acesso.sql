@@ -9,9 +9,9 @@
 --      portaria daquele aparelho — sem depender de fingerprint;
 --    • o código é guardado só como hash SHA-256 no servidor e expira após
 --      30 dias SEM USO do próprio código (não é prazo fixo desde a criação);
---      ⚠️ O prazo foi corrigido pela migration 20261024_03: o código só é
---      apagado quando a CONTA fica 30 dias sem NENHUM acesso (qualquer código
---      do mesmo perfil renova todos).
+--      ⚠️ O prazo foi corrigido pela migration 20261024_03 e depois pela
+--      20261024_04: o perfil fica 3 meses sem acesso, tem UM código imutável
+--      e, ao vencer, o perfil inteiro é apagado (com aviso opcional).
 --    • a limpeza é preguiçosa: qualquer criação/uso de código remove os
 --      vencidos. O código vencido já não abre nada, mesmo antes da limpeza.
 --

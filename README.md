@@ -147,8 +147,8 @@ As views de compatibilidade `v_*` foram **removidas** (deixaram de fazer sentido
 | 81 | **PALAVRA — o versículo vira linha do tempo (data + texto)** | pedido do dono: durante a leitura, salvar o versículo como **“Palavra”** e ter uma **linha do tempo** com a data em que cada trecho foi lido. Entregue: na **gaveta do versículo**, ação **“✝ Palavra”** logo após Favoritar; cada Palavra guarda **texto, referência, livro/capítulo/versículo e o dia**. Regra: **uma Palavra por versículo POR DIA** — tocar de novo no mesmo dia avisa “já salva” (sem duplicar); noutro dia, cria **novo item**. Tela **“Minhas Palavras”** (`#/palavras`): lista da mais recente para a mais antiga, data em cada item, selo “aguardando sincronização” para o que ainda não subiu, botão **Sincronizar agora** (enviados/recebidos) e toque no item **abre o capítulo no versículo** (com destaque). Acesso: **atalho fixo no cabeçalho do app** (ícone de relógio, ao lado de Favoritos — mesmo gate da tela de acesso) **+ painel na Home** (“Minhas Palavras · N Palavras · última em …”) que só aparece quando há Palavras salvas — **painel removido no item 85** (o acesso agora é só pelo cabeçalho). Offline-first como o resto: grava primeiro no IndexedDB (**store novo `palavras` — banco sobe para v3**, migração aditiva que preserva tudo) e sincroniza com o Supabase quando há rede (**tabela `palavras`**, migration `20261018_01_palavras.sql` **já aplicada**; mesmo UUID anônimo dos favoritos; `unique (user_id, versiculo_id, dia)` garante a regra no servidor também; RLS `user_id is not null`). De passagem, restaurada **`semelhancaEntreTextos()`** em `bibliaService.js` — a refatoração não commitada a havia derrubado e a Similaridade ficava muda de novo (voltou com o mesmo Jaccard de `palavrasDeConteudo`). Estado: `check` **50 arquivos/0 erros** · `test:navegacao` **148 OK** · `test:importador` 17/17 · build ok. `src/services/localDb.js` · `src/services/bibliaService.js` · `src/components/BottomSheet.js` · `src/components/Home.js` · `src/main.js` · `data/migrations/20261018_01_palavras.sql` (novo, aplicado) · `schema.sql` · `README.md` |
 | 82 | **PALAVRA — clicar de novo REMOVE (alternar)** | pedido do dono: *“ao clicar na opção deveria poder clicar novamente para remover”*. A ação **✝ Palavra** da gaveta agora **alterna**: o 1º toque salva (rótulo vira **“Salva”**), o 2º **remove** (rótulo volta a “Palavra”; toast “Palavra removida”). Ao reabrir a gaveta num versículo que já tem a Palavra de hoje, o botão **já nasce “Salva”** (novo `palavraDeHoje()` consulta o IndexedDB). Regra mantida: **uma Palavra por versículo POR DIA** — remover e salvar de novo no mesmo dia é a mesma linha; noutro dia, item novo. Remoção offline-first: sem rede o item sai da lista na hora e fica uma **marca de remoção (tombstone)** no IndexedDB; o `sincronizarPalavras()` apaga no Supabase e no aparelho quando houver rede, e o pull **pula** o que ainda não subiu — sem isto a linha removida “ressuscitaria” na primeira sincronia. Estado: `check` 47/0 · `test:navegacao` 148 OK · `test:importador` 17/17 · build ok. `src/services/bibliaService.js` (`alternarPalavra` + `palavraDeHoje` + sync de remoções) · `src/services/localDb.js` (`palavrasRemovidasPendentes`; listas ignoram removidas) · `src/components/BottomSheet.js` (estado inicial + toggle) · `src/main.js` (`onPalavraSalva` ciente de remoção) |
 | 83 | **ESTUDAR — já pesquisa ao abrir (sem “Consultando…” de mentira)** | pedido do dono: *“ao apertar em um versículo e apertar em ‘estudar’ aparece ‘Consultando… Só um instante — preparando a resposta…’, porém não é verdade, pois preciso ainda clicar em ‘Perguntar’ para que funcione (…) remova esses indicativos e faça com que, ao apertar em estudar, automaticamente já pesquise — mas mantenha a opção ‘Perguntar’ apenas para caso eu ajuste a pergunta”*. Agora tocar em **✨ Estudar** dispara a consulta **na hora**, com a pergunta padrão (“Explique {referência} em profundidade, destacando contexto e aplicação.”), e a tela só mostra o que é real: o **rastro** de progresso (⏳/🔁/✅ conforme as tentativas de fato acontecem) e a resposta quando chega — o texto fixo “Só um instante — preparando a resposta…” foi **removido**. O campo de pergunta + botão **Perguntar** continuam ali só para ajustar a pergunta e pedir de novo (o botão fica desabilitado enquanto uma consulta está em andamento, sem disparar duas). Caminho único de consulta (`executar`) usado pela pesquisa automática e pelo “Perguntar”; cache/failover/heurística offline seguem iguais. Estado: `check` 47/0 · `test:navegacao` 148 OK · `test:importador` 17/17 · build ok. `src/components/BottomSheet.js` (`abrirEstudo`) · `README.md` |
-| 84 | **Código único por aparelho (recuperar progresso após limpar dados/aba anônima)** | cada aparelho aprovado ganha um **código de 10 caracteres** (ex.: `K7M4P-9QXR2`) e o vê pelo **ícone de chave** do cabeçalho. Na portaria, **“Já tenho um código”** valida o código, libera o aparelho e troca o perfil para o mesmo `user_id` — favoritos, Palavras e progresso voltam (o progresso agora também sobe a lista `capitulos_concluidos` e é **puxado** no boot, não só enviado). O servidor guarda **só o hash SHA-256** em `codigos_acesso` (tabela fechada: RLS sem policies; acesso apenas por `rpc_codigo_criar`/`rpc_codigo_usar`). O código **não vence sozinho**: só é apagado quando a **conta inteira** fica **30 dias sem nenhum acesso** (qualquer código usado renova todos os códigos do mesmo perfil); nesse caso os códigos são apagados e um novo é criado no próximo boot — **o progresso não é apagado**. Aparelho **bloqueado** no painel não é liberado pelo código. Vários códigos podem apontar para o mesmo perfil (um por aparelho). Backend: `data/migrations/20261024_02_codigo_acesso.sql` + `data/migrations/20261024_03_codigo_por_atividade_da_conta.sql` · UI: `src/components/CodigoAcesso.js` · serviço: `src/services/codigoAcesso.js` · identidade: `src/utils/device.js` |
-| 85 | **Código pela atividade da CONTA · progresso antigo preservado · Home sem “Minhas Palavras”** | três correções pedidas pelo dono: (1) o código **não expira mais por si**: qualquer uso renova **todos** os códigos do mesmo `user_id`; só quando a conta fica **30 dias sem nenhum acesso** os códigos dela são apagados (o progresso, favoritos e Palavras continuam). A limpeza preguiçosa passou a apagar o **perfil inativo inteiro**, não um código isolado, e a criação também conta como acesso (`rpc_codigo_criar`/`rpc_codigo_usar` na migration `20261024_03_codigo_por_atividade_da_conta.sql`). (2) **os 20 capítulos de Gênesis não são mais zerados**: abrir/virar capítulo só atualiza a posição e **não recalcula** a contagem a partir de uma lista antiga incompleta; registros legados preservam `capitulos_lidos`/`porcentagem`, o sync nunca deixa um servidor zerado apagar o progresso local, e um upsert com lista incompleta envia **só a posição** (não sobrescreve a lista completa do servidor). O progresso de Gênesis do dono foi reconstruído com os capítulos 1–20. (3) o painel **“Minhas Palavras · N Palavras · última em …”** saiu da Home; a linha do tempo continua no **botão de relógio do cabeçalho**. `src/main.js` · `src/services/bibliaService.js` · `src/components/Home.js` · `src/components/CodigoAcesso.js` · `src/services/codigoAcesso.js` · `data/migrations/20261024_03_codigo_por_atividade_da_conta.sql` |
+| 84 | **Código único por PERFIL (recuperar progresso após limpar dados/aba anônima)** | cada perfil ganha **um código de 10 caracteres** (ex.: `K7M4P-9QXR2`), visível pelo **ícone de chave** do cabeçalho. Na portaria, **“Já tenho um código”** valida o código, libera o aparelho e troca o perfil para o mesmo `user_id` — favoritos, Palavras e progresso voltam (o progresso também sobe a lista `capitulos_concluidos` e é **puxado** no boot). O servidor guarda **só o hash SHA-256** em `codigos_acesso` (tabela fechada: RLS sem policies; acesso apenas por `rpc_codigo_criar`/`rpc_codigo_usar`). **O código é imutável e único por perfil**: um segundo `rpc_codigo_criar` para o mesmo `user_id` devolve `codigo_existente`; perder o código é perder a recuperação daquele perfil. Aparelho **bloqueado** no painel não é liberado pelo código. Backend: `data/migrations/20261024_02_codigo_acesso.sql` + `data/migrations/20261024_03_codigo_por_atividade_da_conta.sql` + `data/migrations/20261024_04_limpeza_perfis.sql` · UI: `src/components/CodigoAcesso.js` · serviço: `src/services/codigoAcesso.js` · identidade: `src/utils/device.js` |
+| 85 | **Perfil inativo por 3 meses · aviso antes de apagar · progresso antigo preservado · Home sem “Minhas Palavras”** | (1) o prazo passou a ser do **perfil**: **3 meses (calendário)** sem nenhum acesso. A qualquer momento antes disso, um boot/volta ao app com o código renova `perfis.ultimo_acesso` e cancela o aviso. Na janela de **75 dias** o GitHub Actions envia, para quem ativou **“Avisar antes de apagar”**, um Web Push avisando que o progresso e o código serão apagados; aos **3 meses** a limpeza diária apaga **progresso, favoritos, Palavras, inscrições e o código** daquele perfil. Quem tem inscrição de aviso só é apagado depois de um envio bem-sucedido (com 1 dia de folga); sem inscrição, não há como avisar e a limpeza normal vale. A criação também conta como acesso; se o perfil já venceu, `rpc_codigo_criar` limpa os dados antigos e cria um código novo (`rpc_codigo_criar`/`rpc_codigo_usar` na migration `20261024_04_limpeza_perfis.sql`). (2) **os 20 capítulos de Gênesis não são mais zerados**: abrir/virar capítulo só atualiza a posição e **não recalcula** a contagem a partir de uma lista antiga incompleta; registros legados preservam `capitulos_lidos`/`porcentagem`, o sync nunca deixa um servidor zerado apagar o progresso local, e um upsert com lista incompleta envia **só a posição** (não sobrescreve a lista completa do servidor). O progresso de Gênesis do dono foi reconstruído com os capítulos 1–20. (3) o painel **“Minhas Palavras · N Palavras · última em …”** saiu da Home; a linha do tempo continua no **botão de relógio do cabeçalho**. `src/main.js` · `src/services/bibliaService.js` · `src/components/Home.js` · `src/components/CodigoAcesso.js` · `src/services/codigoAcesso.js` · `src/services/avisos.js` · `scripts/limpeza-perfis.mjs` · `.github/workflows/limpeza-perfis.yml` · `data/migrations/20261024_04_limpeza_perfis.sql` |
 
 
 
@@ -364,10 +364,10 @@ idx_textus_livro_capitulo            (livro_id, capitulo)
    ├── se não existir/inválido → crypto.randomUUID() (fallback getRandomValues)
    └── grava e passa a usar como `user_id` em favoritos, palavras e progresso_leitura
 
-Aparelho aprovado → rpc_codigo_criar() (uma vez)
+Aparelho aprovado → rpc_codigo_criar() (uma vez por perfil)
    ├── gera 10 caracteres (ex.: K7M4P-9QXR2) e guarda só o hash SHA-256 em `codigos_acesso`
    ├── devolve o código uma única vez → localStorage['biblia.codigo_acesso']
-   └── a partir daí, todo boot/volta ao app chama rpc_codigo_usar() para renovar o prazo
+   └── a partir daí, todo boot/volta ao app chama rpc_codigo_usar() para renovar o perfil
 
 “Já tenho um código” na portaria → rpc_codigo_usar()
    ├── acha o perfil pelo hash, marca ESTE aparelho como `permitido` na portaria
@@ -377,19 +377,28 @@ Aparelho aprovado → rpc_codigo_criar() (uma vez)
 
 * O UUID nunca é enviado para terceiros; viaja apenas para o **seu** projeto Supabase.
 * `progresso_leitura` usa esse UUID como parte da chave primária → o progresso acompanha o perfil.
-* **O código é a credencial de recuperação.** Cada aparelho tem o seu, mas todos os códigos de um
-  mesmo perfil apontam para o mesmo `user_id` (entrar com um deles **não invalida** os outros).
-* **Expiração:** o código **não vence sozinho**. O prazo é da **conta**: 30 dias sem **nenhum**
-  acesso. Qualquer boot/volta ao app com qualquer código do perfil renova **todos** os códigos
-  daquele `user_id`. Só quando o perfil inteiro fica 30 dias sem acesso os códigos são apagados;
-  o app cria um novo no próximo boot. Os códigos são apagados — **favoritos, Palavras e progresso
-  do perfil continuam**.
+* **O código é a credencial de recuperação.** Cada **perfil** tem **um único código, imutável**.
+  Um segundo `rpc_codigo_criar` para o mesmo `user_id` devolve `codigo_existente`; o app orienta a
+  usar o código que foi guardado. (O banco ainda aceita o mesmo `user_id` em outras tabelas, mas a
+  constraint `codigos_acesso_um_por_perfil` garante um código por perfil.)
+* **Expiração e limpeza:** o código **não vence sozinho**. O prazo é do **perfil**: **3 meses**
+  (calendário) sem **nenhum** acesso. Qualquer boot/volta ao app com o código renova
+  `perfis.ultimo_acesso` e cancela o aviso pendente. Aos **75 dias**, quem ativou o aviso recebe
+  um Web Push; aos **3 meses**, a limpeza diária apaga **código, progresso, favoritos, Palavras e
+  inscrições** daquele perfil. Se o perfil tem inscrição, a exclusão espera um envio bem-sucedido
+  (com 1 dia de folga); sem inscrição, não há como avisar. Quem abrir o app antes dos 3 meses
+  mantém tudo.
+* **Aviso opcional:** no modal do código, **“🔔 Avisar antes de apagar”** pede permissão de
+  notificação e liga a inscrição de Web Push ao perfil. Sem essa permissão não há como garantir o
+  aviso (não coletamos e-mail/telefone); a limpeza continua valendo. O envio é feito pelo GitHub
+  Actions diário (`.github/workflows/limpeza-perfis.yml` + `scripts/limpeza-perfis.mjs`) e a
+  inscrição fica em `avisos_inscricoes` (tabela fechada; só RPCs com o código válido).
 * **Limite honesto:** se os dados do navegador forem apagados e você não tiver guardado o código em
   lugar nenhum, o perfil antigo não é recuperável (o servidor guarda só o hash, não o código).
-* Ao entrar com um código de **outro** perfil, o app limpa favoritos/Palavras/progresso locais antes
-  de baixar os dados do código — nada de misturar dois perfis.
-* Limpar os dados do site sem código gera **nova identidade** (os dados antigos permanecem no
-  servidor, órfãos por design).
+* Ao entrar com um código de **outro** perfil, o app limpa favoritos/Palavras/progresso locais e
+  desliga o aviso do perfil anterior antes de baixar os dados do código — nada de misturar dois perfis.
+* Limpar os dados do site sem código gera **nova identidade**; os dados antigos ficam órfãos no
+  servidor e são removidos pela limpeza de 3 meses.
 
 ### 4.3 RPCs (`src/services/bibliaService.js` consome via `supabase.rpc(...)`)
 
@@ -405,10 +414,19 @@ Aparelho aprovado → rpc_codigo_criar() (uma vez)
 
 | Função | Assinatura | Uso na UI |
 |---|---|---|
-| `rpc_codigo_criar(p_device, p_user_id, p_modelo)` | só para aparelho `permitido`; devolve o código **uma vez** | gera o código do aparelho no boot e no botão do cabeçalho |
-| `rpc_codigo_usar(p_codigo, p_device, p_modelo, p_user_agent, p_local)` | valida o hash, renova `ultimo_acesso`, libera o aparelho e devolve o `user_id` | “Já tenho um código” na portaria; revalidação no boot |
+| `rpc_codigo_criar(p_device, p_user_id, p_modelo)` | só para aparelho `permitido`; devolve o código **uma vez** e recusa um segundo código para o mesmo perfil (`codigo_existente`) | gera o código do perfil no boot e no botão do cabeçalho |
+| `rpc_codigo_usar(p_codigo, p_device, p_modelo, p_user_agent, p_local)` | valida o hash, renova `perfis.ultimo_acesso`, libera o aparelho e devolve o `user_id` | “Já tenho um código” na portaria; revalidação no boot |
+| `rpc_aviso_config()` | devolve a chave pública VAPID e se o push está ligado | modal do código (carregar o botão de aviso) |
+| `rpc_aviso_estado(p_codigo, p_device)` | diz se este aparelho está inscrito e quantos dias faltam | modal do código |
+| `rpc_aviso_inscrever(p_codigo, p_device, endpoint, p256dh, auth, modelo, plataforma)` | liga o Web Push ao perfil do código | botão **🔔 Avisar antes de apagar** |
+| `rpc_aviso_remover(p_codigo, p_device)` | desliga a inscrição deste aparelho | botão **🔕 Desativar aviso** |
+| `rpc_limpeza_avisar()` | lista perfis com **75+ dias** sem aviso e com inscrição (só `service_role`) | GitHub Actions diário |
+| `rpc_limpeza_marcar_aviso(p_user_id)` | grava `perfis.aviso_em` depois de um envio bem-sucedido | GitHub Actions diário |
+| `rpc_limpeza_executar()` | apaga os perfis com 3 meses sem acesso e devolve as contagens | GitHub Actions diário |
 
-Ambas são `SECURITY DEFINER`; a tabela `codigos_acesso` não tem policy nem `GRANT` para `anon`.
+As RPCs do app são `SECURITY DEFINER`; `codigos_acesso`, `perfis` e `avisos_inscricoes` não têm policy
+nem `GRANT` para `anon`. As três RPCs de limpeza são exclusivas de `service_role` (a chave secreta
+fica só nos secrets do GitHub, nunca no bundle).
 
 ### 4.4 RLS (Row Level Security)
 
@@ -417,6 +435,7 @@ Ambas são `SECURITY DEFINER`; a tabela `codigos_acesso` não tem policy nem `GR
 | `livros`, `versiculos`, `referencias`, `textus_receptus` | ✅ `using (true)` | ❌ (apenas `service_role` — seed/admin) |
 | `favoritos`, `progresso_leitura`, `palavras` | ✅ | ✅ com `user_id is not null` (política `all`) |
 | `codigos_acesso` | ❌ (sem policies: só as RPCs `SECURITY DEFINER`) | ❌ |
+| `perfis`, `avisos_inscricoes` | ❌ (sem policies: só RPCs; limpeza só com `service_role`) | ❌ |
 
 ⚠️ **Tradeoff documentado:** sem autenticação real, o isolamento é por um UUID v4 não sequencial.
 Migração recomendada (README §8) é ativar Supabase Auth e trocar as policies por `user_id = auth.uid()`.
@@ -428,7 +447,7 @@ Migração recomendada (README §8) é ativar Supabase Auth e trocar as policies
 | Projeto | `svuviaayzrkaoykzdnly` → `https://svuviaayzrkaoykzdnly.supabase.co` |
 | Conexão usada para DDL | **pooler IPv4** `aws-0-us-west-2.pooler.supabase.com:6543` (usuário `postgres.<ref>`, TLS) — o host direto `db.<ref>.supabase.co` é **IPv6-only** e não tem rota em Termux/proot sem IPv6 |
 | `schema.sql` | ✅ aplicado via `DATABASE_URL=... npm run db:apply` (idempotente; reaplicado após ajuste dos RPCs) |
-| Objetos criados | **13 tabelas** (`palavras` entrou em 18/10/2026 · `codigos_acesso` em 24/10/2026) · policies RLS · índices · 1 trigger · **23 RPCs** (`rpc_progresso_livro`, `rpc_similaridade`, `rpc_textus` · portaria/`gate` · push · IA · `rpc_codigo_criar`/`rpc_codigo_usar`) |
+| Objetos criados | **15 tabelas** (`palavras` entrou em 18/10/2026 · `codigos_acesso` em 24/10/2026 · `perfis` e `avisos_inscricoes` em 24/10/2026) · policies RLS · índices · 1 trigger · RPCs de leitura/portaria/push/IA + `rpc_codigo_criar`/`rpc_codigo_usar` + aviso/limpeza (`rpc_aviso_*`, `rpc_limpeza_*`) |
 | Conteúdo | `livros` **66** · `versiculos` **31.105** (ARC 1948, Bíblia inteira) · perícopes **1.935** · `referencias` **344.739** (referências cruzadas do TSK) · `textus_receptus` **7.958** (todo o Novo Testamento: grego + transliteração + Strong + leitura em português) |
 
 **Testes executados contra o banco real**
@@ -442,8 +461,9 @@ Migração recomendada (README §8) é ativar Supabase Auth e trocar as policies
 | `GET /rest/v1/livros` | ✅ 66 livros ordenados (Gn 50 cap., Êx 40…) |
 | `GET /rest/v1/versiculos?livro_id=eq.43&capitulo=eq.3` | ✅ `Jo 3:1` com `titulo_subtitulo = "Jesus e Nicodemos"` |
 | Upsert em `favoritos` (`Prefer: resolution=merge-duplicates`) | ✅ idempotente por `(user_id, versiculo_id)` |
-| **Código de acesso (24/10/2026)** | ✅ criar em aparelho aprovado · usar em outro aparelho/aba anônima (libera a portaria e recupera favoritos/Palavras/progresso) · aparelho **bloqueado** recusa · conta com **31 dias sem nenhum acesso** retorna `expirado` e tem todos os códigos apagados; um código isolado velho continua valendo se a conta usou outro código nos últimos 30 dias · aparelho pendente **não** cria código (`sem_acesso`) |
-| **RLS de `codigos_acesso`** | ✅ `set role anon; select …` → `permission denied for table codigos_acesso` (só as RPCs `SECURITY DEFINER` acessam) |
+| **Código de acesso (24/10/2026)** | ✅ criar em aparelho aprovado · usar em outro aparelho/aba anônima (libera a portaria e recupera favoritos/Palavras/progresso) · aparelho **bloqueado** recusa · segundo código para o mesmo perfil retorna `codigo_existente` · perfil com **100 dias** sem acesso retorna `expirado` e a criação limpa os dados antigos e gera outro código · aparelho pendente **não** cria código (`sem_acesso`) |
+| **Aviso e limpeza (24/10/2026)** | ✅ perfil com **76 dias** entra em `rpc_limpeza_avisar` · inscrição via código (`rpc_aviso_inscrever`) · `rpc_limpeza_marcar_aviso` grava `aviso_em` · uso do código antes dos 3 meses renova e cancela o aviso · `rpc_limpeza_executar` com **100 dias + aviso de 2 dias** apaga perfil, código, favoritos, Palavras, progresso e inscrição · perfil com inscrição **sem aviso** é preservado · aviso atrasado alcança perfil com mais de 3 meses · perfil **sem inscrição** é apagado aos 3 meses · desligar o aviso não renova o perfil |
+| **RLS de `codigos_acesso` / `perfis` / `avisos_inscricoes`** | ✅ `set role anon; select …` → `permission denied` (só as RPCs `SECURITY DEFINER` acessam; limpeza só com `service_role`) |
 | **Chave publicável** (`sb_publishable_…`) via REST | ✅ `GET /livros` 200 · `POST /rpc/rpc_textus` 200 · `POST /rpc/rpc_similaridade` 200 (`Jo 3:16` 51%) · `POST /favoritos` 201 |
 | **Segurança:** `POST /livros` e `PATCH /versiculos` com a chave publicável | ✅ bloqueados pelo RLS (`42501` / 0 linhas afetadas — o texto permaneceu intacto) |
 
@@ -732,7 +752,7 @@ Sem isso, o Service Worker antigo continuaria servindo o app velho.
 | Chaves de IA | Ficam **no LocalStorage do aparelho**; nunca são enviadas ao Supabase nem versionadas |
 | Banco | RLS habilitado em todas as tabelas; escrita do conteúdo bíblico só com `service_role` |
 | Isolamento do leitor | `user_id` = UUID v4 anônimo não sequencial (tradeoff documentado em §4.4) |
-| Código de recuperação | Guardado só como **hash SHA-256** no servidor; a tabela não é legível pelo cliente; os códigos da conta só são apagados após **30 dias sem nenhum acesso**. Quem tem o código entra no perfil — trate como senha |
+| Código de recuperação | Guardado só como **hash SHA-256** no servidor; a tabela não é legível pelo cliente; **um código por perfil**, imutável. Depois de **3 meses sem nenhum acesso**, o perfil inteiro (código, progresso, favoritos e Palavras) é apagado; aos 75 dias quem ativou o aviso recebe Web Push. Quem tem o código entra no perfil — trate como senha |
 
 **Recomendações para produção**
 
@@ -828,8 +848,8 @@ npm run deploy:render -- --dry-run # mostra o payload do Render sem chamar a API
 | Texto | **ARC 1948** (a edição usada pela CCB) — 66 livros · **31.105 versículos** · **1.935 perícopes** |
 | Supabase | `livros=66 · versiculos=31105 · pericopes=1935 · referencias=344739 · textus_receptus=7958` |
 | Nomenclatura | idêntica à diretriz (`abreviacao`, `total_capitulos`, `versiculo`, `versiculo_origem_id`, `versiculo_destino_id`, `texto_grego`) |
-| App | IndexedDB **v3** (store `palavras`) · SW com 20 precaches · Modo Kindle, swipe, seletor de capítulos, gaveta com 6 ações (inclui **✝ Palavra**) · Home em **grade/lista** · **código de acesso por aparelho** (ver/inserir no cabeçalho e na portaria) · **instalar app → conteúdo offline** (Ajustes) |
-| Qualidade | `check` 50 arquivos · `test:navegacao` 148 · `test:importador` 17 · `verificar:dados` íntegro · deploy `live` |
+| App | IndexedDB **v3** (store `palavras`) · SW com 20 precaches · Modo Kindle, swipe, seletor de capítulos, gaveta com 6 ações (inclui **✝ Palavra**) · Home em **grade/lista** · **código de acesso por perfil** (ver/inserir no cabeçalho e na portaria; aviso opcional antes da limpeza) · **instalar app → conteúdo offline** (Ajustes) |
+| Qualidade | `check` 52 arquivos · `test:navegacao` 148 · `test:importador` 17 · `verificar:dados` íntegro · SQL de código/aviso/limpeza · Firefox E2E do modal · deploy `live` |
 
 ### 12.3 Comandos do dia a dia
 

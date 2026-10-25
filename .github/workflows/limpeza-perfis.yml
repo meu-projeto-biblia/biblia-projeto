@@ -1,0 +1,37 @@
+name: limpeza-perfis
+
+# Roda todo dia, de graça: avisa quem está perto dos 3 meses e apaga os
+# perfis que passaram de 3 meses sem nenhum acesso. Também pode ser disparado
+# à mão para conferir o funcionamento.
+on:
+  schedule:
+    - cron: '17 6 * * *' # 03:17 no horário de Brasília (UTC-3)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  limpar:
+    runs-on: ubuntu-latest
+    steps:
+      # Sem checkout/setup-node: baixa só os dois scripts e usa o Node 20 do
+      # runner. Menos passos = menos tempo e nenhuma dependência para instalar.
+      - name: Avisar e limpar perfis inativos
+        env:
+          VAPID_PUBLIC: ${{ secrets.VAPID_PUBLIC }}
+          VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/limpeza && cd /tmp/limpeza
+          for arq in scripts/limpeza-perfis.mjs scripts/enviar-push.mjs; do
+            curl -sSf \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github.raw" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/$arq?ref=$GITHUB_REF_NAME" \
+              -o "$(basename "$arq")"
+          done
+          node limpeza-perfis.mjs

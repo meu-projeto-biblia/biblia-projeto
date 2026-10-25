@@ -7,9 +7,10 @@
  *  • “Ver código” no cabeçalho mostra esse código; “Inserir um já existente”
  *    troca este aparelho para o user_id daquele código e restaura os dados
  *    sincronizados (favoritos, Palavras e progresso).
- *  • O servidor guarda só o hash. O código NÃO vence sozinho: só é apagado
- *    quando a CONTA fica 30 dias sem nenhum acesso (qualquer código renova
- *    todos os códigos do mesmo perfil). Aparelho bloqueado não é liberado.
+ *  • O servidor guarda só o hash. Cada PERFIL tem UM código imutável. Depois
+ *    de 3 meses sem nenhum acesso, o perfil inteiro é apagado (código,
+ *    progresso, favoritos e Palavras), com aviso opcional por Web Push antes.
+ *    Aparelho bloqueado não é liberado.
  * ============================================================================
  */
 import { supabaseConfigurado, query } from './supabaseClient.js';
@@ -25,6 +26,7 @@ import {
 } from '../utils/device.js';
 import { modeloDoAparelho, localizacaoAproximada, lembrarAcessoPermitido } from './gate.js';
 import { limparDadosDaIdentidade } from './localDb.js';
+import { desativarAviso } from './avisos.js';
 
 const INTERVALO_VALIDACAO = 5 * 60 * 1000;
 let ultimaValidacao = 0;
@@ -57,7 +59,9 @@ export function mensagemDoCodigo(motivo) {
     case 'invalido':
       return 'Código não encontrado. Confira as letras e tente de novo.';
     case 'expirado':
-      return 'Os códigos desta conta foram apagados após 30 dias sem nenhum acesso.';
+      return 'Este perfil ficou 3 meses sem acesso. O código antigo não vale mais.';
+    case 'codigo_existente':
+      return 'Este perfil já tem um código único. Use o código que você guardou; ele não muda.';
     case 'bloqueado':
       return 'Este aparelho está bloqueado no painel. O código não libera aparelho bloqueado.';
     case 'sem_acesso':
@@ -187,6 +191,7 @@ export function validarCodigoAcesso({ forcar = false } = {}) {
  *   trocou?:boolean}>}
  */
 export async function usarCodigoAcesso(codigo) {
+  const codigoAnterior = getCodigoAcesso()?.codigo || null;
   const formatado = formatarCodigoAcesso(codigo);
   const limpo = normalizarCodigoAcesso(codigo);
   if (limpo.length !== 10) return { ok: false, motivo: 'invalido' };
@@ -225,6 +230,10 @@ export async function usarCodigoAcesso(codigo) {
   if (!salvo) return { ok: false, motivo: 'erro' };
 
   if (trocou) {
+    // A inscrição de aviso também é do perfil antigo: não deixe o aparelho
+    // receber alertas de uma conta que não está mais aberta aqui.
+    if (codigoAnterior) await desativarAviso(codigoAnterior).catch(() => null);
+
     // O progresso local é POR PERFIL. Misturar os dois faria favoritos e
     // capítulos do aparelho antigo aparecerem na conta recuperada.
     await limparDadosDaIdentidade().catch(() => null);
