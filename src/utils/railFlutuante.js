@@ -7,6 +7,8 @@
  *  • Tocar (ou puxar a alça) → traz de volta.
  *  • Arrastar atravessando a tela → troca de lado (direita ↔ esquerda).
  *  • Toque nos botões +/– continua ajustando a fonte normalmente.
+ *  • O estado “encostada” fica salvo (`railEncostada`): fechar e abrir o app
+ *    não traz a barra de volta para a tela.
  *
  *  Sem dependências: pointer events + prefs do projeto (utils/device.js).
  * ============================================================================
@@ -24,9 +26,16 @@ export function ativarRailFlutuante(elemento) {
   const prefs = getPrefs();
   let lado = prefs.railLado === 'esquerda' ? 'esquerda' : 'direita';
   let topo = Number.isFinite(prefs.railTopo) ? Number(prefs.railTopo) : null;
-  // Sempre abre VISÍVEL: encostar na lateral é um gesto do momento, não um
-  // estado lembrado entre sessões (ninguém fica com a barra escondida sem saber).
-  let encostada = false;
+  // Lembra o estado entre sessões: quem embute a barra quer encontrá-la assim
+  // ao reabrir o app (a alça continua visível para trazê-la de volta).
+  let encostada = prefs.railEncostada === true;
+
+  /** Salva o estado “embutida/aberta” junto das outras preferências do rail. */
+  function definirEncostada(valor) {
+    if (encostada === valor) return;
+    encostada = valor;
+    setPref('railEncostada', valor);
+  }
 
   /** Aplica lado, altura e o estado encostada/aberta. */
   function atualizar({ animar = true } = {}) {
@@ -96,9 +105,9 @@ export function ativarRailFlutuante(elemento) {
       // paraDentro > 0 = empurrou na direção da borda onde ela está encostada
       const paraDentro = lado === 'direita' ? dx : -dx;
       if (eraEncostada) {
-        if (paraDentro < -LIMITE_GESTO) encostada = false; // puxou a alça: abre
+        if (paraDentro < -LIMITE_GESTO) definirEncostada(false); // puxou a alça: abre
       } else if (paraDentro > ENCOSTO) {
-        encostada = true; // empurrou contra a lateral: encosta
+        definirEncostada(true); // empurrou contra a lateral: encosta
       } else if (-paraDentro > window.innerWidth / 3) {
         lado = lado === 'direita' ? 'esquerda' : 'direita'; // atravessou a tela
       }
@@ -110,7 +119,7 @@ export function ativarRailFlutuante(elemento) {
       // toque é do próprio botão.
       const noBotao = evento?.target?.closest?.('button');
       if (!noBotao && eraEncostada) {
-        encostada = false;
+        definirEncostada(false);
         atualizar();
       }
     }
