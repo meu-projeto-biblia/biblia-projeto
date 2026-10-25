@@ -808,9 +808,9 @@ const nav = criarNavegacao({
 });
 
 // A gaveta inferior participa do “voltar” — e a regra é UMA por gesto:
-//   • ✕ do cabeçalho, “‹” e botão do Android → passo a passo
+//   • ✕ do cabeçalho, “‹”, botão do Android e arrastar para baixo → passo a passo
 //       (sub-tela → opções → fecha → tela anterior)
-//   • toque no fundo, Esc, arrastar            → fechar de uma vez (dispensar)
+//   • toque no fundo e Esc                                      → fechar de uma vez
 // Toda a decisão mora em `src/utils/gavetaEstado.js` (com testes na §12 do
 // `npm run test:navegacao`); aqui só ligamos a navegação à gaveta.
 nav.registrarCamada({

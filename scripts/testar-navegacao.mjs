@@ -375,10 +375,11 @@ console.log('--- 11) memória de posição POR CAPÍTULO (virar a página e volt
   verificar('memória limitada aos 60 capítulos mais recentes', total <= 60, String(total));
 }
 
-console.log('--- 12) gaveta: matriz do estado (✕/“‹” andam passo a passo; dispensar fecha) ---');
+console.log('--- 12) gaveta: matriz do estado (✕/“‹”/arrastar andam passo a passo; fundo/Esc dispensam) ---');
 {
   // Cobre exatamente o que quebrou nas últimas rodadas: ✕ devolvendo as opções
   // em vez de fechar, e “voltar” fechando tudo em vez de andar um passo.
+  // O arrasto para baixo usa o MESMO `pedirVoltar()`: um passo por gesto.
   const g = criarEstadoDaGaveta();
   verificar('começa fechada, nas opções', !g.estaAberta() && g.vista() === 'acoes', g.descricao());
 
@@ -396,10 +397,11 @@ console.log('--- 12) gaveta: matriz do estado (✕/“‹” andam passo a passo
   verificar('o popstate do ✕ FECHA a gaveta e a pessoa segue no capítulo',
     g.consumirPop() === 'fechar' && !g.estaAberta(), g.descricao());
 
-  // Toque no fundo/Esc/arrastar (dispensar): fecha de uma vez, mesmo em sub-tela.
+  // Toque no fundo/Esc (dispensar): fecha de uma vez, mesmo em sub-tela.
+  // (O arrastar para baixo NÃO entra aqui: ele anda um passo, como o ✕.)
   g.abrir();
   g.mostrarSubTela();
-  verificar('dispensar (fundo/Esc/arrastar) fecha de uma vez, mesmo em sub-tela',
+  verificar('dispensar (fundo/Esc) fecha de uma vez, mesmo em sub-tela',
     g.pedirFechamento() === true && g.consumirPop() === 'fechar' && !g.estaAberta(), g.descricao());
 
   // “voltar” da pessoa (Android) numa sub-tela → devolve as OPÇÕES

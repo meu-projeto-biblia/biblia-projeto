@@ -421,7 +421,10 @@ button.capitulo__posicao[aria-expanded="true"] {
   box-shadow: var(--md-elev-3);
   transform: translateY(100%);
   transition: transform 0.26s cubic-bezier(0.2, 0, 0, 1);
-  touch-action: none;
+  /* O corpo precisa rolar no toque; o gesto de fechar chama preventDefault
+     quando o dedo desce no topo. O cabeçalho/grabber não rolam. */
+  touch-action: pan-y;
+  overscroll-behavior: contain;
 }
 .bottom-sheet[data-aberto="true"] { transform: translateY(0); }
 .bottom-sheet[data-arrastando="true"] { transition: none; }
@@ -433,6 +436,7 @@ button.capitulo__posicao[aria-expanded="true"] {
   border-radius: var(--md-shape-full);
   background: var(--md-outline);
   flex: none;
+  touch-action: none;
 }
 .bottom-sheet__header {
   display: flex;
@@ -441,6 +445,7 @@ button.capitulo__posicao[aria-expanded="true"] {
   gap: 12px;
   padding-bottom: 10px;
   border-bottom: 1px solid #ffffff12;
+  touch-action: none;
 }
 .bottom-sheet__title { margin: 0; font-size: 1rem; font-weight: 600; }
 .bottom-sheet__subtitle {
@@ -451,8 +456,11 @@ button.capitulo__posicao[aria-expanded="true"] {
 }
 .bottom-sheet__body {
   overflow-y: auto;
+  min-height: 0;
   padding: 14px 0 4px;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
 }
 .acoes-grade {
   display: grid;

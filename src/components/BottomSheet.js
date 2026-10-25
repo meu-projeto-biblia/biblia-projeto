@@ -12,9 +12,12 @@
  *  ---------------------------------------------------------------------------
  *  QUEM FAZ O QUÊ (a regra que evita “consertar um e quebrar o outro”)
  *
- *  • ✕ do cabeçalho · “‹” da barra do app · botão físico do Android
+ *  • ✕ do cabeçalho · “‹” da barra do app · botão físico do Android ·
+ *    arrastar para baixo
  *      → PASSO A PASSO: sub-tela → opções → fecha → (o histórico segue sozinho).
- *  • toque no fundo · Esc · arrastar para baixo (dispensar)
+ *        O arrasto pode começar no cabeçalho ou no corpo; se o corpo estiver
+ *        rolado, o primeiro gesto rola para cima e só o próximo (no topo) fecha.
+ *  • toque no fundo · Esc (dispensar)
  *      → FECHAR de uma vez, mesmo numa sub-tela.
  *  • Clique numa referência/passagem que NAVEGA
  *      → fecha e vai para o destino; a rota nova SUBSTITUI a entrada da gaveta,
@@ -103,7 +106,6 @@ export function criarBottomSheet({
   const titulo = document.getElementById('sheet-title');
   const subtitulo = document.getElementById('sheet-subtitle');
   const btnFechar = document.getElementById('sheet-close');
-  const grabber = document.getElementById('sheet-grabber');
 
   let contexto = null; // { versiculo, referencia }
   let acoesExtras = [];
@@ -141,12 +143,24 @@ export function criarBottomSheet({
 
     empilharEntradaNoHistorico();
     gaveta.abrir();
+    gestoDeArrasto = null;
+    ignorarProximoClique = false;
+    if (timerIgnorarClique) {
+      clearTimeout(timerIgnorarClique);
+      timerIgnorarClique = null;
+    }
+    sheet.dataset.arrastando = 'false';
+    sheet.dataset.desloc = '0';
+    sheet.dataset.reordenando = 'false';
+    sheet.style.transform = '';
     renderizarConteudo();
   }
 
   /**
-   * Pede o fechamento da gaveta (ponto de entrada de ✕, fundo, Esc e arrastar —
-   * e de `nav.voltar()`, quando não há sub-tela para devolver).
+   * Pede o fechamento DIRETO da gaveta (toque no fundo, Esc e links que
+   * navegam para outra rota).
+   * O ✕, o “‹”, o botão do Android e o arrastar para baixo usam
+   * `voltarUmPasso()` — que numa sub-tela devolve as opções antes de fechar.
    *
    * Por quê passa pelo histórico em vez de só esconder: o popstate confirma a
    * volta e a trilha fica limpa (sem entrada fantasma que “engole” um toque).
@@ -182,6 +196,10 @@ export function criarBottomSheet({
   function fecharDeFato() {
     gaveta.marcarFechada();
     entradaNoHistorico = false;
+    gestoDeArrasto = null;
+    sheet.dataset.reordenando = 'false';
+    sheet.dataset.arrastando = 'false';
+    sheet.dataset.desloc = '0';
     backdrop.dataset.aberto = 'false';
     sheet.dataset.aberto = 'false';
     document.body.style.overflow = '';
@@ -209,8 +227,9 @@ export function criarBottomSheet({
   }
 
   /**
-   * Um passo de “voltar” com a gaveta aberta — usado pelo ✕ do cabeçalho E pelo
-   * “‹” da barra (os dois andam juntos de propósito, é o que a pessoa espera):
+   * Um passo de “voltar” com a gaveta aberta — usado pelo ✕ do cabeçalho, pelo
+   * “‹” da barra, pelo botão do Android E pelo arrastar para baixo (todos andam
+   * juntos de propósito, é o que a pessoa espera):
    *   • numa sub-tela (Referências/Similaridade/Estudar) → devolve as OPÇÕES,
    *     sem tocar no histórico (a entrada da gaveta continua onde está);
    *   • nas opções → FECHA a gaveta e a pessoa SEGUE NO CAPÍTULO.
@@ -235,7 +254,7 @@ export function criarBottomSheet({
   /**
    * Chegou um `popstate`: o histórico JÁ consumiu a entrada da gaveta.
    * Por quê existe: o resultado depende de QUEM pediu a volta —
-   *   • a própria gaveta (✕/fundo/Esc/arrastar) → FECHA (nunca devolve as opções);
+   *   • a própria gaveta (fundo/Esc ou passo final do ✕/“‹”/arrasto) → FECHA;
    *   • a pessoa (botão do Android) numa sub-tela → devolve as OPÇÕES e RE-ARMA
    *     a entrada (sem isso, o próximo “voltar” sairia da tela em vez de fechar).
    * @returns {boolean} true quando a gaveta tratou (a navegação não repinta a rota).
@@ -258,46 +277,146 @@ export function criarBottomSheet({
   }
 
   // ✕ do cabeçalho: ANDA UM PASSO (sub-tela → opções; opções → fecha) — igual ao
-  // “‹”. Fechar de uma vez só pelos gestos de dispensar (fundo/Esc/arrastar).
+  // “‹”, ao Android e ao arrastar. Fechar de uma vez só pelo fundo/Esc.
   btnFechar?.addEventListener('click', () => voltarUmPasso());
   backdrop?.addEventListener('click', () => fechar());
   document.addEventListener('keydown', (evento) => {
     if (evento.key === 'Escape' && estaAberto()) fechar();
   });
 
-  // ------------------------------------------- arrastar para baixo (descartar)
-  let inicioY = null;
-  const soltar = () => {
-    if (inicioY == null) return;
-    const altura = sheet.getBoundingClientRect().height;
+  // ------------------------------------------- arrastar para baixo (passo a passo)
+  //
+  // O gesto pode começar no cabeçalho ou no corpo. Ele só vira “arrasto da
+  // gaveta” quando:
+  //   • é vertical para baixo;
+  //   • o corpo está no TOPO (senão o primeiro gesto é rolagem do conteúdo);
+  //   • não é um campo de texto nem o modo de reordenar os botões.
+  //
+  // Ao passar do limite, faz o MESMO que o ✕/“‹”/Android: numa sub-tela volta
+  // para as opções; nas opções fecha a gaveta. Assim cada gesto fecha UMA
+  // camada, nunca duas de uma vez.
+  let gestoDeArrasto = null;
+  let ignorarProximoClique = false;
+  let timerIgnorarClique = null;
+
+  function podeComecarArrasto(evento) {
+    if (!gaveta.estaAberta() || evento.touches.length !== 1) return false;
+    if (sheet.dataset.reordenando === 'true' || gestoDeArrasto?.arrastando) return false;
+    // Campo de texto: o gesto pertence à seleção/rolagem do próprio campo.
+    if (evento.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return false;
+    return true;
+  }
+
+  function comecarArrasto(evento) {
+    if (!podeComecarArrasto(evento)) return;
+    const toque = evento.touches[0];
+    const noCorpo = corpo.contains(evento.target);
+    // Corpo já rolado: deixa o gesto rolar para cima; o fechamento vem depois.
+    if (noCorpo && corpo.scrollTop > 0) return;
+    gestoDeArrasto = {
+      inicioY: toque.clientY,
+      inicioX: toque.clientX,
+      noCorpo,
+      arrastando: false,
+      ignorar: false,
+    };
+  }
+
+  function moverArrasto(evento) {
+    const gesto = gestoDeArrasto;
+    if (!gesto || evento.touches.length !== 1) return;
+    const toque = evento.touches[0];
+    const dy = toque.clientY - gesto.inicioY;
+    const dx = toque.clientX - gesto.inicioX;
+
+    if (!gesto.arrastando) {
+      if (gesto.ignorar) return;
+      // Para cima ou horizontal: é rolagem/navegação normal do conteúdo.
+      if (dy <= 0 || Math.abs(dx) > Math.abs(dy)) {
+        gesto.ignorar = true;
+        return;
+      }
+      if (Math.abs(dy) < 8) return;
+      // A rolagem começou antes de o dedo descer o suficiente.
+      if (gesto.noCorpo && corpo.scrollTop > 0) {
+        gesto.ignorar = true;
+        return;
+      }
+      // Toque longo nos botões: quem manda no gesto é a reordenação.
+      if (sheet.dataset.reordenando === 'true') {
+        gesto.ignorar = true;
+        return;
+      }
+      gesto.arrastando = true;
+      sheet.dataset.arrastando = 'true';
+      sheet.dataset.desloc = '0';
+    }
+
+    // Só a partir daqui o gesto é nosso: impede a rolagem nativa de “roubar”
+    // o arrasto e mantém a folha colada no dedo.
+    evento.preventDefault();
+    const delta = Math.max(0, dy);
+    sheet.dataset.desloc = String(delta);
+    sheet.style.transform = `translateY(${delta}px)`;
+  }
+
+  function terminarArrasto({ cancelado = false } = {}) {
+    const gesto = gestoDeArrasto;
+    gestoDeArrasto = null;
+    if (!gesto) return;
+
+    const arrastou = gesto.arrastando;
     const deslocamento = Number(sheet.dataset.desloc || '0');
     sheet.dataset.arrastando = 'false';
-    if (deslocamento > altura * 0.28) fechar();
-    else sheet.style.transform = '';
-    inicioY = null;
-  };
+    sheet.dataset.desloc = '0';
 
-  grabber?.addEventListener(
-    'touchstart',
-    (evento) => {
-      inicioY = evento.touches[0].clientY;
-      sheet.dataset.arrastando = 'true';
-    },
-    { passive: true },
-  );
+    if (!arrastou) {
+      sheet.style.transform = '';
+      return;
+    }
 
-  sheet?.addEventListener(
-    'touchmove',
-    (evento) => {
-      if (inicioY == null) return;
-      const delta = Math.max(0, evento.touches[0].clientY - inicioY);
-      sheet.dataset.desloc = String(delta);
-      sheet.style.transform = `translateY(${delta}px)`;
-    },
-    { passive: true },
-  );
-  sheet?.addEventListener('touchend', soltar, { passive: true });
-  sheet?.addEventListener('touchcancel', soltar, { passive: true });
+    // Um arrasto não deve “clicar” no botão que estava embaixo do dedo.
+    if (timerIgnorarClique) clearTimeout(timerIgnorarClique);
+    ignorarProximoClique = true;
+    timerIgnorarClique = setTimeout(() => {
+      ignorarProximoClique = false;
+      timerIgnorarClique = null;
+    }, 300);
+
+    const altura = sheet.getBoundingClientRect().height || 1;
+    const passou = !cancelado && deslocamento > Math.max(64, altura * 0.2);
+    if (!passou) {
+      sheet.style.transform = ''; // volta para o lugar
+      return;
+    }
+
+    if (gaveta.vista() === 'sub') {
+      // Fecha SÓ a sub-tela: a folha sobe de novo já com as opções.
+      sheet.style.transform = '';
+      voltarUmPasso();
+      return;
+    }
+
+    // Nas opções, fecha a gaveta pelo mesmo caminho seguro do ✕/“‹”.
+    // O translate abaixo já inicia a animação de saída; o popstate conclui.
+    sheet.style.transform = 'translateY(100%)';
+    voltarUmPasso();
+  }
+
+  sheet?.addEventListener('touchstart', comecarArrasto, { passive: true });
+  sheet?.addEventListener('touchmove', moverArrasto, { passive: false });
+  sheet?.addEventListener('touchend', () => terminarArrasto(), { passive: true });
+  sheet?.addEventListener('touchcancel', () => terminarArrasto({ cancelado: true }), { passive: true });
+  sheet?.addEventListener('click', (evento) => {
+    if (!ignorarProximoClique) return;
+    if (timerIgnorarClique) {
+      clearTimeout(timerIgnorarClique);
+      timerIgnorarClique = null;
+    }
+    ignorarProximoClique = false;
+    evento.preventDefault();
+    evento.stopPropagation();
+  }, true);
 
   // ---------------------------------------------------------------- conteúdo
   function renderizarConteudo() {
@@ -883,6 +1002,7 @@ export function criarBottomSheet({
     const limpar = () => {
       clearTimeout(timer);
       timer = null;
+      sheet.dataset.reordenando = 'false';
       window.removeEventListener('pointermove', aoMover);
       window.removeEventListener('pointerup', aoSoltar);
       window.removeEventListener('pointercancel', aoCancelar);
@@ -941,7 +1061,12 @@ export function criarBottomSheet({
     };
 
     const iniciarArrasto = () => {
-      if (gaveta.vista() !== 'acoes' || !grade.isConnected || !botao.isConnected) {
+      if (
+        gaveta.vista() !== 'acoes' ||
+        !grade.isConnected ||
+        !botao.isConnected ||
+        gestoDeArrasto?.arrastando
+      ) {
         limpar();
         return;
       }
@@ -952,6 +1077,7 @@ export function criarBottomSheet({
       }
 
       arrastando = true;
+      sheet.dataset.reordenando = 'true';
       encaixe = botao;
       encaixe.classList.add('acao--encaixe');
 
