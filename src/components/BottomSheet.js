@@ -518,7 +518,8 @@ export function criarBottomSheet({
       botaoAcao('⚖', 'Similaridade', () => {
         limpar(corpo);
         gaveta.mostrarSubTela(); // sub-tela: o “voltar” devolve as opções antes de fechar
-        corpo.append(base);
+        // A grade de opções é a tela ANTERIOR: não deve ficar empilhada aqui.
+        // O “voltar” (✕/arrastar/Android) é que a traz de novo.
 
         const blocoTextus = el('div', { class: 'painel', style: { marginBottom: '12px' } });
         const seloSimilares = el('span', {}, 'procurando…');
@@ -574,8 +575,9 @@ export function criarBottomSheet({
         const { referencias, origem } = await buscarReferencias(versiculo.id);
         limpar(corpo);
         gaveta.mostrarSubTela(); // sub-tela: o “voltar” devolve as opções antes de fechar
+        // Também sem a grade de opções: ela é a tela anterior, não o conteúdo
+        // desta sub-tela (o “voltar” a reconstrói).
         corpo.append(
-          grade,
           el('div', { class: 'section-title' },
             el('h2', {}, 'Referências cruzadas'),
             el('span', {}, origem === 'supabase' ? 'online' : 'no aparelho'),
