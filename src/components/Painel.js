@@ -22,6 +22,7 @@ import {
   painelResumo,
   painelExcluir,
   painelLimpar,
+  painelLimparRepetidos,
   notificacoesEstado,
   notificacoesAtivar,
   notificacoesDesativar,
@@ -374,6 +375,35 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
             alvo.disabled = false;
           },
         }, '🧹 Limpar bloqueados'),
+        el('button', {
+          class: 'btn btn--outline btn--small',
+          type: 'button',
+          title: 'Remove pedidos pendentes repetidos; mantém o mais recente de cada IP + navegador',
+          onclick: async (evento) => {
+            const alvo = evento.currentTarget || evento.target;
+            if (alvo.dataset.confirmar !== 'sim') {
+              alvo.dataset.confirmar = 'sim';
+              alvo.textContent = '🧹 Confirmar repetidos?';
+              setTimeout(() => {
+                alvo.dataset.confirmar = '';
+                alvo.textContent = '🧹 Limpar repetidos';
+              }, 4000);
+              return;
+            }
+            alvo.disabled = true;
+            try {
+              const n = await painelLimparRepetidos();
+              toast(n ? `${n} pedido(s) repetido(s) removido(s)` : 'Nenhum pedido repetido para remover', 'ok', 3400);
+              await carregar();
+            } catch (falha) {
+              toast(`Não foi possível limpar: ${falha?.message || falha}`, 'erro');
+            } finally {
+              alvo.dataset.confirmar = '';
+              alvo.textContent = '🧹 Limpar repetidos';
+              alvo.disabled = false;
+            }
+          },
+        }, '🧹 Limpar repetidos'),
         el('button', {
           class: 'btn btn--outline btn--small',
           type: 'button',

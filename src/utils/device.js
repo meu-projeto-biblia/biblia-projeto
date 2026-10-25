@@ -180,6 +180,14 @@ export function getDeviceId() {
   return novo;
 }
 
+/** Adota o device devolvido pelo servidor (pedido pendente reaproveitado). */
+export function setDeviceId(device) {
+  const valor = String(device || '');
+  if (!UUID_RE.test(valor)) return null;
+  storageSet(KEYS.deviceId, valor);
+  return valor;
+}
+
 export function getPrefs() {
   return storageGetJSON(KEYS.prefs, {});
 }

@@ -14,7 +14,7 @@
  * ============================================================================
  */
 import { supabaseConfigurado, query } from './supabaseClient.js';
-import { getDeviceId, storageGetJSON, storageSetJSON, storageRemove } from '../utils/device.js';
+import { getDeviceId, setDeviceId, storageGetJSON, storageSetJSON, storageRemove } from '../utils/device.js';
 import { ehRobo } from '../utils/robos.js';
 
 const CHAVE_CACHE = 'biblia.gate.cache';
@@ -124,10 +124,11 @@ export async function verificarAcesso() {
     modeloDoAparelho().catch(() => null),
     localizacaoAproximada().catch(() => null),
   ]);
+  const deviceId = getDeviceId();
 
   const { data, error } = await query((sb) =>
     sb.rpc('rpc_gate_verificar', {
-      p_device: getDeviceId(),
+      p_device: deviceId,
       p_modelo: modelo,
       p_user_agent: (navigator.userAgent || '').slice(0, 300),
       p_local: local,
@@ -146,6 +147,14 @@ export async function verificarAcesso() {
   // Resposta vazia (não deveria acontecer: a RPC cria o registro): mantém o
   // último estado conhecido — e, sem cache nenhum, cai na portaria normal.
   if (!info) return cache ? { ...cache, offline: true } : { status: 'pendente' };
+
+  // Guia anônima: o servidor reaproveitou um pedido PENDENTE do mesmo
+  // IP+navegador e devolveu o `device` antigo. Adota esse UUID para que as
+  // próximas aberturas atualizem o MESMO pedido (sem criar outro/notificar).
+  if (info.status === 'pendente' && info.device && info.device !== deviceId) {
+    setDeviceId(info.device);
+  }
+
   storageSetJSON(CHAVE_CACHE, {
     status: info.status,
     ip: info.ip,
@@ -249,6 +258,15 @@ export async function painelExcluir(device) {
 export async function painelLimpar(status = 'bloqueado') {
   const { data, error } = await query((sb) =>
     sb.rpc('rpc_gate_limpar', { p_token: tokenDoPainel(), p_status: status }),
+  );
+  if (error) throw new Error(error.message);
+  return Number(data) || 0;
+}
+
+/** Painel: remove pedidos pendentes repetidos (mantém o mais recente). */
+export async function painelLimparRepetidos() {
+  const { data, error } = await query((sb) =>
+    sb.rpc('rpc_gate_limpar_repetidos', { p_token: tokenDoPainel() }),
   );
   if (error) throw new Error(error.message);
   return Number(data) || 0;
