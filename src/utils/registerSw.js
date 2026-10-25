@@ -8,6 +8,33 @@
 const listeners = { update: [], offline: [], online: [] };
 let registration = null;
 
+/**
+ * Trava de recarga automática por sessão.
+ *
+ * Uma atualização legítima precisa de UMA recarga. Se o navegador/CDN ficar
+ * alternando o controlador do Service Worker (ou dois caminhos — SW e
+ * `version.json` — pedirem recarga ao mesmo tempo), sem esta trava o app entra
+ * em laço de “f5”. `sessionStorage` sobrevive ao reload e some quando a aba/app
+ * é realmente fechado.
+ */
+const CHAVE_RECARGA_AUTOMATICA = 'biblia.recargaAutomatica';
+
+export function recargaAutomaticaJaFeita() {
+  try {
+    return sessionStorage.getItem(CHAVE_RECARGA_AUTOMATICA) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function marcarRecargaAutomatica() {
+  try {
+    sessionStorage.setItem(CHAVE_RECARGA_AUTOMATICA, '1');
+  } catch {
+    /* navegador sem sessionStorage: segue sem a trava */
+  }
+}
+
 export function onSwEvent(tipo, handler) {
   if (listeners[tipo]) listeners[tipo].push(handler);
   return () => {
@@ -39,6 +66,9 @@ export async function registrarServiceWorker() {
     console.warn('[sw] registro falhou:', err?.message || err);
     return null;
   }
+  // Ambientes que bloqueiam o SW (alguns navegadores/testes) podem resolver
+  // `register()` sem devolver uma registration; não tente usar `null`.
+  if (!registration) return null;
 
   registration.addEventListener('updatefound', () => {
     const novo = registration.installing;
@@ -61,10 +91,13 @@ export async function registrarServiceWorker() {
   let recarregando = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     document.documentElement.dataset.swControlled = 'true';
-    if (tinhaControlador && !recarregando) {
-      recarregando = true;
-      recarregar();
-    }
+    if (!tinhaControlador || recarregando) return;
+    // Já houve uma recarga automática nesta sessão: não transforma uma
+    // eventual troca repetida de controlador em laço de reload.
+    if (recargaAutomaticaJaFeita()) return;
+    recarregando = true;
+    marcarRecargaAutomatica();
+    recarregar();
   });
 
   window.addEventListener('offline', () => emit('offline', true));

@@ -54,7 +54,10 @@ export function ativarPullRefresh() {
     if (document.querySelector('.bottom-sheet[data-aberto="true"]')) return; // gaveta aberta
     const toque = evento.touches[0];
     if (!toque || toque.clientY > window.innerHeight * FRACAO_INICIO) return;
-    if (evento.target.closest?.('button, a, input, textarea, select, .no-ptr')) return;
+    // O rail de fonte tem gesto próprio (arrastar/encostar). Sem esta guarda,
+    // um arrasto vertical nele disparava o “puxar para atualizar” e recarregava
+    // o app no meio do ajuste.
+    if (evento.target.closest?.('button, a, input, textarea, select, .no-ptr, .font-rail')) return;
     inicio = { x: toque.clientX, y: toque.clientY };
   }, { passive: true });
 

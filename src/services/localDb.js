@@ -417,8 +417,32 @@ export async function listarProgresso() {
   return getAll(STORES.progresso);
 }
 
-export async function salvarProgresso(reg) {
-  return put(STORES.progresso, { ...reg, atualizado_em: Date.now(), pendente: true });
+/**
+ * Converte o carimbo de atualização para milissegundos.
+ * O servidor manda ISO (`2026-10-25T...`); o aparelho grava número.
+ * Se não der para interpretar, usa o horário atual.
+ */
+function quandoAtualizado(valor) {
+  if (typeof valor === 'number' && Number.isFinite(valor)) return valor;
+  const ms = Date.parse(valor);
+  return Number.isFinite(ms) ? ms : Date.now();
+}
+
+/**
+ * Salva o progresso de um livro.
+ *
+ * `atualizadoEm` NÃO é o horário em que o registro foi gravado no IndexedDB:
+ * é o horário da ÚLTIMA LEITURA. Preservá-lo é o que mantém o “Continuar
+ * leitura” correto depois de uma sincronização — antes, cada pull remoto
+ * carimbava TODOS os livros com `Date.now()` e o cartão escolhia o último
+ * registro do sync (um livro aleatório) em vez de onde a pessoa parou.
+ */
+export async function salvarProgresso(reg, { atualizadoEm, pendente = true } = {}) {
+  return put(STORES.progresso, {
+    ...reg,
+    atualizado_em: quandoAtualizado(atualizadoEm ?? reg.atualizado_em),
+    pendente: Boolean(pendente),
+  });
 }
 
 export async function resetarProgresso() {

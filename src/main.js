@@ -33,7 +33,15 @@ import {
   verificarDownload,
   descreverEstado,
 } from './utils/downloader.js';
-import { registrarServiceWorker, swPronto, falarComSw, definirGuardaDeRecarga, aplicarRecargaAdiada } from './utils/registerSw.js';
+import {
+  registrarServiceWorker,
+  swPronto,
+  falarComSw,
+  definirGuardaDeRecarga,
+  aplicarRecargaAdiada,
+  recargaAutomaticaJaFeita,
+  marcarRecargaAutomatica,
+} from './utils/registerSw.js';
 import { criarGuardaDeSaida } from './utils/guardaSaida.js';
 import { criarNavegacao } from './utils/historico.js';
 import { ativarRailFlutuante } from './utils/railFlutuante.js';
@@ -663,7 +671,10 @@ async function carregarProgresso() {
     delete reg.capitulo_max;
     delete reg.capitulos_visitados;
     // eslint-disable-next-line no-await-in-loop
-    await salvarProgresso(reg).catch(() => null);
+    await salvarProgresso(reg, {
+      atualizadoEm: reg.atualizado_em,
+      pendente: reg.pendente !== false,
+    }).catch(() => null);
   }
   estado.progresso = new Map(regs.map((r) => [Number(r.livro_id), r]));
   return estado.progresso;
@@ -1047,18 +1058,39 @@ function renderHomeView() {
   });
 }
 
-/** Último capítulo lido (para o card "Continuar leitura"). */
+/**
+ * Último capítulo lido (para o card "Continuar leitura").
+ *
+ * A posição salva por ESTE aparelho manda. O progresso sincronizado é só o
+ * fallback para aparelho novo (ou antes da primeira posição ser gravada):
+ * `atualizado_em` é compartilhado com o sync e já causou o cartão saltar para
+ * um livro aleatório quando o pull remoto carimbava todos os registros.
+ */
 function ultimaLeitura() {
-  const registros = [...estado.progresso.values()].sort(
-    (a, b) => (b.atualizado_em || 0) - (a.atualizado_em || 0),
-  );
-  if (!registros.length) {
-    const pos = getLastPosition();
-    if (!pos) return null;
+  const pos = getLastPosition();
+  if (pos) {
     const livro = estado.livros.find((l) => Number(l.id) === Number(pos.livro_id));
-    return livro ? { livro, nome: livro.nome, capitulo: pos.capitulo, porcentagem: 0 } : null;
+    if (livro) {
+      const progresso = estado.progresso.get(Number(pos.livro_id));
+      return {
+        livro,
+        nome: livro.nome,
+        capitulo: Math.max(1, Number(pos.capitulo) || 1),
+        porcentagem: Number(progresso?.porcentagem) || 0,
+      };
+    }
   }
+
+  const quando = (valor) => {
+    if (typeof valor === 'number' && Number.isFinite(valor)) return valor;
+    const ms = Date.parse(valor);
+    return Number.isFinite(ms) ? ms : 0;
+  };
+  const registros = [...estado.progresso.values()].sort(
+    (a, b) => quando(b.atualizado_em) - quando(a.atualizado_em),
+  );
   const ultimo = registros[0];
+  if (!ultimo) return null;
   const livro = estado.livros.find((l) => Number(l.id) === Number(ultimo.livro_id));
   if (!livro) return null;
   return { livro, nome: livro.nome, capitulo: ultimo.capitulo, porcentagem: ultimo.porcentagem };
@@ -1801,11 +1833,18 @@ async function verificarVersaoDoServidor({ recarregar = false } = {}) {
       seloDaBuild = build; // já aplicamos esta build: não insiste
       return;
     }
+    // O Service Worker pode ter pedido a mesma recarga antes. Uma por sessão
+    // basta — evita o efeito “f5” repetido quando o selo/controlador oscila.
+    if (recargaAutomaticaJaFeita()) {
+      seloDaBuild = build;
+      return;
+    }
     try {
       localStorage.setItem(CHAVE_BUILD_APLICADA, String(build));
     } catch {
       /* sem espaço no aparelho: segue */
     }
+    marcarRecargaAutomatica();
     recarregarQuandoDer();
   } catch {
     /* sem rede ou sem selo — segue offline normalmente */

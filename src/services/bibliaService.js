@@ -766,7 +766,10 @@ export async function registrarProgresso({
     porcentagem,
     ...(legado ? { legado: true } : {}),
   };
-  await salvarProgresso(registro);
+  // Leitura de verdade: este é o único ponto que carimba “agora”. O sync
+  // preserva o carimbo remoto (ver `salvarProgresso`) para não reordenar o
+  // “Continuar leitura” a cada abertura do app.
+  await salvarProgresso(registro, { atualizadoEm: Date.now() });
 
   // Sync remoto em segundo plano: falha de rede não afeta a leitura.
   if (supabaseConfigurado && navigator.onLine) {
@@ -825,6 +828,9 @@ export function sincronizarProgresso() {
 
     const remotas = new Map((data || []).map((r) => [Number(r.livro_id), r]));
     const quando = (valor) => {
+      // Local grava número (Date.now); o Supabase devolve ISO. Antes,
+      // `Date.parse(número)` virava NaN e o carimbo local era lido como 0.
+      if (typeof valor === 'number' && Number.isFinite(valor)) return valor;
       const ms = Date.parse(valor);
       return Number.isFinite(ms) ? ms : 0;
     };
@@ -931,6 +937,13 @@ export function sincronizarProgresso() {
       // Se um código trocou o perfil no meio da sincronização, o que chegou é
       // do perfil antigo e não pode entrar no IndexedDB do novo.
       if (getUserId() !== userId) return { enviados: paraEnviar.length, recebidos, trocou: true };
+      // Preserva o carimbo da última leitura (o maior entre o local e o
+      // servidor). Gravar `Date.now()` aqui transformava o horário do sync no
+      // “último lido” e fazia o cartão “Continuar leitura” saltar de livro.
+      const atualizadoEm = Math.max(
+        quando(local?.atualizado_em),
+        quando(remota.atualizado_em),
+      ) || Date.now();
       await salvarProgresso({
         livro_id: livroId,
         nome: livro?.nome || `Livro ${livroId}`,
@@ -942,7 +955,7 @@ export function sincronizarProgresso() {
         capitulos_lidos: quantidade,
         porcentagem,
         ...(incompleto ? { legado: true } : {}),
-      });
+      }, { atualizadoEm, pendente: false });
       recebidos += 1;
     }
 
