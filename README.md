@@ -393,6 +393,9 @@ Aparelho aprovado → rpc_codigo_criar() (uma vez por perfil)
   aviso (não coletamos e-mail/telefone); a limpeza continua valendo. O envio é feito pelo GitHub
   Actions diário (`.github/workflows/limpeza-perfis.yml` + `scripts/limpeza-perfis.mjs`) e a
   inscrição fica em `avisos_inscricoes` (tabela fechada; só RPCs com o código válido).
+  **Limite do Web Push:** a inscrição e o envio estão implementados; a entrega real depende do
+  navegador/aparelho e do serviço de push. No iPhone, só funciona com o app instalado na tela
+  inicial; sem permissão, não há aviso.
 * **Limite honesto:** se os dados do navegador forem apagados e você não tiver guardado o código em
   lugar nenhum, o perfil antigo não é recuperável (o servidor guarda só o hash, não o código).
 * Ao entrar com um código de **outro** perfil, o app limpa favoritos/Palavras/progresso locais e
