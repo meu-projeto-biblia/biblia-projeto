@@ -160,6 +160,7 @@ export async function verificarAcesso() {
     ip: info.ip,
     modelo: info.modelo,
     local: info.local,
+    criado_em: info.criado_em,
     vistoEm: Date.now(),
   });
   return info;

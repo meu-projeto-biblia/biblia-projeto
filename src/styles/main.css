@@ -769,6 +769,14 @@ a { color: var(--md-primary); }
 }
 .gate__icone { font-size: 40px; }
 .gate__titulo { margin: 8px 0 6px; font-size: 1.15rem; }
+.gate__aviso {
+  margin: 0 auto;
+  max-width: 34ch;
+  min-height: 1.4em;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--md-on-surface-variant);
+}
 /* Tela de bloqueio: só o aviso e o botão “Solicitar acesso”. */
 .gate .btn { margin-top: 10px; }
 .gate__codigo { color: var(--md-primary); }

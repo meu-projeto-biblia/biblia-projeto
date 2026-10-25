@@ -258,6 +258,8 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
         } catch (falha) {
           toast(`Não foi possível: ${falha?.message || falha}`, 'erro');
           evento.target.disabled = false;
+          // Se o pedido venceu enquanto o painel estava aberto, some já.
+          await carregar().catch(() => null);
         }
       },
     }, rotulo);
@@ -301,6 +303,13 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
       return;
     }
     itens.forEach((item) => {
+      const criadoEm = Date.parse(item.criado_em);
+      const minutosRestantes = Number.isFinite(criadoEm)
+        ? Math.max(0, Math.ceil((criadoEm + 60 * 60 * 1000 - Date.now()) / 60000))
+        : null;
+      const validade = item.status === 'pendente' && minutosRestantes != null
+        ? ` · expira em ${minutosRestantes <= 0 ? 'instantes' : `${minutosRestantes} min`}`
+        : '';
       lista.append(
         el('div', { class: 'item-lista', dataset: { status: item.status } },
           el('span', { class: 'item-lista__ref' },
@@ -308,6 +317,7 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
           el('span', { class: 'item-lista__meta' },
             `${item.ip_atual || 'sem IP'}${item.local ? ` · 📍 ${item.local}` : ''}`
             + ` · pediu ${formatarData(Date.parse(item.criado_em))}`
+            + validade
             + ` · últ. acesso ${item.ultimo_acesso ? formatarData(Date.parse(item.ultimo_acesso)) : '—'}`
             + ` · ${item.acessos || 0} aberturas`),
           el('div', { class: 'painel__linha', style: { justifyContent: 'flex-start', flexWrap: 'wrap', gap: '8px' } },
@@ -348,6 +358,8 @@ export function renderPainel(container, { onConfiguracoes, onSair, aoAtualizar }
     el('div', { class: 'painel' },
       el('p', { class: 'painel__titulo' }, '🛡️ Painel do administrador'),
       resumo,
+      el('p', { class: 'painel__texto', style: { marginTop: '8px', marginBottom: '0' } },
+        'Pedidos pendentes valem por 1 hora. Se não forem aceitos, desaparecem sozinhos.'),
       el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' } },
         el('button', { class: 'btn btn--tonal btn--small', type: 'button', onclick: () => carregar() }, 'Atualizar agora'),
         el('button', {

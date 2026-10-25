@@ -1,0 +1,38 @@
+name: expirar-portaria
+
+# Para quê: pedido de acesso pendente vale só 1 HORA. O app e o painel já
+# removem o vencido quando alguém consulta, mas este relógio apaga também
+# quando ninguém abre o app — a fila não vira lixo no banco.
+#
+# Roda a cada 15 min (o GitHub pode atrasar alguns minutos; a limpeza sob
+# demanda no app/painel é imediata). Usa a chave SECRETA do Supabase, que
+# nunca vai ao navegador, e a RPC `rpc_gate_expirar_pendentes` só existe para
+# `service_role`.
+#
+# Acionar à mão: Actions → expirar-portaria → Run workflow.
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  expirar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Apagar pedidos pendentes com mais de 1 hora
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          set -euo pipefail
+          resposta=$(curl -sS -f -X POST \
+            "$SUPABASE_URL/rest/v1/rpc/rpc_gate_expirar_pendentes" \
+            -H "apikey: $SUPABASE_SECRET_KEY" \
+            -H "Authorization: Bearer $SUPABASE_SECRET_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{}')
+          echo "Pedidos expirados: $resposta"
