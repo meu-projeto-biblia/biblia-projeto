@@ -2,8 +2,8 @@
  * ============================================================================
  *  PainelEdge.js — barra lateral de ações do app (substitui o cabeçalho)
  *
- *  • Abre pela alça fixa na borda esquerda; fecha pelo ✕, pelo fundo, por Esc
- *    ou pelo “voltar” do sistema (entra como UMA camada no histórico).
+ *  • Abre pela alça fixa (toque curto ou puxão para a esquerda); fecha pelo ✕,
+ *    pelo fundo, por Esc ou pelo “voltar” do sistema (UMA camada no histórico).
  *  • Todas as ações que antes ficavam na App Bar vivem aqui, com ícone, rótulo
  *    e uma linha curta de contexto.
  *  • Segurar uma ação e arrastar reorganiza a lista. A ordem fica salva em
@@ -437,6 +437,54 @@ export function criarPainelEdge({ voltarNoHistorico } = {}) {
   });
 
   // --------------------------------------------------------------- abertura
+  // A alça é “cega”: puxar o dedo para a esquerda abre o painel. O toque curto
+  // continua valendo (acessibilidade/teclado); o gesto só antecipa a abertura.
+  let gestoAlca = null;
+  const suprimirCliqueDaAlca = (clique) => {
+    clique.preventDefault();
+    clique.stopPropagation();
+  };
+  const bloquearProximoClique = () => {
+    document.addEventListener('click', suprimirCliqueDaAlca, { capture: true, once: true });
+    setTimeout(() => document.removeEventListener('click', suprimirCliqueDaAlca, true), 250);
+  };
+
+  trigger.addEventListener('pointerdown', (evento) => {
+    if (aberto || evento.button !== 0 || evento.isPrimary === false || gestoAlca) return;
+    gestoAlca = {
+      id: evento.pointerId,
+      x: evento.clientX,
+      y: evento.clientY,
+      moveu: false,
+      abriu: false,
+    };
+    try { trigger.setPointerCapture(evento.pointerId); } catch { /* segue */ }
+  });
+
+  trigger.addEventListener('pointermove', (evento) => {
+    if (!gestoAlca || evento.pointerId !== gestoAlca.id || gestoAlca.abriu) return;
+    const dx = evento.clientX - gestoAlca.x;
+    const dy = evento.clientY - gestoAlca.y;
+    if (Math.hypot(dx, dy) > 8) gestoAlca.moveu = true;
+    // Só abre em um puxão predominantemente horizontal, da direita para a
+    // esquerda; um arrasto vertical acidental não deve abrir o painel.
+    if (dx > -18 || Math.abs(dx) < Math.abs(dy)) return;
+    if (!abrir()) return;
+    gestoAlca.abriu = true;
+    if (evento.cancelable) evento.preventDefault();
+    bloquearProximoClique();
+  });
+
+  const terminarGestoAlca = (evento) => {
+    if (!gestoAlca || evento.pointerId !== gestoAlca.id) return;
+    const { moveu, abriu } = gestoAlca;
+    gestoAlca = null;
+    try { trigger.releasePointerCapture(evento.pointerId); } catch { /* segue */ }
+    if (moveu && !abriu) bloquearProximoClique();
+  };
+  trigger.addEventListener('pointerup', terminarGestoAlca);
+  trigger.addEventListener('pointercancel', terminarGestoAlca);
+
   trigger.addEventListener('click', () => {
     if (aberto) fechar();
     else abrir();
