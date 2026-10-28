@@ -490,6 +490,20 @@ console.log('--- 13) guarda de saída: o app só FECHA nas telas sem para onde v
   verificar('Favoritos (e leitura/ajustes) NÃO são raiz', g.naRaiz() === false);
   verificar('em Favoritos o voltar é navegação interna',
     pop({ state: { app: true, rota: '#/favoritos' }, telaAntes: 'favoritos' }) === 'nada');
+
+  // O Painel Edge é uma camada interna: fechar com o “voltar” não pode contar
+  // como toque de saída na Home. O main.js chama limparAviso() antes de deixar
+  // o nav.aoPop fechar o painel; aqui garantimos que o próximo toque REAL na
+  // Home volta a avisar (em vez de sair por causa do aviso anterior).
+  g.definirTela('home');
+  armar();
+  verificar('aviso pendente na Home antes de abrir o painel',
+    pop({ state: { app: true, raiz: true }, telaAntes: 'home' }) === 'avisar');
+  g.limparAviso();
+  verificar('fechar o Painel Edge limpa o aviso de saída',
+    g.estado().ultimoAviso === 0, JSON.stringify(g.estado()));
+  verificar('depois do painel, o próximo toque na Home avisa de novo',
+    pop({ state: { app: true, saida: true }, telaAntes: 'home' }) === 'avisar');
 }
 
 console.log('--- 14) fim a fim (como no main.js): “voltar” do aparelho com o livro aberto ---');

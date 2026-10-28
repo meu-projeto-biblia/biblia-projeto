@@ -136,6 +136,11 @@ export function criarGuardaDeSaida({
       return 'avisar';
     },
 
+    /** Fecha uma camada interna (gaveta/painel): o aviso de saída não vale mais. */
+    limparAviso() {
+      ultimoAviso = 0;
+    },
+
     /** Diagnóstico/testes. */
     estado: () => ({ visivel, armada, armadaPara, ultimoAviso, saindo, naRaiz: naRaiz() }),
   };

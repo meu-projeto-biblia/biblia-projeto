@@ -1,7 +1,7 @@
 /**
  * ============================================================================
  *  downloader.js — baixa a Bíblia completa para leitura offline (IndexedDB).
- *  Quem dispara é o botão do cabeçalho do app (instalar/baixar/verificar).
+ *  Quem dispara é a ação Offline do Painel Edge (instalar/baixar/verificar).
  *
  *  REGRA DE OURO: baixar e inserir LIVRO POR LIVRO, em LOTES curtos, cedendo o
  *  controle ao event loop entre cada lote para não travar a Main Thread de

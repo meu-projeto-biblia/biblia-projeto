@@ -96,7 +96,6 @@
   background: var(--md-surface);
   color: var(--md-on-surface);
 }
-[data-tema="dia"] .app-bar { border-bottom-color: #00000014; }
 [data-tema="dia"] .icon-btn:hover { background: #0000000f; }
 
 /* ---------- Os temas da LEITURA (dia · noite · kindle) ficam em reader.css ---------- */
@@ -145,40 +144,10 @@ a { color: var(--md-primary); }
 .splash__title { margin: 0; font-size: 1.4rem; letter-spacing: 0.02em; }
 
 /* ---------- Estrutura ---------- */
+/* O cabeçalho saiu: as ações vivem no Painel Edge (edge.css). A `view` ganha
+   o respiro da barra de status para o conteúdo não encostar no topo. */
 .app { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
-.app-bar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: calc(10px + var(--safe-top)) max(8px, var(--safe-right)) 10px max(8px, var(--safe-left));
-  background: color-mix(in srgb, var(--md-surface-2) 92%, transparent);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid #ffffff12;
-}
 .md-elevation-2 { box-shadow: var(--md-elev-2); }
-.app-bar__titles { flex: 1; min-width: 0; }
-.app-bar__title {
-  margin: 0;
-  font-size: clamp(1rem, 3.2vw, 1.15rem);
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.app-bar__subtitle {
-  margin: 2px 0 0;
-  font-size: clamp(0.68rem, 2.4vw, 0.78rem);
-  color: var(--md-on-surface-variant);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* Cabeçalho enxuto: sem subtítulo, nada de espaço sobrando embaixo do título. */
-#app-bar-subtitle:empty { display: none; }
-.app-bar__actions { display: flex; align-items: center; gap: 4px; }
 
 .icon-btn {
   display: inline-grid;
@@ -196,27 +165,10 @@ a { color: var(--md-primary); }
 .icon-btn svg { width: 22px; height: 22px; fill: currentColor; }
 .icon-btn[aria-pressed="true"] { background: var(--md-primary-container); color: var(--md-on-primary-container); }
 
-/* Progresso do download direto no botão (o chip de conexão saiu da barra) */
-#btn-baixar { position: relative; }
-#btn-baixar[data-progresso]::after {
-  content: attr(data-progresso);
-  position: absolute;
-  bottom: -3px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--md-primary);
-  color: var(--md-on-primary);
-  font-size: 0.55rem;
-  font-weight: 700;
-  line-height: 14px;
-  pointer-events: none;
-}
-
 .view {
   flex: 1;
-  padding-block: var(--page-pad-top) var(--page-pad-bottom);
+  /* Sem App Bar: o topo respeita a barra de status / notch. */
+  padding-block: calc(var(--page-pad-top) + var(--safe-top)) var(--page-pad-bottom);
   padding-inline: max(var(--page-pad-x), var(--safe-left)) max(var(--page-pad-x), var(--safe-right));
   animation: fade-in 0.22s ease;
 }
@@ -337,7 +289,7 @@ a { color: var(--md-primary); }
 .painel + .painel { margin-top: 14px; }
 .painel__titulo { margin: 0 0 6px; font-size: 0.95rem; font-weight: 600; }
 .painel__texto { margin: 0 0 12px; font-size: 0.8rem; color: var(--md-on-surface-variant); line-height: 1.45; }
-/* ---------- Menu dos 3 temas de leitura (abre no botão do cabeçalho) ----------
+/* ---------- Menu dos 3 temas de leitura (abre na alça do Painel Edge) ----------
    As cores saem dos tokens do tema ativo — dentro do livro eles são os do tema
    da leitura (dia · noite · kindle), então o menu combina com a página.
    O FUNDO cobre a tela e fecha ao toque (não depende de “clique fora”). */
@@ -726,15 +678,12 @@ a { color: var(--md-primary); }
 /* ---------- Celular deitado (altura curta): aperta o topo e respira melhor ---------- */
 @media (orientation: landscape) and (max-height: 500px) {
   :root { --page-pad-top: 8px; --page-pad-bottom: 16px; }
-  .app-bar { padding-block: calc(6px + var(--safe-top)) 6px; }
   .splash__mark { font-size: 40px; }
 }
 
 /* ---------- PWA instalado (standalone): tela cheia sem chrome do navegador ---------- */
 @media (display-mode: standalone) {
   html, body { overscroll-behavior: none; }
-  /* A barra de status do sistema entra na safe-area: sobra mais espaço no topo */
-  .app-bar { padding-block-start: calc(6px + var(--safe-top)); }
 }
 
 /* ---------- Diagnóstico (?debug=1): barrinha com largura/rota/build ---------- */

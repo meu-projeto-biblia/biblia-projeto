@@ -103,18 +103,29 @@ export function numeroBr(n) {
   return Number(n || 0).toLocaleString('pt-BR');
 }
 
-/** Atualiza a App Bar (título/subtítulo/botão voltar). */
+/**
+ * Atualiza o contexto do Painel Edge (título/subtítulo/botão voltar).
+ *
+ * O cabeçalho do app não existe mais: as mesmas informações agora aparecem no
+ * “AGORA” do painel lateral. Mantemos o nome da função para não espalhar
+ * mudanças por todas as telas — quem chama continua pensando em “título da
+ * tela”, e o painel é o único lugar que precisa saber onde pintar.
+ */
 export function definirTitulo({ titulo, subtitulo, voltar = false, onVoltar } = {}) {
-  const elTitulo = document.getElementById('app-bar-title');
-  const elSub = document.getElementById('app-bar-subtitle');
+  const elTitulo = document.getElementById('edge-route-title');
+  const elSub = document.getElementById('edge-route-subtitle');
   const btnVoltar = document.getElementById('btn-back');
-  if (titulo) elTitulo.textContent = titulo;
-  if (subtitulo !== undefined) elSub.textContent = subtitulo;
-  btnVoltar.hidden = !voltar;
-  // Nunca deixa o botão “mudo”: sem handler próprio, avisa o app para voltar.
-  btnVoltar.onclick = voltar
-    ? onVoltar || (() => document.dispatchEvent(new CustomEvent('biblia:voltar')))
-    : null;
+  if (elTitulo && titulo) elTitulo.textContent = titulo;
+  if (elSub && subtitulo !== undefined) elSub.textContent = subtitulo;
+  if (btnVoltar) {
+    btnVoltar.hidden = !voltar;
+    // Nunca deixa o botão “mudo”: sem handler próprio, avisa o app para voltar.
+    btnVoltar.onclick = voltar
+      ? onVoltar || (() => document.dispatchEvent(new CustomEvent('biblia:voltar')))
+      : null;
+  }
+  const area = document.getElementById('view');
+  if (area && titulo) area.setAttribute('aria-label', titulo);
 }
 
 /** Debounce simples para campos de busca. */

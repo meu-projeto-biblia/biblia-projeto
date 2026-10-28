@@ -52,12 +52,17 @@ export function ativarPullRefresh() {
   window.addEventListener('touchstart', (evento) => {
     if (window.scrollY > 0 || evento.touches.length > 1) return;
     if (document.querySelector('.bottom-sheet[data-aberto="true"]')) return; // gaveta aberta
+    // Painel Edge aberto: o fundo é uma camada de gesto; não recarrega.
+    if (document.body.classList.contains('edge-panel-aberto')) return;
     const toque = evento.touches[0];
     if (!toque || toque.clientY > window.innerHeight * FRACAO_INICIO) return;
-    // O rail de fonte tem gesto próprio (arrastar/encostar). Sem esta guarda,
-    // um arrasto vertical nele disparava o “puxar para atualizar” e recarregava
-    // o app no meio do ajuste.
-    if (evento.target.closest?.('button, a, input, textarea, select, .no-ptr, .font-rail')) return;
+    // O rail de fonte e o Painel Edge têm gestos próprios. Sem esta guarda, um
+    // arrasto vertical neles disparava o “puxar para atualizar” e recarregava o
+    // app no meio do ajuste.
+    if (evento.target.closest?.(
+      'button, a, input, textarea, select, .no-ptr, .font-rail, '
+      + '.edge-trigger, .edge-panel, .edge-backdrop',
+    )) return;
     inicio = { x: toque.clientX, y: toque.clientY };
   }, { passive: true });
 

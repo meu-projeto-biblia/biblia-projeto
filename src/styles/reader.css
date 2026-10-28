@@ -237,7 +237,7 @@ button.capitulo__posicao[aria-expanded="true"] {
   --reading-fg: #2b2620;
   --reading-font: var(--font-serif);
 }
-/* Página inteira enquanto se lê (a App Bar acompanha o tema da leitura). */
+/* Página inteira enquanto se lê (o tema da leitura acompanha a tela). */
 [data-leitura="dia"] body,
 [data-leitura="noite"] body,
 [data-leitura="kindle"] body {
@@ -250,11 +250,6 @@ button.capitulo__posicao[aria-expanded="true"] {
   color: var(--reading-fg);
   font-family: var(--reading-font);
   line-height: 1.5;
-}
-[data-leitura] .app-bar {
-  background: var(--md-surface-1);
-  border-bottom-color: var(--md-outline-variant);
-  color: var(--md-on-surface);
 }
 [data-leitura] .chip { border-color: var(--md-outline-variant); color: var(--md-on-surface-variant); }
 [data-leitura] .versiculo--ativo { background: var(--md-surface-variant); }

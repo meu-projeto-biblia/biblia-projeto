@@ -9,6 +9,7 @@
 import { renderHome } from './components/Home.js';
 import { renderReader } from './components/Reader.js';
 import { criarBottomSheet } from './components/BottomSheet.js';
+import { criarPainelEdge } from './components/PainelEdge.js';
 import {
   listarLivros,
   carregarCapitulo,
@@ -68,6 +69,8 @@ const FONTE_MAX = 30;
 
 /** Barra de fonte arrastável (criada no boot; reposicionada a cada render). */
 let railFlutuante = null;
+/** Painel Edge: substitui o cabeçalho e guarda a ordem pessoal das ações. */
+let painelEdge = null;
 
 // ---------------------------------------------------------------------------
 // Estado da aplicação (store simples com render explícito)
@@ -168,6 +171,31 @@ function aplicarFonte(valor, { salvar = true } = {}) {
   if (salvar) setPref('fonte', fonte);
 }
 
+/**
+ * Troca só o ícone de uma ação do Painel Edge.
+ * Antes as funções faziam `botao.innerHTML = ...`, o que apagaria o rótulo e a
+ * descrição da linha; agora o SVG vive no seu próprio quadrado.
+ */
+function definirIconeDaAcao(botao, html) {
+  if (!botao) return;
+  const alvo = botao.querySelector('.edge-action__icon');
+  if (alvo) alvo.innerHTML = html;
+  else botao.innerHTML = html; // compatibilidade com botões antigos
+}
+
+/** Atualiza rótulo/descrição da ação sem tocar no ícone. */
+function definirTextoDaAcao(botao, { rotulo, meta } = {}) {
+  if (!botao) return;
+  if (rotulo) {
+    const alvo = botao.querySelector('.edge-action__label');
+    if (alvo) alvo.textContent = rotulo;
+  }
+  if (meta !== undefined) {
+    const alvo = botao.querySelector('.edge-action__meta');
+    if (alvo) alvo.textContent = meta || '';
+  }
+}
+
 /** Tema do APP: só “dia” (claro) e “noite” (escuro) — vale no app e no painel. */
 function aplicarTema(valor, { salvar = true } = {}) {
   estado.tema = escolherTema(valor, TEMAS_APP, 'noite');
@@ -175,11 +203,15 @@ function aplicarTema(valor, { salvar = true } = {}) {
   const botao = document.getElementById('btn-tema');
   if (botao) {
     const vaiParaDia = estado.tema === 'noite';
-    botao.innerHTML = vaiParaDia ? ICONE_SOL : ICONE_LUA;
+    definirIconeDaAcao(botao, vaiParaDia ? ICONE_SOL : ICONE_LUA);
     const rotulo = vaiParaDia ? 'Mudar para o modo dia' : 'Mudar para o modo noite';
     botao.setAttribute('aria-label', rotulo);
     botao.title = rotulo;
     botao.setAttribute('aria-pressed', String(estado.tema === 'dia'));
+    definirTextoDaAcao(botao, {
+      rotulo: 'Aparência',
+      meta: estado.tema === 'dia' ? 'Modo claro ativo' : 'Modo escuro ativo',
+    });
   }
   if (salvar) setPref('tema', estado.tema);
 }
@@ -201,14 +233,18 @@ function atualizarBotaoTemaLeitura() {
   const botao = document.getElementById('btn-tema-leitura');
   if (!botao) return;
   const icones = { dia: ICONE_SOL, noite: ICONE_LUA, kindle: ICONE_LIVRO };
-  botao.innerHTML = icones[estado.temaLeitura] || ICONE_LIVRO;
+  definirIconeDaAcao(botao, icones[estado.temaLeitura] || ICONE_LIVRO);
   const rotulo = `Tema da leitura: ${NOME_DO_TEMA[estado.temaLeitura] || 'Kindle'} (toque para escolher)`;
   botao.setAttribute('aria-label', rotulo);
   botao.title = rotulo;
+  definirTextoDaAcao(botao, {
+    rotulo: 'Tema de leitura',
+    meta: NOME_DO_TEMA[estado.temaLeitura] || 'Kindle',
+  });
 }
 
 /**
- * Dono ÚNICO da barra do app — assim ninguém briga por `.hidden`:
+ * Dono ÚNICO das ações do Painel Edge — assim ninguém briga por `.hidden`:
  *   • dentro do livro: favoritos + tema da LEITURA (sem baixar/verificar: ali
  *     o fluxo é ler, favoritar e ajustar o texto);
  *   • fora do livro: baixar/verificar + tema do app (dia/noite).
@@ -229,6 +265,7 @@ function atualizarBotoesDaBarra() {
       !gateLiberado || lendo || ['painel', 'ajustes'].includes(rotaAtual().nome);
   }
   atualizarBotaoTemaLeitura();
+  painelEdge?.atualizarContagem?.();
 }
 
 // ---------------------------------------------------------------------------
@@ -290,7 +327,16 @@ function alternarMenuTemaLeitura(ancora) {
 
   const caixa = botao.getBoundingClientRect();
   cartao.style.top = `${Math.round(caixa.bottom + 8)}px`;
-  cartao.style.right = `${Math.max(8, Math.round(window.innerWidth - caixa.right))}px`;
+  // A âncora agora pode estar na BORDA ESQUERDA (alça do Painel Edge). Antes o
+  // menu era sempre alinhado pela direita; com a alça, isso o jogava para fora
+  // da tela. Escolhe o lado que tem espaço e mantém uma folga de 8px.
+  if (caixa.left < window.innerWidth / 2) {
+    cartao.style.left = `${Math.max(8, Math.round(caixa.left))}px`;
+    cartao.style.right = '';
+  } else {
+    cartao.style.left = '';
+    cartao.style.right = `${Math.max(8, Math.round(window.innerWidth - caixa.right))}px`;
+  }
 
   fundo.addEventListener('keydown', (evento) => {
     if (evento.key === 'Escape') fecharMenuTemaLeitura();
@@ -539,8 +585,13 @@ async function abrirSumario() {
 function mostrarProgressoNoBotao(porcentagem) {
   const botao = document.getElementById('btn-baixar');
   if (!botao) return;
-  if (porcentagem == null) delete botao.dataset.progresso;
-  else botao.dataset.progresso = `${Math.round(porcentagem)}%`;
+  if (porcentagem == null) {
+    delete botao.dataset.progresso;
+    return;
+  }
+  const valor = `${Math.round(porcentagem)}%`;
+  botao.dataset.progresso = valor;
+  definirTextoDaAcao(botao, { meta: `Baixando… ${valor}` });
 }
 
 // ---------------------------------------------------------------------------
@@ -574,9 +625,15 @@ function atualizarBotaoBaixar() {
   if (!botao) return;
   const modo = modoDoBotaoBaixar();
   botao.dataset.modo = modo;
-  botao.innerHTML = modo === 'verificar' ? ICONE_VERIFICAR : ICONE_BAIXAR;
+  definirIconeDaAcao(botao, modo === 'verificar' ? ICONE_VERIFICAR : ICONE_BAIXAR);
   botao.setAttribute('aria-label', ROTULO_BAIXAR[modo]);
   botao.title = ROTULO_BAIXAR[modo];
+  const textos = {
+    instalar: { rotulo: 'Instalar app', meta: 'Adicionar à tela inicial' },
+    baixar: { rotulo: 'Offline', meta: 'Baixar o conteúdo que falta' },
+    verificar: { rotulo: 'Offline', meta: 'Verificar conteúdo neste aparelho' },
+  };
+  definirTextoDaAcao(botao, textos[modo] || textos.baixar);
 }
 
 async function tocarBaixar() {
@@ -623,7 +680,7 @@ async function tocarBaixar() {
       return;
     }
 
-    // 4) Faltando conteúdo → baixa (o progresso aparece no chip do cabeçalho).
+    // 4) Faltando conteúdo → baixa (o progresso aparece na ação Offline do painel).
     toast('Baixando o conteúdo para leitura offline…', 'info', 3200);
     const controle = iniciarDownload({
       onProgresso: (novo) => {
@@ -699,7 +756,7 @@ async function carregarFavoritosEmMemoria() {
   return estado.favoritos;
 }
 
-/** Palavras (linha do tempo) em memória — usadas pela tela do cabeçalho. */
+/** Palavras (linha do tempo) em memória — usadas por Minhas Palavras e pelo painel. */
 async function carregarPalavrasEmMemoria() {
   estado.palavras = await listarPalavras();
   return estado.palavras;
@@ -819,19 +876,22 @@ const nav = criarNavegacao({
 });
 
 // A gaveta inferior participa do “voltar” — e a regra é UMA por gesto:
-//   • ✕ do cabeçalho, “‹”, botão do Android e arrastar para baixo → passo a passo
+//   • ✕ da gaveta, “‹”, botão do Android e arrastar para baixo → passo a passo
 //       (sub-tela → opções → fecha → tela anterior)
 //   • toque no fundo e Esc                                      → fechar de uma vez
 // Toda a decisão mora em `src/utils/gavetaEstado.js` (com testes na §12 do
 // `npm run test:navegacao`); aqui só ligamos a navegação à gaveta.
 nav.registrarCamada({
-  // O sumário (tela cheia) fica por cima da leitura: participa do “voltar”
-  // antes da gaveta. Os dois nunca estão abertos ao mesmo tempo.
+  // Ordem das camadas sobre a tela: Painel Edge → sumário → gaveta. Os três
+  // nunca precisam estar abertos ao mesmo tempo, mas o “voltar” sempre fecha
+  // SÓ a camada do topo.
   fechar: () => {
+    if (painelEdge?.estaAberto?.()) return painelEdge.fechar();
     if (sumarioAberto) return fecharSumario();
     return Boolean(sheet.voltarUmPasso?.());
   },
   fecharViaHistorico: () => {
+    if (painelEdge?.estaAberto?.()) return painelEdge.fecharPeloSistema();
     if (sumarioAberto) return fecharSumario({ viaHistorico: true });
     return sheet.fecharPeloSistema?.() === true;
   },
@@ -841,6 +901,29 @@ const navegar = (hash, opcoes) => nav.ir(hash, opcoes);
 const empilhar = (hash) => nav.empilhar(hash);
 const substituir = (hash) => nav.substituir(hash);
 const voltarNoApp = () => nav.voltar();
+
+/**
+ * Fecha o Painel Edge (se aberto) e só depois executa a ação escolhida.
+ * O fechamento passa pelo histórico, como a gaveta e o sumário: o “voltar” do
+ * Android nunca encontra uma camada invisível para consumir.
+ */
+function executarComPainelFechado(acao) {
+  if (typeof acao !== 'function') return;
+  if (painelEdge?.estaAberto?.()) {
+    painelEdge.fechar({ depois: acao });
+    return;
+  }
+  acao();
+}
+
+/** O “Voltar” do Painel Edge fecha o painel e, no passo seguinte, a rota. */
+function voltarRotaComPainel() {
+  if (painelEdge?.estaAberto?.()) {
+    painelEdge.fechar({ depois: voltarNoApp });
+    return;
+  }
+  voltarNoApp();
+}
 
 // ---------------------------------------------------------------------------
 // Sair do app: “aperte novamente para sair” — SÓ nas telas sem para onde voltar
@@ -980,6 +1063,17 @@ window.addEventListener('popstate', (evento) => {
   // A tela que vale é a que estava DESENHADA antes deste “voltar” (o render da
   // rota nova acontece depois, no listener do nav).
   const telaAntes = guardaSaida.telaVisivel();
+
+  // Painel Edge aberto: este popstate é o fechamento DELE, não uma tentativa
+  // de sair. Sem esta guarda, fechar o painel com o botão físico na Home caía
+  // na entrada de saída e mostrava “Aperte novamente para sair” (e re-armava
+  // outra entrada). O nav.aoPop, listener seguinte, fecha a camada.
+  if (painelEdge?.estaAberto?.()) {
+    guardaSaida.limparAviso?.();
+    registrarVoltar(telaAntes, 'painel');
+    return;
+  }
+
   const acao = guardaSaida.aoPop({ state: evento.state || {}, telaAntes });
   registrarVoltar(telaAntes, acao);
 
@@ -1018,7 +1112,7 @@ function renderHomeView() {
   marcarTelaDesenhada('home');
   definirTitulo({
     titulo: 'Bíblia ARC',
-    subtitulo: '',
+    subtitulo: 'Almeida Revista e Corrigida — 1948',
     voltar: false,
   });
 
@@ -1228,12 +1322,12 @@ async function renderLeitor() {
 
   definirTitulo({
     titulo: `${livro.nome} ${estado.capitulo}`,
-    subtitulo: '',
+    subtitulo: 'Leitura offline',
     voltar: true,
-    onVoltar: voltarNoApp,
+    onVoltar: voltarRotaComPainel,
   });
 
-  // Progresso ANTES de pintar: a % do cabeçalho já sai atualizada. Grava no
+  // Progresso ANTES de pintar: a % do painel já sai atualizada. Grava no
   // IndexedDB (rápido) e sincroniza com o Supabase em segundo plano.
   let progresso = estado.progresso.get(Number(livro.id)) || null;
   try {
@@ -1411,9 +1505,9 @@ async function renderFavoritosView() {
   marcarTelaDesenhada('favoritos');
   definirTitulo({
     titulo: 'Meus favoritos',
-    subtitulo: '',
+    subtitulo: 'Versículos marcados no aparelho',
     voltar: true,
-    onVoltar: voltarNoApp,
+    onVoltar: voltarRotaComPainel,
   });
 
   view.replaceChildren(el('p', { class: 'vazio' }, 'Carregando favoritos…'));
@@ -1483,14 +1577,14 @@ async function renderPalavrasView() {
   marcarTelaDesenhada('palavras');
   definirTitulo({
     titulo: 'Minhas Palavras',
-    subtitulo: '',
+    subtitulo: 'Linha do tempo da sua leitura',
     voltar: true,
-    onVoltar: voltarNoApp,
+    onVoltar: voltarRotaComPainel,
   });
 
   view.replaceChildren(el('p', { class: 'vazio' }, 'Carregando Palavras…'));
   const palavras = await listarPalavras();
-  estado.palavras = palavras; // mantém a lista atualizada para o cabeçalho
+  estado.palavras = palavras; // mantém a lista atualizada para o painel
   limpar(view);
 
   if (!palavras.length) {
@@ -1557,14 +1651,15 @@ async function renderAjustesView() {
   marcarTelaDesenhada('ajustes');
   definirTitulo({
     titulo: 'Ajustes',
-    subtitulo: '',
+    subtitulo: 'Preferências, download e diagnóstico',
     voltar: true,
-    onVoltar: voltarNoApp,
+    onVoltar: voltarRotaComPainel,
   });
 
-  // Segredo do dono: 7 toques no TÍTULO “Ajustes” do cabeçalho abrem/fecham o
-  // modo avançado (antes ficava na linha “Versão 1.0.0”, que saiu da tela).
-  const tituloCabecalho = document.getElementById('app-bar-title');
+  // Segredo do dono: 7 toques no TÍTULO “Ajustes” dentro do Painel Edge abrem/
+  // fecham o modo avançado (antes ficava na linha “Versão 1.0.0”, que saiu da
+  // tela). O painel é o novo “cabeçalho” visual do app.
+  const tituloCabecalho = document.getElementById('edge-route-title');
   if (tituloCabecalho && tituloCabecalho.dataset.segredoAvancado !== 'true') {
     tituloCabecalho.dataset.segredoAvancado = 'true';
     let toques = 0;
@@ -1700,7 +1795,7 @@ function render() {
   // aparece — exceto a rota #/painel, para o dono entrar e liberar aparelhos.
   if (!gateLiberado && rota.nome !== 'painel') {
     if (rail) rail.hidden = true;
-    mostrarCabecalho(false); // tela de bloqueio: sem cabeçalho do app
+    mostrarCabecalho(false); // tela de bloqueio: sem a alça do painel
     atualizarBotoesDeAdmin();
     // A tela de autorização também é raiz: não há para onde voltar dentro do
     // app, então o “aperte novamente para sair” vale aqui.
@@ -1724,7 +1819,11 @@ function render() {
   // app, o que não faz sentido (para sair, use “Sair do painel”).
   if (rota.nome === 'painel') {
     mostrarCabecalho(true);
-    definirTitulo({ titulo: 'Painel', subtitulo: '', voltar: false });
+    definirTitulo({
+      titulo: 'Painel',
+      subtitulo: 'Administração e acessos',
+      voltar: false,
+    });
     renderPainelView();
     return;
   }
@@ -1910,41 +2009,47 @@ function ligarEventos() {
   // Recarga (atualização) só fora da leitura: se estiver lendo, fica adiada.
   definirGuardaDeRecarga(() => !estaLendo());
 
-  document.getElementById('btn-tema')?.addEventListener('click', (evento) => {
-    // Dentro do livro quem manda é o tema da LEITURA: mesmo que a troca dos
-    // botões da barra falhe por qualquer motivo, este botão abre o menu dos três
-    // temas (dia · noite · kindle) — nunca “só dia/noite” dentro do livro.
+  document.getElementById('btn-tema')?.addEventListener('click', () => {
+    // Dentro do livro quem manda é o tema da LEITURA: mesmo que a troca das
+    // ações do painel falhe por qualquer motivo, este botão abre o menu dos
+    // três temas (dia · noite · kindle) — nunca “só dia/noite” dentro do livro.
     if (['leitor', 'continuar'].includes(rotaAtual().nome)) {
-      evento.stopPropagation();
-      alternarMenuTemaLeitura(evento.currentTarget);
+      executarComPainelFechado(() =>
+        alternarMenuTemaLeitura(document.getElementById('edge-trigger')));
       return;
     }
-    const paraDia = estado.tema === 'noite';
-    aplicarTema(paraDia ? 'dia' : 'noite');
-    toast(paraDia ? 'Modo dia' : 'Modo noite', 'info', 1400);
+    executarComPainelFechado(() => {
+      const paraDia = estado.tema === 'noite';
+      aplicarTema(paraDia ? 'dia' : 'noite');
+      toast(paraDia ? 'Modo dia' : 'Modo noite', 'info', 1400);
+    });
   });
 
-  // Dentro do livro: o botão da barra abre os 3 temas de leitura
+  // Dentro do livro: o botão do painel abre os 3 temas de leitura
   // (☀ dia · 🌙 noite · 📖 kindle) — escolha direta, sem sair da página.
-  document.getElementById('btn-tema-leitura')?.addEventListener('click', (evento) => {
-    evento.stopPropagation(); // o clique não fecha o menu que acabou de abrir
-    alternarMenuTemaLeitura();
+  document.getElementById('btn-tema-leitura')?.addEventListener('click', () => {
+    executarComPainelFechado(() =>
+      alternarMenuTemaLeitura(document.getElementById('edge-trigger')));
   });
 
   // Dentro do livro: o botão do sumário abre a lista de TODOS os capítulos do
   // livro, com o título principal de cada um e a setinha para expandir os demais.
   document.getElementById('btn-capitulos')?.addEventListener('click', () => {
-    abrirSumario().catch((erro) => {
-      console.warn('[app] falha ao abrir o sumário:', erro);
-      toast('Não foi possível abrir o sumário agora', 'erro');
+    executarComPainelFechado(() => {
+      abrirSumario().catch((erro) => {
+        console.warn('[app] falha ao abrir o sumário:', erro);
+        toast('Não foi possível abrir o sumário agora', 'erro');
+      });
     });
   });
 
-  // Botão único do cabeçalho: instalar / baixar / verificar (depende do estado).
+  // Ação única: instalar / baixar / verificar (depende do estado).
   document.getElementById('btn-baixar')?.addEventListener('click', () => {
-    tocarBaixar().catch((erro) => {
-      console.warn('[app] falha no botão baixar/verificar:', erro);
-      toast('Não foi possível concluir agora', 'erro');
+    executarComPainelFechado(() => {
+      tocarBaixar().catch((erro) => {
+        console.warn('[app] falha no botão baixar/verificar:', erro);
+        toast('Não foi possível concluir agora', 'erro');
+      });
     });
   });
 
@@ -1960,6 +2065,10 @@ function ligarEventos() {
   // Barra de fonte: arrastar (vertical/lateral), encostar na borda e puxar a alça.
   railFlutuante = ativarRailFlutuante(document.getElementById('font-rail'));
 
+  // Painel Edge: alça esquerda, ações e ordem pessoal. A barra de fonte fica
+  // no lado direito e continua sendo um controle separado.
+  painelEdge = criarPainelEdge({ voltarNoHistorico });
+
   window.addEventListener('online', () => {
     sincronizarDadosRemotos().catch(() => null);
     atualizarCodigoEmSegundoPlano().catch(() => null);
@@ -1973,68 +2082,39 @@ function ligarEventos() {
     }
   });
 
-  // Atalho ★ (Favoritos) no App Bar, inserido dinamicamente no FIM da barra:
-  // a ordem fica chip de conexão · baixar/verificar · kindle · favoritos.
-  const acoes = document.querySelector('.app-bar__actions');
-  if (acoes && !document.getElementById('btn-favoritos')) {
-    const botao = el('button', {
-      id: 'btn-favoritos',
-      class: 'icon-btn',
-      type: 'button',
-      title: 'Meus favoritos',
-      'aria-label': 'Meus favoritos',
-      html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>',
-    });
-    botao.addEventListener('click', () => navegar('#/favoritos'));
-    acoes.append(botao);
-  }
+  // Atalhos que antes eram inseridos na App Bar agora já vivem no Painel Edge.
+  // O handler fecha o painel pelo histórico e só então navega — a tela de
+  // destino entra como uma camada nova, e o “voltar” continua previsível.
+  document.getElementById('btn-favoritos')?.addEventListener('click', () => {
+    executarComPainelFechado(() => navegar('#/favoritos'));
+  });
 
-  // Atalho ✝ (Minhas Palavras) no App Bar — a linha do tempo fica sempre à
-  // mão no início do app (mesmo lugar dos favoritos). Ícone: “history”.
-  if (acoes && !document.getElementById('btn-palavras')) {
-    const botao = el('button', {
-      id: 'btn-palavras',
-      class: 'icon-btn',
-      type: 'button',
-      title: 'Minhas Palavras',
-      'aria-label': 'Minhas Palavras',
-      html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>',
-    });
-    botao.addEventListener('click', () => navegar('#/palavras'));
-    acoes.insertBefore(botao, document.getElementById('btn-favoritos'));
-  }
+  document.getElementById('btn-palavras')?.addEventListener('click', () => {
+    executarComPainelFechado(() => navegar('#/palavras'));
+  });
 
-  // Atalho 🔑 (código de acesso) no App Bar. Fica visível fora da leitura e
-  // depois da portaria: é o lugar de ver o código e entrar com um existente.
-  if (acoes && !document.getElementById('btn-codigo')) {
-    const botao = el('button', {
-      id: 'btn-codigo',
-      class: 'icon-btn',
-      type: 'button',
-      title: 'Código de acesso',
-      'aria-label': 'Ver ou inserir código de acesso',
-      html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.65 10A5.99 5.99 0 0 0 7 6a6 6 0 1 0 5.65 8H14v2h2v-2h2v-2h-2v-2h-3.35zM7 14a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>',
-    });
-    botao.addEventListener('click', () => abrirCodigoAcesso());
-    acoes.insertBefore(botao, document.getElementById('btn-favoritos'));
-  }
+  // Código de acesso: fica visível fora da leitura e depois da portaria.
+  document.getElementById('btn-codigo')?.addEventListener('click', () => {
+    executarComPainelFechado(() => abrirCodigoAcesso());
+  });
 }
 
 // ---------------------------------------------------------------------------
-// Portaria + painel: helpers de UI (botões da App Bar, sino e splash)
+// Portaria + painel: helpers de UI (ações do painel, sino e splash)
 // ---------------------------------------------------------------------------
-/** App Bar: o link principal mostra SÓ a Bíblia — nem para o dono existe botão
- *  de administração aqui. O painel abre pela URL `#/painel` (ou pelo link da
- *  tela de acesso); Ajustes só pelo painel. Aqui cuidamos apenas do botão de
- *  favoritos (recurso de leitura) e do sino do dono. */
+/** Ações do app: o link principal mostra SÓ a Bíblia — nem para o dono existe
+ *  botão de administração aqui. O painel abre pela URL `#/painel` (ou pelo link
+ *  da tela de acesso); Ajustes só pelo painel. Aqui cuidamos apenas de
+ *  favoritos/Palavras (recursos de leitura) e do sino do dono. */
 function atualizarBotoesDeAdmin() {
-  // Barra do app: quem decide o que aparece é `atualizarBotoesDaBarra`
+  // Ações do app: quem decide o que aparece é `atualizarBotoesDaBarra`
   // (dentro do livro some o baixar/verificar e entra o tema da leitura).
   atualizarBotoesDaBarra();
   const btnFavoritos = document.getElementById('btn-favoritos');
   if (btnFavoritos) btnFavoritos.hidden = !gateLiberado;
   const btnPalavras = document.getElementById('btn-palavras');
   if (btnPalavras) btnPalavras.hidden = !gateLiberado;
+  painelEdge?.atualizarContagem?.();
 
   if (!temPainelLocal() && sinoTimer) {
     clearInterval(sinoTimer);
@@ -2061,10 +2141,16 @@ function iniciarSinoDoPainel() {
   sinoTimer = setInterval(verificar, 20000);
 }
 
-/** Portaria: a tela de “Acesso restrito” aparece sem o cabeçalho do app. */
+/**
+ * Portaria: a tela de “Acesso restrito” aparece sem a alça do Painel Edge.
+ * Não existe mais cabeçalho; quem manda na disponibilidade do painel é esta
+ * função, chamada no boot, na liberação e no render da portaria.
+ */
 function mostrarCabecalho(mostrar) {
-  const barra = document.getElementById('app-bar');
-  if (barra) barra.hidden = !mostrar;
+  painelEdge?.definirDisponivel?.(Boolean(mostrar));
+  if (!mostrar) {
+    painelEdge?.fechar?.({ imediato: true, semVoltarNoHistorico: true });
+  }
 }
 
 /** Revela o app (tira o splash) — usado no fluxo normal e no da portaria. */
@@ -2306,7 +2392,7 @@ async function iniciarApp() {
   // chegam, a Home se atualiza sozinha.
   sincronizarDadosRemotos().catch(() => null);
 
-  // Botões de administrador + sino de pedidos do painel + botão do cabeçalho.
+  // Ações de administrador + sino de pedidos + ações do Painel Edge.
   atualizarBotaoBaixar();
   atualizarBotoesDeAdmin();
   iniciarSinoDoPainel();
