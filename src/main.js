@@ -173,8 +173,7 @@ function aplicarFonte(valor, { salvar = true } = {}) {
 
 /**
  * Troca só o ícone de uma ação do Painel Edge.
- * Antes as funções faziam `botao.innerHTML = ...`, o que apagaria o rótulo e a
- * descrição da linha; agora o SVG vive no seu próprio quadrado.
+ * O SVG vive no seu próprio quadrado; o painel compacto não mostra textos.
  */
 function definirIconeDaAcao(botao, html) {
   if (!botao) return;
@@ -183,7 +182,7 @@ function definirIconeDaAcao(botao, html) {
   else botao.innerHTML = html; // compatibilidade com botões antigos
 }
 
-/** Atualiza rótulo/descrição da ação sem tocar no ícone. */
+/** Compatibilidade: o painel compacto só tem ícone; não há rótulo/meta visível. */
 function definirTextoDaAcao(botao, { rotulo, meta } = {}) {
   if (!botao) return;
   if (rotulo) {
@@ -603,15 +602,16 @@ function mostrarProgressoNoBotao(porcentagem) {
 // ---------------------------------------------------------------------------
 // Barra do app: UM botão só que instala, baixa ou verifica — conforme o estado
 //   • app ainda não instalado → oferece a instalação (iOS: instruções manuais);
-//   • conteúdo offline incompleto → baixa o que falta (progresso no chip);
+//   • conteúdo offline incompleto → baixa o que falta;
 //   • tudo baixado → faz a verificação geral e mostra o resumo.
 // ---------------------------------------------------------------------------
-const ICONE_BAIXAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>';
-const ICONE_VERIFICAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A8 8 0 1 0 19.73 14h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>';
+const ATRIBUTOS_ICONE = 'fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"';
+const ICONE_BAIXAR = `<svg viewBox="0 0 24 24" aria-hidden="true" ${ATRIBUTOS_ICONE}><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></svg>`;
+const ICONE_VERIFICAR = `<svg viewBox="0 0 24 24" aria-hidden="true" ${ATRIBUTOS_ICONE}><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.4 2.4 4.8-5"/></svg>`;
 // Ícones do botão de tema do app (sol = ir para o dia · lua = ir para a noite).
-const ICONE_SOL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.76 4.84l-1.8-1.79-1.41 1.41 1.79 1.79 1.42-1.41zM4 10.5H1v2h3v-2zm9-9.95h-2V3.5h2V.55zm7.45 3.91l-1.41-1.41-1.79 1.79 1.41 1.41 1.79-1.79zm-3.21 13.7l1.79 1.8 1.41-1.41-1.8-1.79-1.4 1.4zM20 10.5v2h3v-2h-3zm-8-5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm-1 16.95h2V19.5h-2v2.95zm-7.45-3.91l1.41 1.41 1.79-1.8-1.41-1.41-1.79 1.8z"/></svg>';
-const ICONE_LUA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>';
-const ICONE_LIVRO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zM6 4h5v8l-2.5-1.5L6 12V4z"/></svg>';
+const ICONE_SOL = `<svg viewBox="0 0 24 24" aria-hidden="true" ${ATRIBUTOS_ICONE}><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`;
+const ICONE_LUA = `<svg viewBox="0 0 24 24" aria-hidden="true" ${ATRIBUTOS_ICONE}><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2Z"/></svg>`;
+const ICONE_LIVRO = `<svg viewBox="0 0 24 24" aria-hidden="true" ${ATRIBUTOS_ICONE}><path d="M12 6.5C10.5 5.2 8.5 4.5 5 4.5v14c3.5 0 5.5.7 7 2 1.5-1.3 3.5-2 7-2v-14c-3.5 0-5.5.7-7 2Z"/><path d="M12 6.5v14"/></svg>`;
 const ICONE_SETA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z"/></svg>';
 const ICONE_FECHAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>';
 const ROTULO_BAIXAR = {
@@ -1662,15 +1662,14 @@ async function renderAjustesView() {
     onVoltar: voltarRotaComPainel,
   });
 
-  // Segredo do dono: 7 toques no TÍTULO “Ajustes” dentro do Painel Edge abrem/
-  // fecham o modo avançado (antes ficava na linha “Versão 1.0.0”, que saiu da
-  // tela). O painel é o novo “cabeçalho” visual do app.
-  const tituloCabecalho = document.getElementById('edge-route-title');
-  if (tituloCabecalho && tituloCabecalho.dataset.segredoAvancado !== 'true') {
-    tituloCabecalho.dataset.segredoAvancado = 'true';
+  // Segredo do dono: 7 toques na pista de arrasto do Painel Edge (o painel
+  // compacto não tem título) abrem/fecham o modo avançado. Só vale em Ajustes.
+  const alvoSegredo = document.getElementById('edge-panel-grip');
+  if (alvoSegredo && alvoSegredo.dataset.segredoAvancado !== 'true') {
+    alvoSegredo.dataset.segredoAvancado = 'true';
     let toques = 0;
     let relogio = null;
-    tituloCabecalho.addEventListener('click', () => {
+    alvoSegredo.addEventListener('click', () => {
       if (rotaAtual().nome !== 'ajustes') return; // só vale na tela de Ajustes
       toques += 1;
       clearTimeout(relogio);

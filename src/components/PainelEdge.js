@@ -3,10 +3,10 @@
  *  PainelEdge.js — barra lateral de ações do app (substitui o cabeçalho)
  *
  *  • Abre pela alça fixa (toque curto ou puxão para a esquerda); fecha pelo ✕,
- *    pelo fundo, por Esc ou pelo “voltar” do sistema (UMA camada no histórico).
- *  • Todas as ações que antes ficavam na App Bar vivem aqui, com ícone, rótulo
- *    e uma linha curta de contexto.
- *  • Segurar uma ação e arrastar reorganiza a lista. A ordem fica salva em
+ *    pelo fundo, por Esc, pelo “voltar” do sistema ou por um puxão para a
+ *    direita no topo do painel (UMA camada no histórico).
+ *  • Visual compacto: só quadrados com ícones, sem título, textos ou rodapé.
+ *  • Segurar uma ação e arrastar reorganiza a grade. A ordem fica salva em
  *    `biblia.prefs.edgeOrdem`; toque curto continua executando a ação.
  *  • A barra de fonte (A+/A−) continua separada, na borda direita.
  *
@@ -35,9 +35,6 @@ export function criarPainelEdge({ voltarNoHistorico } = {}) {
   const trigger = document.getElementById('edge-trigger');
   const btnFechar = document.getElementById('edge-close');
   const lista = document.getElementById('edge-actions');
-  const contador = document.getElementById('edge-count');
-  const rotaTitulo = document.getElementById('edge-route-title');
-  const rotaSubtitulo = document.getElementById('edge-route-subtitle');
 
   // Ambiente sem a marcação (testes/SSR): devolve a mesma API sem quebrar.
   if (!painel || !backdrop || !trigger || !lista) {
@@ -62,6 +59,17 @@ export function criarPainelEdge({ voltarNoHistorico } = {}) {
   let timerFoco = null;
   let focoAnterior = null;
   let gestoAtivo = null;
+
+  // O gesto da alça/painel pode terminar gerando um clique residual. Este
+  // bloqueio único evita que ele abra/fecha o painel sem querer.
+  const suprimirClique = (clique) => {
+    clique.preventDefault();
+    clique.stopPropagation();
+  };
+  const bloquearProximoClique = () => {
+    document.addEventListener('click', suprimirClique, { capture: true, once: true });
+    setTimeout(() => document.removeEventListener('click', suprimirClique, true), 250);
+  };
 
   const acoes = () => [...lista.querySelectorAll('.edge-action[data-acao]')];
 
@@ -101,17 +109,10 @@ export function criarPainelEdge({ voltarNoHistorico } = {}) {
     }
   }
 
-  function atualizarContagem() {
-    if (!contador) return;
-    const total = acoes().filter((botao) => !botao.hidden).length;
-    contador.textContent = `${total} ${total === 1 ? 'ação' : 'ações'}`;
-  }
-
-  /** Atualiza o “AGORA” do painel sem precisar abri-lo. */
-  function atualizarContexto({ titulo, subtitulo } = {}) {
-    if (rotaTitulo && titulo) rotaTitulo.textContent = titulo;
-    if (rotaSubtitulo && subtitulo !== undefined) rotaSubtitulo.textContent = subtitulo || '';
-  }
+  // O painel compacto não exibe contador nem título de contexto. Mantemos as
+  // funções como no-op para a API continuar compatível com o main.js.
+  function atualizarContagem() {}
+  function atualizarContexto() {}
 
   function focarPrimeiro() {
     const alvo = painel.querySelector('#edge-close') || painel;
@@ -325,7 +326,13 @@ export function criarPainelEdge({ voltarNoHistorico } = {}) {
       if (!alvo || alvo === encaixe || !lista.contains(alvo)) return;
 
       const area = alvo.getBoundingClientRect();
-      const depois = ev.clientY > area.top + area.height / 2;
+      // A grade tem 3 colunas: na mesma linha manda o eixo X; entre linhas,
+      // o eixo Y. Sem isso, arrastar na horizontal podia inserir no lugar
+      // errado e deixar a grade “pulando”.
+      const mesmaLinha = Math.abs(ev.clientY - (area.top + area.height / 2)) < area.height * 0.5;
+      const depois = mesmaLinha
+        ? ev.clientX > area.left + area.width / 2
+        : ev.clientY > area.top + area.height / 2;
 
       // Já está no lugar? (evita reinsertar e marcar “mudou” à toa)
       if (depois && alvo.nextElementSibling === encaixe) return;
@@ -427,7 +434,7 @@ export function criarPainelEdge({ voltarNoHistorico } = {}) {
     botao.addEventListener('keydown', (evento) => {
       if (!evento.altKey || (evento.key !== 'ArrowUp' && evento.key !== 'ArrowDown')) return;
       const irmao = evento.key === 'ArrowUp' ? botao.previousElementSibling : botao.nextElementSibling;
-      if (!irmao?.classList?.contains('edge-action')) return;
+      if (!irmao?.matches?.('.edge-action[data-acao]')) return;
       evento.preventDefault();
       if (evento.key === 'ArrowUp') lista.insertBefore(botao, irmao);
       else lista.insertBefore(irmao, botao);
@@ -440,14 +447,6 @@ export function criarPainelEdge({ voltarNoHistorico } = {}) {
   // A alça é “cega”: puxar o dedo para a esquerda abre o painel. O toque curto
   // continua valendo (acessibilidade/teclado); o gesto só antecipa a abertura.
   let gestoAlca = null;
-  const suprimirCliqueDaAlca = (clique) => {
-    clique.preventDefault();
-    clique.stopPropagation();
-  };
-  const bloquearProximoClique = () => {
-    document.addEventListener('click', suprimirCliqueDaAlca, { capture: true, once: true });
-    setTimeout(() => document.removeEventListener('click', suprimirCliqueDaAlca, true), 250);
-  };
 
   trigger.addEventListener('pointerdown', (evento) => {
     if (aberto || evento.button !== 0 || evento.isPrimary === false || gestoAlca) return;
@@ -491,6 +490,47 @@ export function criarPainelEdge({ voltarNoHistorico } = {}) {
   });
   btnFechar?.addEventListener('click', () => fechar());
   backdrop.addEventListener('click', () => fechar());
+
+  // --------------------------------------------------------------- fechamento
+  // Puxar o topo do painel para a direita fecha. O gesto começa na pista de
+  // arrasto, no topo ou no fundo do painel; nos quadrados ele é ignorado para
+  // não roubar o toque nem o toque longo de reordenação.
+  let gestoPainel = null;
+  painel.addEventListener('pointerdown', (evento) => {
+    if (!aberto || evento.button !== 0 || evento.isPrimary === false || gestoPainel) return;
+    if (evento.target?.closest?.('button, input, textarea, select, [contenteditable="true"]')) return;
+    if (painel.dataset.reordenando === 'true') return;
+    gestoPainel = {
+      id: evento.pointerId,
+      x: evento.clientX,
+      y: evento.clientY,
+      moveu: false,
+      fechou: false,
+    };
+    try { painel.setPointerCapture(evento.pointerId); } catch { /* segue */ }
+  });
+
+  painel.addEventListener('pointermove', (evento) => {
+    if (!gestoPainel || evento.pointerId !== gestoPainel.id || gestoPainel.fechou) return;
+    const dx = evento.clientX - gestoPainel.x;
+    const dy = evento.clientY - gestoPainel.y;
+    if (Math.hypot(dx, dy) > 8) gestoPainel.moveu = true;
+    if (dx < 42 || Math.abs(dx) < Math.abs(dy)) return;
+    if (!fechar()) return;
+    gestoPainel.fechou = true;
+    if (evento.cancelable) evento.preventDefault();
+    bloquearProximoClique();
+  });
+
+  const terminarGestoPainel = (evento) => {
+    if (!gestoPainel || evento.pointerId !== gestoPainel.id) return;
+    const { moveu, fechou } = gestoPainel;
+    gestoPainel = null;
+    try { painel.releasePointerCapture(evento.pointerId); } catch { /* segue */ }
+    if (moveu && !fechou) bloquearProximoClique();
+  };
+  painel.addEventListener('pointerup', terminarGestoPainel);
+  painel.addEventListener('pointercancel', terminarGestoPainel);
 
   // Esc fecha; Tab fica dentro do painel enquanto ele está aberto.
   document.addEventListener('keydown', (evento) => {

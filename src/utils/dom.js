@@ -104,19 +104,13 @@ export function numeroBr(n) {
 }
 
 /**
- * Atualiza o contexto do Painel Edge (título/subtítulo/botão voltar).
+ * Atualiza o botão “voltar” do Painel Edge e o nome acessível da tela.
  *
- * O cabeçalho do app não existe mais: as mesmas informações agora aparecem no
- * “AGORA” do painel lateral. Mantemos o nome da função para não espalhar
- * mudanças por todas as telas — quem chama continua pensando em “título da
- * tela”, e o painel é o único lugar que precisa saber onde pintar.
+ * O painel compacto não mostra título nem subtítulo (só quadrados de ícones).
+ * Mantemos o nome da função para não espalhar mudanças por todas as telas.
  */
-export function definirTitulo({ titulo, subtitulo, voltar = false, onVoltar } = {}) {
-  const elTitulo = document.getElementById('edge-route-title');
-  const elSub = document.getElementById('edge-route-subtitle');
+export function definirTitulo({ titulo, voltar = false, onVoltar } = {}) {
   const btnVoltar = document.getElementById('btn-back');
-  if (elTitulo && titulo) elTitulo.textContent = titulo;
-  if (elSub && subtitulo !== undefined) elSub.textContent = subtitulo;
   if (btnVoltar) {
     btnVoltar.hidden = !voltar;
     // Nunca deixa o botão “mudo”: sem handler próprio, avisa o app para voltar.
