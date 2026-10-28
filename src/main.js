@@ -326,10 +326,16 @@ function alternarMenuTemaLeitura(ancora) {
   menuTemaLeitura = fundo;
 
   const caixa = botao.getBoundingClientRect();
-  cartao.style.top = `${Math.round(caixa.bottom + 8)}px`;
-  // A âncora agora pode estar na BORDA ESQUERDA (alça do Painel Edge). Antes o
-  // menu era sempre alinhado pela direita; com a alça, isso o jogava para fora
-  // da tela. Escolhe o lado que tem espaço e mantém uma folga de 8px.
+  // A alça do Painel Edge fica no canto inferior direito: se não houver espaço
+  // abaixo dela, o menu abre PARA CIMA. Também escolhe o lado horizontal com
+  // espaço, mantendo uma folga de 8px.
+  const alturaMenu = cartao.offsetHeight || 0;
+  const abaixo = caixa.bottom + 8;
+  const acima = caixa.top - alturaMenu - 8;
+  const topo = abaixo + alturaMenu <= window.innerHeight - 8
+    ? abaixo
+    : Math.max(8, acima);
+  cartao.style.top = `${Math.round(topo)}px`;
   if (caixa.left < window.innerWidth / 2) {
     cartao.style.left = `${Math.max(8, Math.round(caixa.left))}px`;
     cartao.style.right = '';
@@ -2065,8 +2071,8 @@ function ligarEventos() {
   // Barra de fonte: arrastar (vertical/lateral), encostar na borda e puxar a alça.
   railFlutuante = ativarRailFlutuante(document.getElementById('font-rail'));
 
-  // Painel Edge: alça esquerda, ações e ordem pessoal. A barra de fonte fica
-  // no lado direito e continua sendo um controle separado.
+  // Painel Edge: alça discreta no canto inferior direito, ações e ordem pessoal.
+  // A barra de fonte continua sendo um controle separado no lado direito.
   painelEdge = criarPainelEdge({ voltarNoHistorico });
 
   window.addEventListener('online', () => {
